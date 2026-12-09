@@ -1,0 +1,53 @@
+import { Router, type IRouter } from "express";
+import {
+  ListStopsResponse,
+  GetStopParams,
+  GetStopResponse,
+  ListGatesResponse,
+  ListSourcesResponse,
+} from "@workspace/api-zod";
+import {
+  MUSEUM_STOPS,
+  VERIFIED_ACCESS_GATES,
+  DEMONSTRATION_DAILY_HIGHLIGHTS,
+  SOURCE_REGISTRY,
+} from "../lib/gemData";
+
+const router: IRouter = Router();
+
+router.get("/stops", (_req, res): void => {
+  res.json(ListStopsResponse.parse(MUSEUM_STOPS));
+});
+
+router.get("/stops/:id", (req, res): void => {
+  const params = GetStopParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const stop = MUSEUM_STOPS.find((s) => s.id === params.data.id);
+  if (!stop) {
+    res.status(404).json({ error: "Museum stop not found" });
+    return;
+  }
+
+  res.json(GetStopResponse.parse(stop));
+});
+
+router.get("/gates", (_req, res): void => {
+  res.json(
+    ListGatesResponse.parse({
+      gates: VERIFIED_ACCESS_GATES,
+      dailyHighlights: DEMONSTRATION_DAILY_HIGHLIGHTS,
+      dataDisclaimer:
+        "Access gates (Gates 1–10) are verified from the official GEM Layout + Access PDF (Page 6). Daily highlight time windows are clearly labeled demonstration schedules until connected to live GEM operations.",
+    })
+  );
+});
+
+router.get("/sources", (_req, res): void => {
+  res.json(ListSourcesResponse.parse(SOURCE_REGISTRY));
+});
+
+export default router;

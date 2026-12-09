@@ -1,0 +1,825 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useParams, Link } from 'wouter';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  useGetJourney, getGetJourneyQueryKey, useReplanJourney, useInteractWithStop, useListStops, useGetStop, getGetStopQueryKey,
+} from '@workspace/api-client-react';
+import type { Journey, JourneyStop, JourneyReplanInputTrigger, StopInteractionInputAction } from '@workspace/api-client-react';
+import {
+  Map as MapIcon, List, WifiOff, CloudCheck, Battery, Utensils, Minus, Plus, Shuffle, Users2, X, Play, Pause, Square,
+  Heart, BookOpen, Check, SkipForward, Eye, Footprints, ShieldCheck, FlaskConical, Activity, Repeat, Sparkles, Flag, Baby,
+  Navigation, Compass, ChevronDown, ChevronUp, ArrowRight, Accessibility, Clock, Volume2,
+} from 'lucide-react';
+import { cacheJourney, cachedJourney, MEMBER_COLORS, ROLE_META, topDim, nearbyGemTip } from '@/lib/gem';
+import { useI18n } from '@/lib/i18n';
+import { DnaRadar, StopImage, ErrorPanel, Pill } from '@/components/gem-ui';
+import { IndoorMap } from '@/components/indoor-map';
+import { cn } from '@/lib/utils';
+
+export default function JourneyPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const q = useGetJourney(id, { query: { enabled: !!id, queryKey: getGetJourneyQueryKey(id) } });
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [view, setView] = useState<'timeline' | 'map' | 'dna'>(() => {
+    if (typeof window === 'undefined') return 'timeline';
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    return tab === 'map' || tab === 'dna' ? tab : 'timeline';
+  });
+  const [autoStartMapNav, setAutoStartMapNav] = useState(false);
+  const [openStop, setOpenStop] = useState<string | null>(null);
+  const [selectedMember, setSelectedMember] = useState<string | null>(null);
+  const [swapFor, setSwapFor] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const replan = useReplanJourney();
+  const quickInteract = useInteractWithStop();
+
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener('online', on); window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
+
+  const journey: Journey | null = q.data ?? (q.isError ? cachedJourney(id) : null);
+  useEffect(() => { if (q.data) cacheJourney(q.data); }, [q.data]);
+
+  const setJourney = (j: Journey) => { qc.setQueryData(getGetJourneyQueryKey(id), j); cacheJourney(j); };
+
+  const doReplan = (trigger: JourneyReplanInputTrigger, extra: Record<string, unknown> = {}) => {
+    if (!journey) return;
+    replan.mutate({ id, data: { trigger, ...extra } }, {
+      onSuccess: (j) => { setJourney(j); setNote(j.lastReplanReason ?? 'Route updated.'); setSwapFor(null); },
+    });
+  };
+
+  if (q.isLoading && !journey) return <JourneySkeleton />;
+  if (!journey) return <ErrorPanel title="We couldn't find this journey" onRetry={() => q.refetch()} />;
+
+  const isGroup = journey.mode === 'group';
+  const stops = [...journey.stops].sort((a, b) => a.order - b.order);
+  const active = stops.find((s) => s.stopId === openStop) ?? null;
+  const done = stops.filter((s) => s.status === 'completed').length;
+  const currentStop = stops.find((s) => s.status === 'current') ?? stops.find((s) => s.status === 'upcoming') ?? null;
+  const nextStop = currentStop ? stops.find((s) => s.order > currentStop.order && s.status !== 'skipped' && s.status !== 'completed') ?? null : null;
+  const remainingMinutes = stops
+    .filter((s) => s.status === 'current' || s.status === 'upcoming')
+    .reduce((acc, s) => acc + s.walkingMinutesFromPrev + s.estimatedMinutes, 0);
+  const estFinishTime = new Date(Date.now() + remainingMinutes * 60_000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  const completeCurrentAndAdvance = () => {
+    if (!currentStop) return;
+    quickInteract.mutate(
+      { id: journey.id, stopId: currentStop.stopId, data: { action: 'complete', memberName: null } },
+      {
+        onSuccess: (r) => {
+          setJourney(r.journey);
+          const nextAfter = [...r.journey.stops]
+            .sort((a, b) => a.order - b.order)
+            .find((s) => s.status === 'current' || s.status === 'upcoming');
+          setNote(
+            nextAfter
+              ? `Completed ${currentStop.stop.name}. Guiding you next to ${nextAfter.stop.name} (${nextAfter.walkingMinutesFromPrev} min walk).`
+              : `You've explored every stop on your route! Ready to build your Mosaic Keepsake.`
+          );
+        },
+      }
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 md:px-5 py-6 pb-20">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <Pill testId="status-offline" className={online ? 'bg-nile/10 text-nile' : 'bg-terracotta/15 text-terracotta'}>
+          {online ? <><CloudCheck className="h-3 w-3" /> {t('jrn.offlineReady')}</> : <><WifiOff className="h-3 w-3" /> {t('jrn.offlineSaved')}</>}
+        </Pill>
+        <span className="font-mono text-xs text-muted-foreground">{done}/{stops.length} · {journey.totalPlannedMinutes} min · {journey.entryGate}</span>
+      </div>
+
+      <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="lapis-panel rounded-2xl p-5 relative overflow-hidden">
+        <div className="eyebrow text-[hsl(39_80%_68%)]">{isGroup ? t('jrn.sharedThread') : t('jrn.yourThread')}</div>
+        <h1 className="text-2xl md:text-3xl font-display mt-1" data-testid="text-narrative-title">{journey.narrativeThread.title}</h1>
+        <p className="mt-1 font-display italic text-sm md:text-base text-[hsl(39_80%_78%)]">"{journey.narrativeThread.centralQuestion}"</p>
+        <div className="mt-3 h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+          <div className="h-full bg-[hsl(39_80%_62%)] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+        </div>
+      </motion.section>
+
+      <AnimatePresence>
+        {note && (
+          <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-4 rounded-2xl bg-gold/15 border border-gold/40 p-3.5 flex gap-3 items-start" data-testid="text-replan-note">
+            <Repeat className="h-4 w-4 mt-0.5 text-gold shrink-0" /><p className="text-sm flex-1">{note}</p><button onClick={() => setNote(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {currentStop ? (
+        <LiveCompanionCard
+          stop={currentStop}
+          nextStop={nextStop}
+          totalStops={stops.length}
+          estFinishTime={estFinishTime}
+          journey={journey}
+          onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
+          onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
+          onCompleteNext={completeCurrentAndAdvance}
+          busy={quickInteract.isPending || replan.isPending}
+        />
+      ) : (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-4 rounded-2xl bg-nile/10 border border-nile/30 p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="h-10 w-10 rounded-full bg-nile text-white grid place-items-center"><Check className="h-5 w-5" /></span>
+            <div>
+              <div className="font-display text-xl">{t('jrn.allDone')}</div>
+              <div className="text-xs text-muted-foreground">{done}/{stops.length} · {journey.narrativeThread.title}</div>
+            </div>
+          </div>
+          <Link href={`/keepsake/${journey.id}`} className="inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium">
+            <Flag className="h-4 w-4" /> {t('jrn.finish')}
+          </Link>
+        </motion.div>
+      )}
+
+      {/* Clean 3-tab bar + collapsible "Need a change?" menu */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="inline-flex rounded-full bg-secondary p-1">
+          <button onClick={() => { setView('timeline'); setAutoStartMapNav(false); }} data-testid="button-view-timeline"
+            className={cn('px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all', view === 'timeline' ? 'bg-card shadow-sm' : 'text-muted-foreground')}>
+            <List className="h-3.5 w-3.5" /> {t('jrn.timeline')} ({stops.length})
+          </button>
+          <button onClick={() => { setView('map'); setAutoStartMapNav(false); }} data-testid="button-view-map"
+            className={cn('px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all', view === 'map' ? 'bg-card shadow-sm' : 'text-muted-foreground')}>
+            <MapIcon className="h-3.5 w-3.5" /> {t('jrn.siteMap')}
+          </button>
+          <button onClick={() => { setView('dna'); setAutoStartMapNav(false); }} data-testid="button-view-dna"
+            className={cn('px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all', view === 'dna' ? 'bg-card shadow-sm' : 'text-muted-foreground')}>
+            <Sparkles className="h-3.5 w-3.5" /> {isGroup ? t('jrn.groupHarmony') : t('jrn.balance')}
+          </button>
+        </div>
+        <ReplanBar onReplan={doReplan} pending={replan.isPending} minutes={journey.availableMinutes} />
+      </div>
+
+      <AnimatePresence mode="wait">
+        {view === 'timeline' && (
+          <motion.ol key="t" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-1">
+            {stops.map((s, i) => <TimelineItem key={s.stopId} s={s} i={i} members={journey.members.map((m) => m.name)} onOpen={() => setOpenStop(s.stopId)} onSwap={() => setSwapFor(s.stopId)} />)}
+          </motion.ol>
+        )}
+        {view === 'map' && (
+          <motion.div key="m" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <IndoorMap
+              stops={stops}
+              entryGate={journey.entryGate}
+              journey={journey}
+              onOpen={setOpenStop}
+              onAddStop={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })}
+              autoStartNav={autoStartMapNav}
+            />
+          </motion.div>
+        )}
+        {view === 'dna' && (
+          <motion.div key="d" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid sm:grid-cols-2 gap-4">
+            <Balance j={journey} />
+            {isGroup && <Harmony j={journey} />}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <Link href={`/keepsake/${journey.id}`} data-testid="link-finish-visit" className="mt-7 flex items-center justify-center gap-2 rounded-full border-2 border-gold py-3.5 font-display text-base hover:bg-gold/10 transition-colors">
+        <Flag className="h-4 w-4 text-gold" /> {t('jrn.finish')}
+      </Link>
+
+      <AnimatePresence>
+        {active && <StopDrawer key={active.stopId + (selectedMember ?? '')} js={active} journey={journey} initialMember={selectedMember} onClose={() => { setOpenStop(null); setSelectedMember(null); }} onUpdate={setJourney} onSwapTo={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })} />}
+        {swapFor && <SwapSheet journey={journey} stopId={swapFor} onClose={() => setSwapFor(null)} onPick={(rid) => doReplan('swap_stop', { swapStopId: swapFor, replacementStopId: rid })} pending={replan.isPending} />}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function JourneySkeleton() {
+  return <div className="mx-auto max-w-6xl px-5 py-8 space-y-4"><div className="skeleton h-52 rounded-3xl" />{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-24" />)}</div>;
+}
+
+function LiveCompanionCard({
+  stop,
+  nextStop,
+  totalStops,
+  estFinishTime,
+  journey,
+  onNavigateMap,
+  onOpenGuide,
+  onCompleteNext,
+  busy,
+}: {
+  stop: JourneyStop;
+  nextStop: JourneyStop | null;
+  totalStops: number;
+  estFinishTime: string;
+  journey: Journey;
+  onNavigateMap: () => void;
+  onOpenGuide: (memberName?: string) => void;
+  onCompleteNext: () => void;
+  busy: boolean;
+}) {
+  const { t, lang, roleLabel, dimLabel, meta: langMeta } = useI18n();
+  const [speaking, setSpeaking] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const [activeMember, setActiveMember] = useState<string>(stop.memberPerspectives[0]?.memberName ?? '');
+  const dirs = stop.directionsFromPrev;
+  const roleMeta = ROLE_META[stop.role] ?? ROLE_META.match;
+  const isGroup = journey.mode === 'group' && stop.memberPerspectives.length > 1;
+  const activePerspective = stop.memberPerspectives.find((p) => p.memberName === activeMember) ?? stop.memberPerspectives[0] ?? null;
+
+  useEffect(() => {
+    setActiveMember(stop.memberPerspectives[0]?.memberName ?? '');
+  }, [stop.stopId, stop.memberPerspectives]);
+
+  useEffect(() => () => { window.speechSynthesis?.cancel(); }, [stop.stopId]);
+
+  const toggleQuickAudio = () => {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    if (speaking) {
+      synth.cancel();
+      setSpeaking(false);
+      return;
+    }
+    synth.cancel();
+    const dim = topDim(journey.evolvedVector);
+    const lens = stop.stop.lenses.find((l) => l.dimension === dim) ?? stop.stop.lenses[0];
+    const text = `${dirs.summary}. ${dirs.steps.join(' ')} ${lens?.audioScript ?? stop.stop.shortDescription}`;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = langMeta.speechLang;
+    u.rate = 0.96;
+    u.onend = () => setSpeaking(false);
+    synth.speak(u);
+    setSpeaking(true);
+  };
+
+  return (
+    <motion.section
+      key={stop.stopId}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      data-testid="card-live-companion"
+      className="mt-4 rounded-2xl bg-card border border-gold/50 shadow-sm overflow-hidden"
+    >
+      <div className="px-4 py-2.5 bg-secondary/40 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-gold" />
+          <span className="font-medium text-foreground">{t('jrn.upNow', { n: stop.order, t: totalStops })}</span>
+        </div>
+        <div className="flex items-center gap-3 font-mono text-muted-foreground">
+          <span className="inline-flex items-center gap-1"><Footprints className="h-3 w-3 text-gold" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}</span>
+          <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-primary" /> {t('jrn.estFinish', { time: estFinishTime })}</span>
+        </div>
+      </div>
+
+      <div className="p-4 space-y-3.5">
+        <div className="flex gap-3.5 items-center">
+          <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="h-20 w-20 rounded-xl shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap gap-1 mb-1">
+              <Pill className={roleMeta.color}>{roleLabel(stop.role)}</Pill>
+              <Pill className="bg-secondary text-secondary-foreground">{stop.stop.floorLevel}</Pill>
+            </div>
+            <h2 className="font-display text-2xl leading-tight truncate">{lang === 'ar' ? stop.stop.arabicName : stop.stop.name}</h2>
+            <p className="text-xs text-muted-foreground mt-0.5 truncate">{stop.stop.zone} · ~{stop.estimatedMinutes} min</p>
+          </div>
+        </div>
+
+        {/* Clean 1-line directions summary — tap to expand step-by-step */}
+        <div className="rounded-xl bg-secondary/60 border border-border overflow-hidden" data-testid="panel-live-directions">
+          <button
+            type="button"
+            onClick={() => setStepsOpen((v) => !v)}
+            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-start text-xs hover:bg-secondary/90 transition-colors"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Navigation className="h-3.5 w-3.5 text-gold shrink-0" />
+              <span className="truncate font-medium text-foreground">{dirs.signageCue}</span>
+            </span>
+            <span className="shrink-0 inline-flex items-center gap-1 text-primary font-medium">
+              {stepsOpen ? t('jrn.hideDirections') : t('jrn.showDirections')}
+              {stepsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </span>
+          </button>
+          <AnimatePresence>
+            {stepsOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden border-t border-border/70 px-3.5 py-3 space-y-2 text-xs"
+              >
+                <ol className="space-y-1.5">
+                  {dirs.steps.map((step, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] font-mono grid place-items-center shrink-0 mt-0.5">{idx + 1}</span>
+                      <span className="leading-snug text-foreground/90">{step}</span>
+                    </li>
+                  ))}
+                </ol>
+                <div className="pt-1.5 text-[11px] text-muted-foreground flex items-start gap-1.5">
+                  <Accessibility className="h-3.5 w-3.5 text-nile shrink-0 mt-0.5" />
+                  <span>{dirs.accessibleRouteNote}</span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Group Mode: Per-person personalized perspective right on the main card */}
+        {isGroup && activePerspective && (
+          <div className="rounded-xl bg-gold/10 border border-gold/35 p-3 space-y-2" data-testid="card-group-perspectives-preview">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="eyebrow text-gold me-1">{t('jrn.whoseEyes')}</span>
+              {stop.memberPerspectives.map((p, idx) => (
+                <button
+                  key={p.memberName}
+                  type="button"
+                  onClick={() => setActiveMember(p.memberName)}
+                  data-testid={`button-card-member-${idx}`}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-all',
+                    activePerspective.memberName === p.memberName
+                      ? 'text-white shadow-sm'
+                      : 'bg-card border border-card-border text-foreground hover:border-gold'
+                  )}
+                  style={activePerspective.memberName === p.memberName ? { background: MEMBER_COLORS[idx % 6] } : undefined}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ background: activePerspective.memberName === p.memberName ? 'white' : MEMBER_COLORS[idx % 6] }}
+                  />
+                  {p.memberName}
+                </button>
+              ))}
+            </div>
+            <div className="text-xs leading-relaxed">
+              <span className="font-semibold text-foreground">{activePerspective.angleTitle}</span>
+              <span className="text-muted-foreground"> ({dimLabel(activePerspective.dimension)}) — </span>
+              <span className="text-foreground/85 line-clamp-2">{activePerspective.story}</span>
+            </div>
+          </div>
+        )}
+
+        {/* 3 unmistakably clear actions: 1. Navigate -> 2. Story & Look Up -> 3. Next Stop */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={onNavigateMap}
+            data-testid="button-companion-navigate"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-sm font-medium active:scale-[0.98] transition-all"
+          >
+            <Navigation className="h-4 w-4" /> Guide me
+          </button>
+          <button
+            onClick={() => onOpenGuide(isGroup ? activePerspective?.memberName : undefined)}
+            data-testid="button-companion-open"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium hover:opacity-95 active:scale-[0.98] transition-all"
+          >
+            <Eye className="h-4 w-4" /> Story & Look Up
+          </button>
+          <button
+            onClick={onCompleteNext}
+            disabled={busy}
+            data-testid="button-companion-next"
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-gold/20 border border-gold/50 text-foreground px-3.5 py-2.5 text-sm font-medium hover:bg-gold/30 active:scale-[0.98] transition-all disabled:opacity-50"
+          >
+            <Check className="h-4 w-4 text-nile" /> Next
+          </button>
+          <button
+            onClick={toggleQuickAudio}
+            aria-label={speaking ? t('jrn.playing') : t('jrn.audioBrief')}
+            title={speaking ? t('jrn.playing') : t('jrn.audioBrief')}
+            data-testid="button-companion-audio"
+            className={cn(
+              'p-2.5 rounded-full border transition-colors',
+              speaking ? 'bg-terracotta/15 border-terracotta text-terracotta' : 'border-border hover:bg-secondary text-primary'
+            )}
+          >
+            {speaking ? <Square className="h-4 w-4 fill-current" /> : <Volume2 className="h-4 w-4" />}
+          </button>
+        </div>
+
+        {nextStop && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <ArrowRight className="h-3 w-3 text-gold rtl:rotate-180 shrink-0" />
+            <span className="truncate"><strong className="text-foreground">{t('jrn.nextUp')}</strong> {lang === 'ar' ? nextStop.stop.arabicName : nextStop.stop.name} ({nextStop.walkingMinutesFromPrev} min)</span>
+          </div>
+        )}
+      </div>
+    </motion.section>
+  );
+}
+
+function TimelineItem({ s, i, members, onOpen, onSwap }: { s: JourneyStop; i: number; members: string[]; onOpen: () => void; onSwap: () => void }) {
+  const { t, roleLabel, lang } = useI18n();
+  const [showDirs, setShowDirs] = useState(false);
+  const meta = ROLE_META[s.role] ?? ROLE_META.match;
+  const memberIdx = s.assignedToMember ? members.indexOf(s.assignedToMember) : -1;
+  const dirs = s.directionsFromPrev;
+  return (
+    <motion.li initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }}>
+      {dirs && (
+        <div className="ms-9 ps-4 border-s-2 border-dotted border-gold/60 py-1.5">
+          <button
+            type="button"
+            onClick={() => setShowDirs((v) => !v)}
+            data-testid={`button-directions-${s.stopId}`}
+            className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Navigation className="h-3 w-3 text-gold" />
+            <span>{t('jrn.walkMin', { m: s.walkingMinutesFromPrev })}</span>
+            <span className="opacity-60">·</span>
+            <span className="text-primary font-medium">{showDirs ? t('jrn.hideDirections') : t('jrn.showDirections')}</span>
+            {showDirs ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+          </button>
+          <AnimatePresence>
+            {showDirs && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="mt-2 mb-1 rounded-xl bg-secondary/70 border border-border p-3 text-xs space-y-1.5">
+                  <div className="font-medium text-foreground flex items-center justify-between gap-2">
+                    <span>{dirs.summary}</span>
+                    {dirs.floorChange && <span className="rounded-full bg-lapis/10 text-lapis px-2 py-0.5 text-[10px]">{dirs.floorChange}</span>}
+                  </div>
+                  <ol className="space-y-1 text-muted-foreground list-decimal list-inside">
+                    {dirs.steps.map((st, idx) => <li key={idx}>{st}</li>)}
+                  </ol>
+                  <div className="text-[11px] text-primary pt-1 flex items-center gap-1">
+                    <Compass className="h-3 w-3 text-gold shrink-0" /> {dirs.signageCue}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+      <div className={cn(
+        'flex gap-3 items-stretch rounded-2xl bg-card border p-2.5 pe-3 transition-all',
+        s.status === 'current' ? 'border-gold shadow-md ring-1 ring-gold/30' : 'border-card-border',
+        s.status === 'skipped' && 'opacity-45',
+        s.status === 'completed' && 'bg-secondary/60'
+      )}>
+        <button onClick={onOpen} data-testid={`button-open-stop-${s.stopId}`} className="flex gap-3 flex-1 text-start min-w-0 items-center">
+          <div className="relative shrink-0">
+            <StopImage src={s.stop.imageUrl} alt={s.stop.imageAlt} className="h-20 w-20 rounded-xl" />
+            <span className={cn(
+              'absolute -top-1.5 -start-1.5 h-6 w-6 rounded-full text-[11px] font-mono grid place-items-center',
+              s.status === 'completed' ? 'bg-nile text-white' : s.status === 'current' ? 'bg-gold text-foreground font-bold' : 'bg-primary text-primary-foreground'
+            )}>{s.status === 'completed' ? <Check className="h-3 w-3" /> : i + 1}</span>
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap gap-1 mb-1">
+              <Pill className={meta.color}>{roleLabel(s.role)}</Pill>
+              {memberIdx >= 0 && <Pill className="text-white"><span className="h-2 w-2 rounded-full" style={{ background: MEMBER_COLORS[memberIdx % 6] }} />{s.assignedToMember}</Pill>}
+            </div>
+            <div className="font-display text-lg leading-tight truncate">{lang === 'ar' ? s.stop.arabicName : s.stop.name}</div>
+            <div className="text-xs text-muted-foreground truncate">{s.stop.zone} · {s.estimatedMinutes} min</div>
+          </div>
+        </button>
+        {s.status === 'upcoming' && <button onClick={onSwap} aria-label={t('jrn.swapStop')} data-testid={`button-swap-${s.stopId}`} className="self-center p-2 rounded-full hover:bg-secondary"><Shuffle className="h-4 w-4 text-muted-foreground" /></button>}
+      </div>
+    </motion.li>
+  );
+}
+
+function Balance({ j }: { j: Journey }) {
+  const { t } = useI18n();
+  const b = j.discoveryBalance;
+  const parts = [[t('jrn.matches'), b.matchCount, 'bg-gold'], [t('jrn.signatures'), b.signatureCount, 'bg-lapis'], [t('jrn.hiddenGems'), b.hiddenGemCount, 'bg-nile'], [t('jrn.pauses'), b.breakCount, 'bg-terracotta']] as const;
+  const total = parts.reduce((a, p) => a + p[1], 0) || 1;
+  return (
+    <div className="rounded-2xl bg-card border border-card-border p-5" data-testid="panel-discovery-balance">
+      <div className="eyebrow text-muted-foreground">{t('jrn.balance')}</div>
+      <div className="mt-3 flex h-3 rounded-full overflow-hidden">{parts.map(([l, n, c]) => <motion.div key={l} className={c} initial={{ flexGrow: 0 }} animate={{ flexGrow: n / total }} />)}</div>
+      <ul className="mt-3 space-y-1.5 text-sm">{parts.map(([l, n, c]) => <li key={l} className="flex items-center gap-2"><span className={cn('h-2.5 w-2.5 rounded-sm', c)} /><span className="flex-1">{l}</span><span className="font-mono">{n}</span></li>)}</ul>
+      <div className="mt-4 grid grid-cols-2 gap-2 items-center">
+        <DnaRadar size={160} labels={false} layers={[{ v: j.initialVector, color: 'hsl(var(--muted-foreground))', dashed: true, fill: 0.05 }, { v: j.evolvedVector, color: 'hsl(var(--gold))' }]} />
+        <p className="text-xs text-muted-foreground">{t('jrn.dnaLegend')}</p>
+      </div>
+    </div>
+  );
+}
+
+function Harmony({ j }: { j: Journey }) {
+  const { t } = useI18n();
+  return (
+    <div className="rounded-2xl bg-card border border-card-border p-5" data-testid="panel-group-harmony">
+      <div className="flex items-center justify-between"><div className="eyebrow text-muted-foreground">{t('jrn.groupHarmony')}</div><Users2 className="h-4 w-4 text-terracotta" /></div>
+      <div className="font-display text-4xl mt-1">{Math.round(j.fairnessHarmonyIndex * (j.fairnessHarmonyIndex <= 1 ? 100 : 1))}<span className="text-lg text-muted-foreground">/100</span></div>
+      <p className="text-xs text-muted-foreground">{t('jrn.fairnessDesc')}</p>
+      <ul className="mt-4 space-y-3">
+        {j.fairnessScores.map((f, i) => {
+          const pct = f.satisfactionScore <= 1 ? f.satisfactionScore * 100 : f.satisfactionScore;
+          return (
+            <li key={f.memberName}>
+              <div className="flex justify-between text-sm"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: MEMBER_COLORS[i % 6] }} />{f.memberName}</span><span className="font-mono text-xs">{Math.round(pct)}%</span></div>
+              <div className="h-1.5 rounded-full bg-muted mt-1 overflow-hidden"><motion.div className="h-full origin-left" style={{ background: MEMBER_COLORS[i % 6] }} initial={{ scaleX: 0 }} animate={{ scaleX: pct / 100 }} /></div>
+              <div className="text-[11px] text-muted-foreground mt-0.5">{f.dedicatedMoments} · {f.crossroadsMatches}</div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+const REPLANS: { t: JourneyReplanInputTrigger; icon: typeof Battery }[] = [
+  { t: 'tired', icon: Battery }, { t: 'hungry', icon: Utensils },
+  { t: 'less_time', icon: Minus }, { t: 'more_time', icon: Plus },
+  { t: 'surprise_me', icon: Sparkles }, { t: 'avoid_crowds', icon: Activity },
+];
+
+function ReplanBar({ onReplan, pending, minutes }: { onReplan: (t: JourneyReplanInputTrigger, e?: Record<string, unknown>) => void; pending: boolean; minutes: number }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative no-print">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        data-testid="button-replan-toggle"
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors',
+          open ? 'bg-primary text-primary-foreground border-primary' : 'bg-card border-card-border hover:border-gold'
+        )}
+      >
+        <Repeat className="h-3.5 w-3.5" /> Adjust route {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            className="absolute end-0 mt-2 z-30 w-56 rounded-2xl bg-card border border-card-border shadow-xl p-1.5 space-y-0.5"
+          >
+            {REPLANS.map((r) => (
+              <button
+                key={r.t}
+                disabled={pending}
+                data-testid={`button-replan-${r.t}`}
+                onClick={() => {
+                  setOpen(false);
+                  onReplan(r.t, r.t === 'less_time' ? { newAvailableMinutes: Math.max(45, minutes - 45) } : r.t === 'more_time' ? { newAvailableMinutes: Math.min(480, minutes + 45) } : {});
+                }}
+                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-start hover:bg-secondary transition-colors disabled:opacity-40"
+              >
+                <r.icon className={cn('h-3.5 w-3.5 text-primary', pending && 'animate-pulse')} />
+                {t(`replan.${r.t}`)}
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function SwapSheet({ journey, stopId, onClose, onPick, pending }: { journey: Journey; stopId: string; onClose: () => void; onPick: (id: string) => void; pending: boolean }) {
+  const all = useListStops();
+  const used = new Set(journey.stops.map((s) => s.stopId));
+  const options = (all.data ?? []).filter((s) => !used.has(s.id));
+  return (
+    <Sheet onClose={onClose} title="Swap this stop">
+      {all.isLoading && <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-20" />)}</div>}
+      {!all.isLoading && options.length === 0 && <p className="text-muted-foreground text-sm py-6 text-center">Every curated stop is already on your route.</p>}
+      <div className="grid gap-2">
+        {options.map((s) => (
+          <button key={s.id} disabled={pending} onClick={() => onPick(s.id)} data-testid={`button-swap-option-${s.id}`} className="flex gap-3 items-center rounded-xl border border-card-border p-2 text-left hover:bg-secondary">
+            <StopImage src={s.imageUrl} alt={s.imageAlt} className="h-14 w-14 rounded-lg shrink-0" />
+            <div className="min-w-0"><div className="font-medium truncate">{s.name}</div><div className="text-xs text-muted-foreground">{s.zone} · {s.estimatedMinutes} min · {s.simulatedCrowdLevel} crowd</div></div>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+function Sheet({ children, onClose, title }: { children: ReactNode; onClose: () => void; title: string }) {
+  return (
+    <>
+      <motion.div className="fixed inset-0 z-50 bg-[hsl(226_50%_10%/0.45)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div role="dialog" aria-label={title} className="fixed z-50 inset-x-0 bottom-0 md:inset-y-0 md:left-auto md:w-[560px] max-h-[92dvh] md:max-h-none overflow-y-auto rounded-t-3xl md:rounded-none bg-background shadow-2xl"
+        initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 260 }}>
+        <div className="sticky top-0 z-10 bg-background/90 backdrop-blur flex items-center justify-between px-5 py-3 border-b border-border">
+          <span className="eyebrow text-muted-foreground">{title}</span>
+          <button onClick={onClose} aria-label="Close" data-testid="button-close-sheet" className="p-2 rounded-full hover:bg-secondary"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="p-5">{children}</div>
+      </motion.div>
+    </>
+  );
+}
+
+function StopDrawer({ js, journey, initialMember, onClose, onUpdate, onSwapTo }: { js: JourneyStop; journey: Journey; initialMember?: string | null; onClose: () => void; onUpdate: (j: Journey) => void; onSwapTo: (id: string) => void }) {
+  const { t, dimLabel, roleLabel, lang, meta: langMeta } = useI18n();
+  const detail = useGetStop(js.stopId, { query: { enabled: !!js.stopId, queryKey: getGetStopQueryKey(js.stopId) } });
+  const stop = detail.data ?? js.stop;
+  const interact = useInteractWithStop();
+  const isGroup = journey.mode === 'group';
+  const members = journey.members;
+  const [member, setMember] = useState(initialMember ?? js.assignedToMember ?? members[0]?.name ?? '');
+  const [dnaNote, setDnaNote] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<{ suggestedStopId: string; suggestedStopName: string; reason: string } | null>(null);
+  const [kid, setKid] = useState(journey.accessibility.childFriendly);
+  const [showDeep, setShowDeep] = useState(false);
+  const [detailRevealed, setDetailRevealed] = useState(js.lookUpDone);
+  const [speaking, setSpeaking] = useState<'idle' | 'playing' | 'paused'>('idle');
+
+  const soloDim = topDim(journey.evolvedVector);
+  const [lensDim, setLensDim] = useState<string>(soloDim);
+
+  const perspective = useMemo(() => {
+    if (isGroup) {
+      const p = js.memberPerspectives.find((x) => x.memberName === member);
+      if (p) return p;
+    }
+    return stop.lenses.find((l) => l.dimension === lensDim) ?? stop.lenses[0];
+  }, [isGroup, js.memberPerspectives, member, stop.lenses, lensDim]);
+
+  useEffect(() => () => { window.speechSynthesis?.cancel(); }, []);
+
+  const speak = () => {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    if (speaking === 'paused') { synth.resume(); setSpeaking('playing'); return; }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(kid ? stop.childFriendlyStory : perspective?.audioScript ?? stop.shortDescription);
+    u.lang = langMeta.speechLang;
+    u.rate = 0.95; u.onend = () => setSpeaking('idle');
+    synth.speak(u); setSpeaking('playing');
+  };
+
+  const act = (action: StopInteractionInputAction) => {
+    interact.mutate({ id: journey.id, stopId: js.stopId, data: { action, memberName: isGroup ? member : null } }, {
+      onSuccess: (r) => { onUpdate(r.journey); setDnaNote(r.dnaShiftNote); setSuggestion(r.optionalSuggestion); },
+    });
+  };
+
+  const meta = ROLE_META[js.role] ?? ROLE_META.match;
+
+  return (
+    <Sheet onClose={onClose} title={`${js.order} · ${stop.zone}`}>
+      <StopImage src={stop.imageUrl} alt={stop.imageAlt} className="aspect-[4/3] rounded-2xl -mt-1" />
+      <div className="flex flex-wrap gap-1.5 mt-4">
+        <Pill className={meta.color}>{roleLabel(js.role)}</Pill>
+        {stop.dataStatus === 'verified_zone' ? <Pill className="bg-nile/10 text-nile"><ShieldCheck className="h-3 w-3" /> {t('jrn.verifiedZone')}</Pill> : <Pill className="bg-terracotta/10 text-terracotta"><FlaskConical className="h-3 w-3" /> {t('jrn.demoContent')}</Pill>}
+        <Pill className="bg-secondary text-secondary-foreground"><Activity className="h-3 w-3" /> {t('jrn.simCrowd')} {stop.simulatedCrowdLevel}</Pill>
+      </div>
+      <h2 className="text-3xl font-display mt-3 leading-tight" data-testid="text-stop-name">{lang === 'ar' ? stop.arabicName : stop.name}</h2>
+      {lang !== 'ar' && <p className="font-ar text-xl text-primary">{stop.arabicName}</p>}
+      <p className="text-xs text-muted-foreground mt-1">{stop.floorLevel} · {js.estimatedMinutes} min · {stop.wayfindingLandmark}</p>
+
+      <div className="mt-4 rounded-xl bg-secondary/70 p-3 text-sm"><span className="eyebrow text-gold block mb-1">{t('jrn.whyHere')}</span>{js.whyRecommended}</div>
+
+      {(() => {
+        const tip = nearbyGemTip(stop.zone);
+        return (
+          <div className="mt-3 rounded-xl bg-gold/10 border border-gold/30 px-3 py-2 text-xs flex items-start gap-2">
+            <Sparkles className="h-3.5 w-3.5 text-gold shrink-0 mt-0.5" />
+            <span><strong className="text-foreground">{tip.tag}:</strong> <span className="text-muted-foreground">{tip.text}</span></span>
+          </div>
+        );
+      })()}
+
+      {isGroup && members.length > 1 && (
+        <div className="mt-5 space-y-3">
+          {js.memberPerspectives.length >= 2 && (
+            <div className="rounded-2xl border border-gold/40 bg-gold/5 p-3.5">
+              <div className="eyebrow text-gold mb-2">Everyone's perspective on this artifact</div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                {js.memberPerspectives.map((p, idx) => (
+                  <button
+                    key={p.memberName}
+                    type="button"
+                    onClick={() => setMember(p.memberName)}
+                    className={cn(
+                      'rounded-xl bg-card border p-2.5 text-start transition-colors',
+                      member === p.memberName ? 'border-gold ring-1 ring-gold/40' : 'border-card-border hover:border-gold/60'
+                    )}
+                  >
+                    <div className="flex items-center gap-1.5 font-medium mb-1">
+                      <span className="h-2 w-2 rounded-full shrink-0" style={{ background: MEMBER_COLORS[idx % 6] }} />
+                      {p.memberName}
+                    </div>
+                    <div className="text-muted-foreground leading-snug">{p.angleTitle}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div>
+            <div className="eyebrow text-muted-foreground mb-2">{t('jrn.whoseEyes')}</div>
+            <div className="flex gap-2 overflow-x-auto no-scrollbar">
+              {members.map((m, i) => (
+                <button key={m.name} onClick={() => setMember(m.name)} data-testid={`button-member-${i}`}
+                  className={cn('shrink-0 inline-flex items-center gap-2 rounded-full ps-1 pe-3 py-1 text-sm border transition-all', member === m.name ? 'border-transparent text-white' : 'border-card-border bg-card')}
+                  style={member === m.name ? { background: MEMBER_COLORS[i % 6] } : undefined}>
+                  <span className="h-6 w-6 rounded-full grid place-items-center text-[11px] bg-white/25" style={member !== m.name ? { background: MEMBER_COLORS[i % 6], color: 'white' } : undefined}>{m.name[0]}</span>{m.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {!isGroup && stop.lenses.length > 1 && (
+        <div className="mt-5">
+          <div className="eyebrow text-muted-foreground mb-2">{t('jrn.yourLens')}</div>
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+            {stop.lenses.map((l) => (
+              <button key={l.dimension} onClick={() => setLensDim(l.dimension)} data-testid={`button-lens-${l.dimension}`}
+                className={cn('shrink-0 rounded-full px-3 py-1.5 text-xs border', lensDim === l.dimension ? 'bg-primary text-primary-foreground border-primary' : 'bg-card border-card-border')}>
+                {dimLabel(l.dimension)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <AnimatePresence mode="wait">
+        {perspective && (
+          <motion.article key={perspective.angleTitle + member} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-4">
+            <div className="eyebrow text-gold">{dimLabel(perspective.dimension)}</div>
+            <h3 className="font-display text-2xl mt-1">{perspective.angleTitle}</h3>
+            <p className="mt-2 leading-relaxed">{kid ? stop.childFriendlyStory : perspective.story}</p>
+            {showDeep && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-3 text-sm leading-relaxed border-s-2 border-gold ps-3 text-muted-foreground">{perspective.deepDive}</motion.p>}
+          </motion.article>
+        )}
+      </AnimatePresence>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button onClick={speak} data-testid="button-audio-play" className="inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-4 py-2 text-sm">{speaking === 'playing' ? <><Pause className="h-4 w-4" onClick={(e) => { e.stopPropagation(); window.speechSynthesis.pause(); setSpeaking('paused'); }} /> {t('jrn.playing')}</> : <><Play className="h-4 w-4" /> {speaking === 'paused' ? t('jrn.resume') : t('jrn.listen')}</>}</button>
+        {speaking !== 'idle' && <>
+          <button onClick={() => { window.speechSynthesis.pause(); setSpeaking('paused'); }} aria-label="Pause" data-testid="button-audio-pause" className="p-2 rounded-full border border-border"><Pause className="h-4 w-4" /></button>
+          <button onClick={() => { window.speechSynthesis.cancel(); setSpeaking('idle'); }} aria-label="Stop" data-testid="button-audio-stop" className="p-2 rounded-full border border-border"><Square className="h-4 w-4" /></button>
+        </>}
+        {stop.childFriendlyStory && (
+          <button aria-pressed={kid} onClick={() => setKid((k) => !k)} data-testid="toggle-child-story" className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm border', kid ? 'bg-gold/20 border-gold' : 'border-border')}><Baby className="h-4 w-4" /> {t('jrn.childStory')}</button>
+        )}
+      </div>
+
+      <div className="mt-6 rounded-2xl lapis-panel p-5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 eyebrow text-[hsl(39_80%_68%)]"><Eye className="h-3.5 w-3.5" /> {t('jrn.lookUp')} · Spot the Detail</div>
+          {js.lookUpDone && <span className="rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_50%_12%)] px-2.5 py-0.5 text-[10px] font-mono font-bold">TILE STAMPED</span>}
+        </div>
+        <p className="font-display text-xl mt-2">{isGroup ? stop.lookUp.groupQuestion : stop.lookUp.soloQuestion}</p>
+        {detailRevealed ? (
+          <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="text-sm opacity-90 mt-2 rounded-xl bg-white/10 p-3">
+            <strong className="text-[hsl(39_80%_75%)]">{t('jrn.findIt')}</strong> {stop.lookUp.visualDetailHint}
+          </motion.p>
+        ) : (
+          <p className="text-xs opacity-70 mt-2">Look closely at the real artifact first — then tap below to reveal the hidden detail and stamp your Mosaic tile.</p>
+        )}
+        <button
+          disabled={js.lookUpDone || interact.isPending}
+          onClick={() => { setDetailRevealed(true); act('lookup_done'); }}
+          data-testid="button-lookup-done"
+          className="mt-4 inline-flex items-center gap-2 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_50%_12%)] px-4 py-2 text-sm font-medium disabled:opacity-60"
+        >
+          <Check className="h-4 w-4" />{js.lookUpDone ? 'Detail spotted · Tile stamped' : 'I spotted it — Reveal & stamp tile'}
+        </button>
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-2">
+        <ActBtn on={js.fascinated} icon={Heart} label={t('jrn.fascinated')} onClick={() => act('fascinated')} disabled={interact.isPending} id="fascinated" />
+        <ActBtn on={js.deepDiveOpened || showDeep} icon={BookOpen} label={t('jrn.deepDive')} onClick={() => { setShowDeep(true); act('deep_dive'); }} disabled={interact.isPending} id="deep-dive" />
+        <ActBtn on={js.status === 'completed'} icon={Check} label={t('jrn.markVisited')} onClick={() => act('complete')} disabled={interact.isPending} id="complete" />
+        <ActBtn on={js.status === 'skipped'} icon={SkipForward} label={t('jrn.skip')} onClick={() => act('skip')} disabled={interact.isPending} id="skip" />
+      </div>
+
+      <AnimatePresence>
+        {dnaNote && <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 rounded-xl bg-gold/15 p-3 text-sm flex gap-2" data-testid="text-dna-shift"><Sparkles className="h-4 w-4 text-gold shrink-0 mt-0.5" />{dnaNote}</motion.div>}
+        {suggestion && (
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-xl border border-dashed border-primary/40 p-4" data-testid="card-suggestion">
+            <div className="eyebrow text-primary">{t('jrn.optionalSug')}</div>
+            <div className="font-display text-lg mt-1">{suggestion.suggestedStopName}</div>
+            <p className="text-sm text-muted-foreground">{suggestion.reason}</p>
+            <div className="mt-3 flex gap-2">
+              <button onClick={() => { onSwapTo(suggestion.suggestedStopId); setSuggestion(null); }} data-testid="button-accept-suggestion" className="rounded-full bg-primary text-primary-foreground px-4 py-1.5 text-sm">{t('jrn.addToRoute')}</button>
+              <button onClick={() => setSuggestion(null)} data-testid="button-decline-suggestion" className="rounded-full px-4 py-1.5 text-sm">{t('jrn.noThanks')}</button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Sheet>
+  );
+}
+
+function ActBtn({ on, icon: Icon, label, onClick, disabled, id }: { on: boolean; icon: typeof Heart; label: string; onClick: () => void; disabled: boolean; id: string }) {
+  return (
+    <motion.button whileTap={{ scale: 0.95 }} onClick={onClick} disabled={disabled} data-testid={`button-action-${id}`}
+      className={cn('flex items-center gap-2 rounded-xl border p-3 text-sm transition-colors disabled:opacity-60', on ? 'bg-gold/20 border-gold' : 'bg-card border-card-border')}>
+      <Icon className={cn('h-4 w-4', on ? 'text-terracotta fill-current' : 'text-muted-foreground')} />{label}
+    </motion.button>
+  );
+}

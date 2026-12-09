@@ -1,0 +1,1044 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: GEM Mosaic API specification — Adaptive museum journey companion for the Grand Egyptian Museum
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: museum
+    description: Museum catalog, access gates, and source registry
+  - name: dna
+    description: Adaptive Visual DNA preference elicitation
+  - name: journeys
+    description: Personalized solo and group journeys, dynamic replanning, and keepsakes
+  - name: analytics
+    description: Aggregated anonymous museum insights
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /stops:
+    get:
+      operationId: listStops
+      tags: [museum]
+      summary: List all curated GEM museum stops
+      responses:
+        "200":
+          description: Curated GEM stops with 6D feature vectors and perspective lenses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MuseumStop"
+
+  /stops/{id}:
+    get:
+      operationId: getStop
+      tags: [museum]
+      summary: Get detailed information for a single GEM stop
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Museum stop detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MuseumStop"
+        "404":
+          description: Stop not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /gates:
+    get:
+      operationId: listGates
+      tags: [museum]
+      summary: List verified GEM access gates and demonstration daily schedule
+      responses:
+        "200":
+          description: Access gates and daily highlights
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GatesAndScheduleResponse"
+
+  /sources:
+    get:
+      operationId: listSources
+      tags: [museum]
+      summary: List official source registry and verification status
+      responses:
+        "200":
+          description: Source registry entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SourceRegistryEntry"
+
+  /dna/next-pair:
+    post:
+      operationId: getNextDnaPair
+      tags: [dna]
+      summary: Select the next highest-information-gain Visual DNA comparison pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DnaNextPairInput"
+      responses:
+        "200":
+          description: Next comparison pair and current posterior estimate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DnaNextPairResponse"
+
+  /dna/profile:
+    post:
+      operationId: computeDnaProfile
+      tags: [dna]
+      summary: Compute and persist an initial Visual DNA preference profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DnaProfileInput"
+      responses:
+        "201":
+          description: Computed Visual DNA profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DnaProfile"
+
+  /journeys/generate:
+    post:
+      operationId: generateJourney
+      tags: [journeys]
+      summary: Generate a personalized solo or fairness-aware group journey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JourneyGenerateInput"
+      responses:
+        "201":
+          description: Generated and persisted personalized journey
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Journey"
+
+  /journeys/{id}:
+    get:
+      operationId: getJourney
+      tags: [journeys]
+      summary: Retrieve an existing journey by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Persisted journey
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Journey"
+        "404":
+          description: Journey not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /journeys/{id}/replan:
+    post:
+      operationId: replanJourney
+      tags: [journeys]
+      summary: Dynamically replan remaining stops in a journey
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JourneyReplanInput"
+      responses:
+        "200":
+          description: Updated replanned journey
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Journey"
+        "404":
+          description: Journey not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /journeys/{id}/stops/{stopId}/interact:
+    post:
+      operationId: interactWithStop
+      tags: [journeys]
+      summary: Record visitor interaction at a stop and evolve Visual DNA
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: stopId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StopInteractionInput"
+      responses:
+        "200":
+          description: Updated journey with evolved DNA and optional suggestion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopInteractionResponse"
+        "404":
+          description: Journey or stop not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /journeys/{id}/keepsake:
+    get:
+      operationId: getJourneyKeepsake
+      tags: [journeys]
+      summary: Generate the end-of-visit Mosaic Keepsake and Chapter 2 continuation code
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Mosaic Keepsake payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MosaicKeepsake"
+        "404":
+          description: Journey not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /analytics/summary:
+    get:
+      operationId: getAnalyticsSummary
+      tags: [analytics]
+      summary: Aggregated anonymous museum operational insights
+      responses:
+        "200":
+          description: Aggregated insights summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsSummary"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    DnaDimensionKey:
+      type: string
+      enum:
+        - monumentality
+        - artisticDetail
+        - mystery
+        - humanStories
+        - powerRoyalty
+        - engineeringInnovation
+
+    DnaVector:
+      type: object
+      required:
+        - monumentality
+        - artisticDetail
+        - mystery
+        - humanStories
+        - powerRoyalty
+        - engineeringInnovation
+      properties:
+        monumentality:
+          type: number
+          minimum: 0
+          maximum: 1
+        artisticDetail:
+          type: number
+          minimum: 0
+          maximum: 1
+        mystery:
+          type: number
+          minimum: 0
+          maximum: 1
+        humanStories:
+          type: number
+          minimum: 0
+          maximum: 1
+        powerRoyalty:
+          type: number
+          minimum: 0
+          maximum: 1
+        engineeringInnovation:
+          type: number
+          minimum: 0
+          maximum: 1
+
+    PerspectiveLens:
+      type: object
+      required: [dimension, angleTitle, story, deepDive, audioScript]
+      properties:
+        dimension:
+          $ref: "#/components/schemas/DnaDimensionKey"
+        angleTitle:
+          type: string
+        story:
+          type: string
+        deepDive:
+          type: string
+        audioScript:
+          type: string
+
+    LookUpPrompt:
+      type: object
+      required: [soloQuestion, groupQuestion, visualDetailHint]
+      properties:
+        soloQuestion:
+          type: string
+        groupQuestion:
+          type: string
+        visualDetailHint:
+          type: string
+
+    MuseumStop:
+      type: object
+      required:
+        - id
+        - name
+        - arabicName
+        - zone
+        - floorLevel
+        - category
+        - isSignature
+        - isHiddenGem
+        - estimatedMinutes
+        - mapX
+        - mapY
+        - imageUrl
+        - imageAlt
+        - shortDescription
+        - childFriendlyStory
+        - accessibility
+        - vector
+        - lenses
+        - lookUp
+        - wayfindingLandmark
+        - simulatedCrowdLevel
+        - dataStatus
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        arabicName:
+          type: string
+        zone:
+          type: string
+        floorLevel:
+          type: string
+        category:
+          type: string
+          enum: [gallery, monument, immersive, family, dining, garden, architecture]
+        isSignature:
+          type: boolean
+        isHiddenGem:
+          type: boolean
+        estimatedMinutes:
+          type: integer
+        mapX:
+          type: number
+        mapY:
+          type: number
+        imageUrl:
+          type: string
+        imageAlt:
+          type: string
+        shortDescription:
+          type: string
+        childFriendlyStory:
+          type: string
+        accessibility:
+          type: object
+          required: [wheelchairFriendly, stepFree, seatingAvailable, quietZone, audioAvailable]
+          properties:
+            wheelchairFriendly:
+              type: boolean
+            stepFree:
+              type: boolean
+            seatingAvailable:
+              type: boolean
+            quietZone:
+              type: boolean
+            audioAvailable:
+              type: boolean
+        vector:
+          $ref: "#/components/schemas/DnaVector"
+        lenses:
+          type: array
+          items:
+            $ref: "#/components/schemas/PerspectiveLens"
+        lookUp:
+          $ref: "#/components/schemas/LookUpPrompt"
+        wayfindingLandmark:
+          type: string
+        simulatedCrowdLevel:
+          type: string
+          enum: [low, moderate, busy]
+        dataStatus:
+          type: string
+          enum: [verified_zone, demonstration_content]
+
+    AccessGate:
+      type: object
+      required: [gateNumber, label, purpose, recommendedFor, sourceVerified]
+      properties:
+        gateNumber:
+          type: string
+        label:
+          type: string
+        purpose:
+          type: string
+        recommendedFor:
+          type: string
+        sourceVerified:
+          type: boolean
+
+    DailyHighlight:
+      type: object
+      required: [id, title, timeWindow, location, category, isSimulated]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        timeWindow:
+          type: string
+        location:
+          type: string
+        category:
+          type: string
+        isSimulated:
+          type: boolean
+
+    GatesAndScheduleResponse:
+      type: object
+      required: [gates, dailyHighlights, dataDisclaimer]
+      properties:
+        gates:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessGate"
+        dailyHighlights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyHighlight"
+        dataDisclaimer:
+          type: string
+
+    SourceRegistryEntry:
+      type: object
+      required: [id, sourceFilename, section, extractedInfo, verificationStatus, dependentFeatures]
+      properties:
+        id:
+          type: string
+        sourceFilename:
+          type: string
+        section:
+          type: string
+        extractedInfo:
+          type: string
+        verificationStatus:
+          type: string
+          enum: [verified, demonstration_simulation]
+        dependentFeatures:
+          type: array
+          items:
+            type: string
+
+    DnaComparisonCard:
+      type: object
+      required: [id, title, subtitle, imageUrl, imageAlt, textAlternative, dominantDimensions, vector]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+        imageUrl:
+          type: string
+        imageAlt:
+          type: string
+        textAlternative:
+          type: string
+        dominantDimensions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DnaDimensionKey"
+        vector:
+          $ref: "#/components/schemas/DnaVector"
+
+    DnaComparisonAnswer:
+      type: object
+      required: [leftId, rightId, choice]
+      properties:
+        leftId:
+          type: string
+        rightId:
+          type: string
+        choice:
+          type: string
+          enum: [left, right, neutral, skip]
+
+    DnaNextPairInput:
+      type: object
+      required: [history]
+      properties:
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/DnaComparisonAnswer"
+        maxRounds:
+          type: integer
+          minimum: 3
+          maximum: 4
+
+    DnaNextPairResponse:
+      type: object
+      required: [round, totalRounds, isComplete, currentVector, uncertainty, pair]
+      properties:
+        round:
+          type: integer
+        totalRounds:
+          type: integer
+        isComplete:
+          type: boolean
+        currentVector:
+          $ref: "#/components/schemas/DnaVector"
+        uncertainty:
+          $ref: "#/components/schemas/DnaVector"
+        selectionRationale:
+          type: string
+        pair:
+          type: ["object", "null"]
+          properties:
+            left:
+              $ref: "#/components/schemas/DnaComparisonCard"
+            right:
+              $ref: "#/components/schemas/DnaComparisonCard"
+          required: [left, right]
+
+    DnaProfileInput:
+      type: object
+      properties:
+        visitorName:
+          type: string
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/DnaComparisonAnswer"
+        manualVector:
+          $ref: "#/components/schemas/DnaVector"
+        skipped:
+          type: boolean
+
+    DnaProfile:
+      type: object
+      required: [id, visitorName, title, arabicTitle, description, topDimensions, vector, isInitialEstimate, skipped]
+      properties:
+        id:
+          type: string
+        visitorName:
+          type: string
+        title:
+          type: string
+        arabicTitle:
+          type: string
+        description:
+          type: string
+        topDimensions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DnaDimensionKey"
+        vector:
+          $ref: "#/components/schemas/DnaVector"
+        isInitialEstimate:
+          type: boolean
+        skipped:
+          type: boolean
+
+    AccessibilityPreferences:
+      type: object
+      required: [wheelchairFriendly, avoidStairs, audioFirst, sensoryFriendly, childFriendly]
+      properties:
+        wheelchairFriendly:
+          type: boolean
+        avoidStairs:
+          type: boolean
+        audioFirst:
+          type: boolean
+        sensoryFriendly:
+          type: boolean
+        childFriendly:
+          type: boolean
+
+    GroupMemberInput:
+      type: object
+      required: [name, ageGroup, vector, title]
+      properties:
+        name:
+          type: string
+        ageGroup:
+          type: string
+          enum: [child, teen, adult, senior]
+        profileId:
+          type: ["string", "null"]
+        vector:
+          $ref: "#/components/schemas/DnaVector"
+        title:
+          type: string
+
+    JourneyGenerateInput:
+      type: object
+      required: [mode, members, availableMinutes, entryGate, previousVisits, accessibility, includeDining]
+      properties:
+        mode:
+          type: string
+          enum: [solo, group]
+        members:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/GroupMemberInput"
+        availableMinutes:
+          type: integer
+          minimum: 45
+          maximum: 480
+        entryGate:
+          type: string
+        previousVisits:
+          type: integer
+          minimum: 0
+        accessibility:
+          $ref: "#/components/schemas/AccessibilityPreferences"
+        includeDining:
+          type: boolean
+        chapterTwoFromCode:
+          type: ["string", "null"]
+
+    MemberPerspective:
+      type: object
+      required: [memberName, dimension, angleTitle, story, deepDive, audioScript]
+      properties:
+        memberName:
+          type: string
+        dimension:
+          $ref: "#/components/schemas/DnaDimensionKey"
+        angleTitle:
+          type: string
+        story:
+          type: string
+        deepDive:
+          type: string
+        audioScript:
+          type: string
+
+    RouteDirections:
+      type: object
+      required: [summary, steps, floorChange, accessibleRouteNote, signageCue]
+      properties:
+        summary:
+          type: string
+        steps:
+          type: array
+          items:
+            type: string
+        floorChange:
+          type: ["string", "null"]
+        accessibleRouteNote:
+          type: string
+        signageCue:
+          type: string
+
+    JourneyStop:
+      type: object
+      required:
+        - stopId
+        - order
+        - role
+        - whyRecommended
+        - walkingMinutesFromPrev
+        - estimatedMinutes
+        - status
+        - fascinated
+        - deepDiveOpened
+        - lookUpDone
+        - stop
+        - memberPerspectives
+        - directionsFromPrev
+      properties:
+        stopId:
+          type: string
+        order:
+          type: integer
+        role:
+          type: string
+          enum: [signature, match, hidden_gem, crossroads, your_moment, shared_discovery, break]
+        assignedToMember:
+          type: ["string", "null"]
+        whyRecommended:
+          type: string
+        walkingMinutesFromPrev:
+          type: integer
+        estimatedMinutes:
+          type: integer
+        status:
+          type: string
+          enum: [upcoming, current, completed, skipped]
+        fascinated:
+          type: boolean
+        deepDiveOpened:
+          type: boolean
+        lookUpDone:
+          type: boolean
+        stop:
+          $ref: "#/components/schemas/MuseumStop"
+        memberPerspectives:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemberPerspective"
+        directionsFromPrev:
+          $ref: "#/components/schemas/RouteDirections"
+
+    MemberFairnessScore:
+      type: object
+      required: [memberName, satisfactionScore, dedicatedMoments, crossroadsMatches]
+      properties:
+        memberName:
+          type: string
+        satisfactionScore:
+          type: number
+        dedicatedMoments:
+          type: integer
+        crossroadsMatches:
+          type: integer
+
+    Journey:
+      type: object
+      required:
+        - id
+        - mode
+        - entryGate
+        - availableMinutes
+        - totalPlannedMinutes
+        - previousVisits
+        - accessibility
+        - narrativeThread
+        - members
+        - initialVector
+        - evolvedVector
+        - stops
+        - discoveryBalance
+        - fairnessScores
+        - fairnessHarmonyIndex
+        - replanCount
+        - lastReplanReason
+        - createdAt
+      properties:
+        id:
+          type: string
+        mode:
+          type: string
+          enum: [solo, group]
+        entryGate:
+          type: string
+        availableMinutes:
+          type: integer
+        totalPlannedMinutes:
+          type: integer
+        previousVisits:
+          type: integer
+        accessibility:
+          $ref: "#/components/schemas/AccessibilityPreferences"
+        narrativeThread:
+          type: object
+          required: [title, centralQuestion, summary]
+          properties:
+            title:
+              type: string
+            centralQuestion:
+              type: string
+            summary:
+              type: string
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupMemberInput"
+        initialVector:
+          $ref: "#/components/schemas/DnaVector"
+        evolvedVector:
+          $ref: "#/components/schemas/DnaVector"
+        stops:
+          type: array
+          items:
+            $ref: "#/components/schemas/JourneyStop"
+        discoveryBalance:
+          type: object
+          required: [matchCount, signatureCount, hiddenGemCount, breakCount]
+          properties:
+            matchCount:
+              type: integer
+            signatureCount:
+              type: integer
+            hiddenGemCount:
+              type: integer
+            breakCount:
+              type: integer
+        fairnessScores:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemberFairnessScore"
+        fairnessHarmonyIndex:
+          type: number
+        replanCount:
+          type: integer
+        lastReplanReason:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    JourneyReplanInput:
+      type: object
+      required: [trigger]
+      properties:
+        trigger:
+          type: string
+          enum: [tired, hungry, less_time, more_time, surprise_me, avoid_crowds, swap_stop]
+        newAvailableMinutes:
+          type: ["integer", "null"]
+        swapStopId:
+          type: ["string", "null"]
+        replacementStopId:
+          type: ["string", "null"]
+
+    StopInteractionInput:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [complete, skip, fascinated, deep_dive, lookup_done]
+        memberName:
+          type: ["string", "null"]
+
+    StopInteractionResponse:
+      type: object
+      required: [journey, dnaShiftNote, optionalSuggestion]
+      properties:
+        journey:
+          $ref: "#/components/schemas/Journey"
+        dnaShiftNote:
+          type: ["string", "null"]
+        optionalSuggestion:
+          type: ["object", "null"]
+          properties:
+            suggestedStopId:
+              type: string
+            suggestedStopName:
+              type: string
+            reason:
+              type: string
+          required: [suggestedStopId, suggestedStopName, reason]
+
+    MosaicKeepsake:
+      type: object
+      required:
+        - journeyId
+        - visitorTitle
+        - narrativeTitle
+        - discoveredStops
+        - initialVector
+        - evolvedVector
+        - sparkedInterests
+        - chapterTwoCode
+        - chapterTwoTeaser
+        - completionCount
+        - totalStops
+        - generatedAt
+      properties:
+        journeyId:
+          type: string
+        visitorTitle:
+          type: string
+        narrativeTitle:
+          type: string
+        discoveredStops:
+          type: array
+          items:
+            type: object
+            required: [stopId, name, zone, role, imageUrl, fascinated]
+            properties:
+              stopId:
+                type: string
+              name:
+                type: string
+              zone:
+                type: string
+              role:
+                type: string
+              imageUrl:
+                type: string
+              fascinated:
+                type: boolean
+        initialVector:
+          $ref: "#/components/schemas/DnaVector"
+        evolvedVector:
+          $ref: "#/components/schemas/DnaVector"
+        sparkedInterests:
+          type: array
+          items:
+            type: string
+        chapterTwoCode:
+          type: string
+        chapterTwoTeaser:
+          type: string
+        completionCount:
+          type: integer
+        totalStops:
+          type: integer
+        generatedAt:
+          type: string
+
+    AnalyticsSummary:
+      type: object
+      required:
+        - totalJourneys
+        - soloCount
+        - groupCount
+        - avgFairnessHarmony
+        - topArchetypes
+        - replanTriggers
+        - stopEngagement
+        - dataDisclaimer
+      properties:
+        totalJourneys:
+          type: integer
+        soloCount:
+          type: integer
+        groupCount:
+          type: integer
+        avgFairnessHarmony:
+          type: number
+        topArchetypes:
+          type: array
+          items:
+            type: object
+            required: [title, count]
+            properties:
+              title:
+                type: string
+              count:
+                type: integer
+        replanTriggers:
+          type: array
+          items:
+            type: object
+            required: [trigger, count]
+            properties:
+              trigger:
+                type: string
+              count:
+                type: integer
+        stopEngagement:
+          type: array
+          items:
+            type: object
+            required: [stopId, name, zone, visits, fascinationRate]
+            properties:
+              stopId:
+                type: string
+              name:
+                type: string
+              zone:
+                type: string
+              visits:
+                type: integer
+              fascinationRate:
+                type: number
+        dataDisclaimer:
+          type: string

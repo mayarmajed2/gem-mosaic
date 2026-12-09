@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "GEM Mosaic"
+description = "An adaptive, personalized museum journey companion for the Grand Egyptian Museum (GEM). Uses Adaptive Visual DNA, Discovery Balance, Fairness-Aware Group Harmony, perspective-tailored artifact storytelling, Look Up prompts, Dynamic Replanning, and a shareable Mosaic Keepsake."
+version = "1.0.0"
+id = "artifacts/gem-mosaic"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19617
+
+[services.development]
+run = "pnpm --filter @workspace/gem-mosaic run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/gem-mosaic", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/gem-mosaic/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19617"
+BASE_PATH = "/"
