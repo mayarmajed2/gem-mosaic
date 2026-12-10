@@ -549,6 +549,61 @@
     .dna-pick-card:hover { border-color: var(--gold); background: rgba(200, 162, 90, 0.12); transform: translateY(-1px); }
     .dna-pick-card.picked { border-color: var(--gold); background: rgba(200, 162, 90, 0.22); box-shadow: 0 0 14px rgba(200, 162, 90, 0.25); }
 
+    /* Mosaic Together — Visual Voting UI inside Phone */
+    .mv-card-hero {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      height: 112px;
+      border: 1px solid rgba(200, 162, 90, 0.42);
+      background: #141210;
+      flex-shrink: 0;
+    }
+    .mv-card-hero img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.78; }
+    .mv-card-grad { position: absolute; inset: 0; background: linear-gradient(to top, rgba(12,11,10,0.94) 10%, rgba(12,11,10,0.28) 65%, transparent); }
+    .mv-card-tag {
+      position: absolute; top: 6px; left: 7px;
+      font-family: 'JetBrains Mono', monospace; font-size: 7.5px; letter-spacing: 0.07em;
+      padding: 2px 7px; border-radius: 999px; background: rgba(15,14,13,0.8);
+      border: 1px solid rgba(200,162,90,0.45); color: #F5DC9B;
+    }
+    html[dir="rtl"] .mv-card-tag { left: auto; right: 7px; }
+    .mv-card-q {
+      position: absolute; bottom: 7px; left: 8px; right: 8px;
+      font-family: 'Cormorant Garamond', serif; font-size: 13.5px; font-weight: 600;
+      line-height: 1.15; color: #F5EFE6;
+    }
+    html[dir="rtl"] .mv-card-q { font-family: 'Cairo', sans-serif; font-size: 11px; line-height: 1.3; }
+    .mv-avatar-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .mv-avatar-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5.5px 7px; border-radius: 11px;
+      background: rgba(245, 239, 230, 0.04);
+      border: 1px solid rgba(200, 162, 90, 0.22);
+      color: var(--limestone); cursor: pointer; text-align: start;
+      transition: all 0.16s ease;
+    }
+    .mv-avatar-btn:hover { border-color: rgba(200, 162, 90, 0.55); background: rgba(200, 162, 90, 0.10); }
+    .mv-avatar-btn.voted {
+      border-color: #F2D06B;
+      background: rgba(200, 162, 90, 0.20);
+      box-shadow: 0 0 12px rgba(200, 162, 90, 0.28);
+    }
+    .mv-dot {
+      position: relative; width: 24px; height: 24px; border-radius: 50%;
+      display: grid; place-items: center; font-size: 10px; font-weight: 700; flex-shrink: 0;
+    }
+    .mv-check {
+      position: absolute; bottom: -2px; right: -2px;
+      width: 11px; height: 11px; border-radius: 50%;
+      background: #F2D06B; color: #121110; font-size: 7.5px; font-weight: 900;
+      display: grid; place-items: center;
+    }
+    .mv-prog { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+    .mv-prog span { height: 3px; border-radius: 99px; background: rgba(245,239,230,0.14); }
+    .mv-prog span.on { background: #C8A25A; }
+    .mv-nav-row { display: flex; gap: 5px; }
+
     /* Accessibility Toggles inside Phone */
     .acc-toggle-row {
       display: flex;
@@ -797,40 +852,40 @@
           stepsEn: [
             '<strong>Zero Friction:</strong> No download, no account, instant browser launch from the ticket.',
             '<strong>Admission QR Stays Separate:</strong> Official gate barcode untouched; dedicated Mosaic QR launches the companion.',
-            '<strong>3 Visitors, 1 Entry Point:</strong> Tap any ticket on the right to step into Karim’s, Maya’s, or Nadia’s journey.',
+            '<strong>3 Visitors, 1 Entry Point:</strong> Tap any ticket in the phone to step into John’s family, Maya’s, or Nadia’s journey.',
           ],
           stepsAr: [
             '<strong>صفر عوائق:</strong> بدون تحميل تطبيق أو حساب — يفتح فوراً في المتصفح من التذكرة.',
             '<strong>كود الدخول منفصل تماماً:</strong> باركود البوابة الرسمي كما هو، وكود GEM Mosaic مستقل لبدء الرحلة.',
-            '<strong>٣ زوار من نفس البوابة:</strong> اضغط على أي تذكرة لتجربة رحلة كريم أو مايا أو نادية.',
+            '<strong>٣ زوار من نفس البوابة:</strong> اضغط على أي تذكرة لتجربة رحلة عائلة جون أو مايا أو نادية.',
           ],
-          cueEn: '30-second thesis: the ticket is no longer just admission — it is the start of a living journey. Tap any ticket card on the right.',
+          cueEn: '30-second thesis: the ticket is no longer just admission — it is the start of a living journey. Tap any ticket card in the panel.',
           cueAr: 'الفكرة في ٣٠ ثانية: التذكرة ليست مجرد دخول للمتحف، بل بداية رحلة مخصصة. اضغط على أي تذكرة.',
           phone: 'ticket-overview', cam: { pos: [34, 24, 52], target: [0, 4, -14] }, crowdPulse: false,
           anchors: { family: 0.04, solo: 0.06, stepfree: 0.05 },
         },
         {
           chapter: 'COUNTER',
-          chapterLabel: 'ENTRY 1 · PHYSICAL COUNTER TICKET', chapterLabelAr: 'المدخل ١ · التذكرة المطبوعة بالشباك',
+          chapterLabel: 'ENTRY 1 · MOSAIC TOGETHER — VISUAL VOTING', chapterLabelAr: 'المدخل ١ · فسيفساء معاً — التصويت البصري',
           timeEn: '10:04 AM', timeAr: '١٠:٠٤ ص',
-          beatEn: 'Karim, Salma & Ali receive their printed GEM ticket — one scan opens Group Mode.',
-          beatAr: 'يستلم كريم وسلمى وعلي التذكرة المطبوعة — مسحة واحدة تفتح وضع العائلة فوراً.',
-          titleEn: 'At the Counter: <span class="accent">Scan. Walk In. Play.</span>',
-          titleAr: 'عند الشباك: <span class="accent">امسح التذكرة وابدأ</span>',
-          subEn: 'Karim’s family picks up their printed ticket at the GEM counter. Beside the separate gate barcode sits the GEM Mosaic QR — click it to animate the scan into Group Mode.',
-          subAr: 'يستلم كريم تذكرة العائلة من شباك المتحف. بجانب باركود الدخول المنفصل يظهر كود GEM Mosaic — اضغط للمسح والانتقال لوضع العائلة.',
+          beatEn: 'John, Sarah, Adam & Emma scan their ticket QR and vote together on one shared screen.',
+          beatAr: 'يمسح جون وسارة وآدم وإيما كود التذكرة ويصوّتون معاً على شاشة واحدة مشتركة.',
+          titleEn: 'Mosaic Together: <span class="accent">Vote on One Screen</span>',
+          titleAr: 'فسيفساء معاً: <span class="accent">صوّتوا على شاشة واحدة</span>',
+          subEn: 'One screen. Multiple personalities. One shared adventure. John’s family scans the separate GEM Mosaic QR on their printed ticket and taps their avatars together — no passing the phone around.',
+          subAr: 'شاشة واحدة.. شخصيات متعددة.. ومغامرة مشتركة. تمسح عائلة جون كود GEM Mosaic المستقل على التذكرة ويضغط كل فرد على صورته معاً.',
           stepsEn: [
-            '<strong>Separate Gate & Mosaic QRs:</strong> Proposed GEM print layout keeps turnstile admission strictly separate.',
-            '<strong>Instant Browser Launch:</strong> Scanning opens the live web app (<code>/</code>) — zero App Store friction.',
-            '<strong>Group Visual DNA:</strong> Karim, Salma & Ali (8) each tap 1 image in Pass-the-Phone mode for 94% harmony.',
+            '<strong>Separate Gate & Mosaic QRs:</strong> Proposed counter ticket keeps turnstile admission strictly separate.',
+            '<strong>Shared Visual Voting:</strong> John, Sarah, Adam & Emma tap their own avatars on artifact cards — building 4 individual DNA profiles.',
+            '<strong>Harmony Engine:</strong> Finds shared sparks (Ramses II) + personal moments (Khufu’s Boat, Jewelry, Mysteries) in under 60s.',
           ],
           stepsAr: [
-            '<strong>كودان منفصلان:</strong> تصميم مقترح للتذكرة يُبقي باركود الدخول الرسمي منفصلاً عن كود GEM Mosaic.',
-            '<strong>فتح فوري بالمتصفح:</strong> المسح يفتح التطبيق الحي مباشرة (<code>/</code>) بدون تحميل.',
-            '<strong>البصمة البصرية للعائلة:</strong> يختار كريم وسلمى وعلي صورة واحدة لكل فرد لتحقيق ٩٤٪ توافق.',
+            '<strong>كودان منفصلان:</strong> التذكرة المقترحة تُبقي باركود الدخول الرسمي منفصلاً عن كود GEM Mosaic.',
+            '<strong>تصويت بصري مشترك:</strong> يضغط جون وسارة وآدم وإيما على صورهم معاً لتكوين ٤ بصمات فردية مستقلة.',
+            '<strong>محرك التوافق:</strong> يجمع الاهتمامات المشتركة واللحظات الفردية في مسار عادل خلال أقل من دقيقة.',
           ],
-          cueEn: 'Click “Scan to Start Your Personalized Journey” on the printed ticket to watch the QR scan morph into Group Visual DNA.',
-          cueAr: 'اضغط «امسح لبدء رحلتك المخصصة» على التذكرة المطبوعة لمشاهدة المسح والانتقال للبصمة البصرية للعائلة.',
+          cueEn: 'Click “Scan to Start Your Personalized Journey” on John’s ticket, then tap avatars yourself to see individual DNA & Harmony update live.',
+          cueAr: 'اضغط «امسح لبدء رحلتك المخصصة» على تذكرة جون، ثم جرّب الضغط على صور العائلة لتشاهد التوافق يتحدّث حياً.',
           phone: 'physical-ticket', cam: { pos: [-18, 12, 46], target: [-5, 3, 21] }, crowdPulse: false,
           anchors: { family: 0.07, solo: 0.09, stepfree: 0.06 },
         },
@@ -879,8 +934,8 @@
             '<strong>خيارات الراحة الحية (<code>/plan</code>):</strong> مصاعد مستوية، تجنّب السلالم، صوت أولاً، وهدوء حسي — مبنية اليوم.',
             '<strong>مسار مستوٍ مضمون:</strong> يوجه نادية بسلاسة لرمسيس الثاني والمصعد الزجاجي وشرفة الأهرامات.',
           ],
-          cueEn: 'Tap Nadia’s ticket CTA on the right, then toggle her real accessibility preferences to see her calm step-free route.',
-          cueAr: 'اضغط زر التذكرة لنادية على اليمين، ثم جرّب تفعيل خيارات المسار الميسّر والمصاعد.',
+          cueEn: 'Tap Nadia’s ticket CTA in the phone, then toggle her real accessibility preferences to see her calm step-free route.',
+          cueAr: 'اضغط زر التذكرة لنادية في الهاتف، ثم جرّب تفعيل خيارات المسار الميسّر والمصاعد.',
           phone: 'accessible-ticket', cam: { pos: [22, 11.5, -14], target: [10, 4.5, -32] }, crowdPulse: false,
           anchors: { family: 0.26, solo: 0.34, stepfree: 0.48 },
         },
@@ -936,26 +991,26 @@
         },
         {
           chapter: 'JOURNEY',
-          chapterLabel: 'CHAPTER 2 · PASS THE PHONE', chapterLabelAr: 'المشهد الثاني · ١٥ ثانية من التوافق',
+          chapterLabel: 'CHAPTER 2 · MOSAIC TOGETHER', chapterLabelAr: 'المشهد الثاني · فسيفساء معاً',
           timeEn: '10:20 AM', timeAr: '١٠:٢٠ ص',
-          beatEn: 'Karim passes the phone to Salma, then Ali — 15 seconds to 94% Harmony.',
-          beatAr: 'يمرر كريم الهاتف لسلمى ثم لعلي — صورة واحدة لكل شخص لتتحقق ٩٤٪ سعادة للجميع.',
-          titleEn: 'Chapter 2: <span class="accent">Everyone Gets a Voice</span>',
-          titleAr: 'المشهد الثاني: <span class="accent">الجميع يشارك في القرار</span>',
-          subEn: 'Standing before Ramses II, there is no tedious quiz. Karim, Salma, and Ali each tap ONE image that sparks their curiosity. In 15 seconds, the family locks in 94% Group Harmony.',
-          subAr: 'أمام رمسيس الثاني، لا توجد استبيانات مملة؛ يختار كل فرد صورة واحدة تخطف عينه، وفي ١٥ ثانية يصبح مسار العائلة جاهزاً.',
+          beatEn: 'One screen. Multiple personalities. One shared adventure — 4 individual DNA profiles.',
+          beatAr: 'شاشة واحدة.. شخصيات متعددة.. ومغامرة مشتركة — ٤ بصمات فردية في مسار واحد.',
+          titleEn: 'Chapter 2: <span class="accent">Individual DNA, Shared Harmony</span>',
+          titleAr: 'المشهد الثاني: <span class="accent">بصمات فردية وتوافق جماعي</span>',
+          subEn: 'Every avatar vote builds that person’s own Visual DNA profile — never a diluted group average. The Harmony Engine balances shared discoveries with personal moments.',
+          subAr: 'كل تصويت يبني البصمة البصرية الخاصة بصاحبه دون دمج عشوائي، ليوازن محرك التوافق بين الاكتشافات المشتركة واللحظات الفردية.',
           stepsEn: [
-            '<strong>Karim picks Architecture:</strong> 95% match across Grand Hall & Khufu’s Boat.',
-            '<strong>Salma picks Royalty & Gold:</strong> 92% match with curated treasure stops.',
-            '<strong>Ali (8) picks Hands-On Play:</strong> 96% match with mystery clues & Chariot Workshop.',
+            '<strong>John & Adam → Khufu’s Solar Boat:</strong> Shared ancient engineering spark.',
+            '<strong>Sarah & Emma → Royal Gold & Jewelry:</strong> Shared craftsmanship & artistry.',
+            '<strong>All 4 → Ramses II Grand Hall:</strong> Unanimous shared discovery + Adam & Emma’s Mystery clues.',
           ],
           stepsAr: [
-            '<strong>كريم يختار العمارة:</strong> توافق ٩٥٪ مع البهو العظيم ومركب خوفو.',
-            '<strong>سلمى تختار الكنوز والذهب:</strong> توافق ٩٢٪ مع أروع القاعات الملكية.',
-            '<strong>علي (٨ سنين) يختار اللعب والاكتشاف:</strong> توافق ٩٦٪ مع الألغاز وورشة العجلة الحربية.',
+            '<strong>جون وآدم ← مركب خوفو الشمسي:</strong> شغف مشترك بالهندسة القديمة.',
+            '<strong>سارة وإيما ← المجوهرات الذهبية:</strong> شغف مشترك بالتفاصيل والفن الملكي.',
+            '<strong>الجميع ← رمسيس الثاني:</strong> اكتشاف مشترك بالإضافة لألغاز الغموض لآدم وإيما.',
           ],
-          cueEn: 'In 15 seconds flat, the Fairness Engine turns three different personalities into one harmonious route.',
-          cueAr: 'في ١٥ ثانية فقط، يحول محرك التوافق ثلاث شخصيات مختلفة إلى رحلة واحدة سعيدة.',
+          cueEn: 'Notice how GEM Mosaic understands every individual without separating the family — try toggling votes live in the phone.',
+          cueAr: 'لاحظ كيف يفهم النظام كل فرد بدون فصل العائلة — يمكنك تجربة تبديل الأصوات مباشرة في الهاتف.',
           phone: 'harmony', cam: { pos: [-14, 9.5, 6], target: [0, 5, -10] }, crowdPulse: false,
           anchors: { family: 0.28, solo: 0.34, stepfree: 0.32 },
         },
@@ -1593,8 +1648,59 @@
       });
 
       // =========================================================================
-      // 6. INTERACTIVE TICKETS, SYNCED LUXURY PHONE MOCKUP + LIVE APP MODE
+      // 6. INTERACTIVE TICKETS, MOSAIC TOGETHER VOTING + LIVE APP MODE
       // =========================================================================
+      const DEMO_FAMILY = [
+        { id: 'john', nameEn: 'John', nameAr: 'جون', roleEn: 'Adult', roleAr: 'بالغ', bg: '#C8A25A', fg: '#12100E' },
+        { id: 'sarah', nameEn: 'Sarah', nameAr: 'سارة', roleEn: 'Adult', roleAr: 'بالغة', bg: '#2B5B84', fg: '#F7F4EE' },
+        { id: 'adam', nameEn: 'Adam', nameAr: 'آدم', roleEn: 'Child', roleAr: 'طفل', bg: '#C65D3B', fg: '#FFF8F3' },
+        { id: 'emma', nameEn: 'Emma', nameAr: 'إيما', roleEn: 'Child', roleAr: 'طفلة', bg: '#2F7D6D', fg: '#F2FBF8' },
+      ];
+
+      const DEMO_VOTE_CARDS = [
+        {
+          id: 'khufu',
+          dimEn: 'Ancient Engineering', dimAr: 'الهندسة القديمة',
+          titleEn: "Khufu's Solar Boat", titleAr: 'مركب خوفو الشمسي',
+          qEn: 'How did ancient Egyptians build this 43m ship without modern tools?',
+          qAr: 'كيف بنى المصريون القدماء هذه السفينة دون أدوات حديثة؟',
+          img: 'images/stop-khufu-boat.png',
+        },
+        {
+          id: 'jewelry',
+          dimEn: 'Artistic Detail', dimAr: 'الفن والتفاصيل',
+          titleEn: 'Egyptian Gold & Jewelry', titleAr: 'الذهب والمجوهرات الملكية',
+          qEn: 'What secrets hide inside millimeter-fine gold & lapis inlays?',
+          qAr: 'ما الأسرار المخفية في نقوش الذهب واللازورد الدقيقة؟',
+          img: 'images/stop-tutankhamun.png',
+        },
+        {
+          id: 'mystery',
+          dimEn: 'Ancient Mysteries', dimAr: 'الأسرار والرموز',
+          titleEn: 'Afterlife Mysteries & Senet', titleAr: 'أسرار العالم الآخر',
+          qEn: 'Why did pharaohs play a sacred board game for the afterlife?',
+          qAr: 'لماذا لعب الفراعنة لعبة مقدّسة لفك رموز العالم الآخر؟',
+          img: 'images/stop-senet-mystery.png',
+        },
+        {
+          id: 'ramses',
+          dimEn: 'Shared Discovery', dimAr: 'اكتشاف مشترك',
+          titleEn: 'Ramses II · Grand Hall', titleAr: 'رمسيس الثاني · البهو العظيم',
+          qEn: 'What does it feel like standing beneath an 11-meter pharaoh?',
+          qAr: 'ما شعور الوقوف أسفل تمثال رمسيس الثاني العملاق؟',
+          img: 'images/stop-grand-hall-ramses.png',
+        },
+      ];
+
+      function defaultDemoVotes() {
+        return {
+          khufu: ['john', 'adam'],
+          jewelry: ['sarah', 'emma'],
+          mystery: ['adam', 'emma'],
+          ramses: ['john', 'sarah', 'adam', 'emma'],
+        };
+      }
+
       let mockState = {
         gate: 'uber',
         driverCopied: false,
@@ -1602,15 +1708,34 @@
         spotted: false,
         bridgeAdded: false,
         detourAccepted: false,
-        // One Ticket interactive state
-        physStage: 'ticket', // 'ticket' | 'scanning' | 'group-dna' | 'group-ready'
-        physMemberIdx: 0,    // 0: Karim, 1: Salma, 2: Ali
-        physPicks: [],
+        // One Ticket + Mosaic Together interactive state
+        physStage: 'ticket', // 'ticket' | 'scanning' | 'group-voting' | 'group-ready'
+        voteCardIdx: 0,
+        familyVotes: defaultDemoVotes(),
         digitalStage: 'ticket', // 'ticket' | 'solo-dna' | 'solo-ready'
         digitalStep: 0,
         accStage: 'ticket', // 'ticket' | 'prefs' | 'ready'
         accPrefs: { stepFree: true, avoidStairs: true, audioFirst: false, sensoryCalm: true },
       };
+
+      function computeDemoFamilyAnalysis(isAr) {
+        const profiles = DEMO_FAMILY.map((m) => {
+          const picked = DEMO_VOTE_CARDS.filter((c) => (mockState.familyVotes[c.id] || []).includes(m.id));
+          const open = picked.length === 0;
+          const top = open
+            ? (isAr ? 'منفتح للاكتشاف' : 'Open to Discovery')
+            : (isAr ? picked[0].dimAr : picked[0].dimEn);
+          const pct = open ? 88 : Math.min(98, 86 + picked.length * 4);
+          return { ...m, picked, open, top, pct };
+        });
+        const shared = DEMO_VOTE_CARDS.filter((c) => (mockState.familyVotes[c.id] || []).length >= 2);
+        const allVoted = DEMO_VOTE_CARDS.filter((c) => (mockState.familyVotes[c.id] || []).length === DEMO_FAMILY.length);
+        const harmony = Math.min(98, Math.round(86 + shared.length * 2.5 + allVoted.length * 2));
+        const routeStops = DEMO_VOTE_CARDS
+          .filter((c) => (mockState.familyVotes[c.id] || []).length > 0)
+          .sort((a, b) => (mockState.familyVotes[b.id] || []).length - (mockState.familyVotes[a.id] || []).length);
+        return { profiles, shared, allVoted, harmony, routeStops };
+      }
 
       const MOSAIC_QR_SVG = `
         <svg width="56" height="56" viewBox="0 0 29 29" shape-rendering="crispEdges" aria-hidden="true">
@@ -1674,7 +1799,7 @@
                 <div class="phys-meta-grid">
                   <div>
                     <div class="phys-meta-lbl">${isAr ? 'الزوار' : 'VISITORS'}</div>
-                    <div class="phys-meta-val">${isAr ? 'عائلة كريم (٣)' : 'Karim + 2'}</div>
+                    <div class="phys-meta-val">${isAr ? 'عائلة جون (٤)' : 'John + 3'}</div>
                   </div>
                   <div>
                     <div class="phys-meta-lbl">${isAr ? 'البوابة' : 'ENTRANCE'}</div>
@@ -1692,9 +1817,9 @@
                     <div class="phys-admit-tag" dir="ltr">GEM-ADM-8841</div>
                     <div style="font-size:7px;color:#7A6E60;line-height:1.25">${isAr ? 'كود البوابة منفصل' : 'Turnstile barcode unchanged'}</div>
                   </div>
-                  <div class="phys-mosaic-box ${isScanning ? 'scanning' : ''}" data-mock-action="scan-phys-qr" role="button" tabindex="0">
+                  <div class="phys-mosaic-box ${isScanning ? 'scanning' : ''}">
                     <div class="m-eyebrow" style="font-size:7.2px">${isAr ? 'كود GEM Mosaic المستقل' : 'SEPARATE GEM MOSAIC QR'}</div>
-                    <div class="qr-frame">
+                    <div class="qr-frame" data-mock-action="scan-phys-qr" style="cursor:pointer">
                       <div class="qr-reticle"></div>
                       ${MOSAIC_QR_SVG}
                       <div class="qr-scan-beam"></div>
@@ -1723,8 +1848,8 @@
             <div class="m-sub">${isAr ? 'اختر أي تذكرة أدناه لتشاهد كيف تتحوّل إلى رحلة مخصصة:' : 'Tap any visitor’s ticket to experience the live transition:'}</div>
             <button type="button" class="ticket-portal-btn" data-jump-slide="1">
               <div>
-                <div style="font-size:10.5px;font-weight:700;color:#F5EFE6">${isAr ? '١. تذكرة الشباك المطبوعة' : '1. Physical Counter Ticket'}</div>
-                <div class="m-sub">${isAr ? 'كريم وسلمى وعلي · مسح QR → وضع العائلة' : 'Karim’s Family · Scan QR → Group Mode'}</div>
+                <div style="font-size:10.5px;font-weight:700;color:#F5EFE6">${isAr ? '١. تذكرة الشباك + فسيفساء معاً' : '1. Physical Ticket · Mosaic Together'}</div>
+                <div class="m-sub">${isAr ? 'جون وسارة وآدم وإيما · تصويت بصري على شاشة واحدة' : 'John’s Family (4) · Shared Visual Voting'}</div>
               </div>
               <span style="color:#C8A25A;font-weight:700">→</span>
             </button>
@@ -1747,69 +1872,81 @@
             </div>
             <button type="button" class="m-btn-ghost" data-mock-action="open-live-route" data-route="">${isAr ? 'افتح التطبيق الحي الآن (/) →' : 'Open Live Web App (/) →'}</button>`;
         } else if (kind === 'physical-ticket') {
-          const members = [
-            {
-              name: isAr ? 'كريم (الأب)' : 'Karim (Dad)',
-              a: isAr ? 'العمارة والهندسة' : 'Ancient Engineering',
-              aSub: isAr ? 'مركب خوفو والبهو' : 'Khufu’s Boat & Scale',
-              b: isAr ? 'الكنوز الملكية' : 'Royal Regalia',
-              bSub: isAr ? 'الذهب والتيجان' : 'Gold & Crowns',
-            },
-            {
-              name: isAr ? 'سلمى (الأم)' : 'Salma (Mom)',
-              a: isAr ? 'الفن والتفاصيل' : 'Royalty & Gold',
-              aSub: isAr ? 'توت عنخ آمون' : 'Tutankhamun Detail',
-              b: isAr ? 'قصص الإنسان' : 'Daily Life Stories',
-              bSub: isAr ? 'رسائل الحرفيين' : 'Artisan Letters',
-            },
-            {
-              name: isAr ? 'علي (٨ سنين)' : 'Ali (Age 8)',
-              a: isAr ? 'ورش ولعب وتحدي' : 'Hands-On & Play',
-              aSub: isAr ? 'ورشة العجلة الحربية' : 'Chariot Workshop',
-              b: isAr ? 'الغموض والألغاز' : 'Ancient Mysteries',
-              bSub: isAr ? 'لعبة السنت' : 'Senet Secrets',
-            },
-          ];
-          if (mockState.physStage === 'group-dna') {
-            const m = members[mockState.physMemberIdx] || members[0];
+          const analysis = computeDemoFamilyAnalysis(isAr);
+          if (mockState.physStage === 'group-voting') {
+            const card = DEMO_VOTE_CARDS[mockState.voteCardIdx] || DEMO_VOTE_CARDS[0];
+            const voters = mockState.familyVotes[card.id] || [];
+            const imgSrc = LIVE_APP_URL.replace(/\/$/, '') + '/' + card.img;
             el.innerHTML = `
               <div class="flow-breadcrumb">
                 <span>${isAr ? 'التذكرة' : 'Ticket QR'}</span> ›
-                <span class="on">${isAr ? 'البصمة البصرية' : 'Group DNA'}</span> ›
+                <span class="on">${isAr ? 'فسيفساء معاً' : 'Mosaic Together'}</span> ›
                 <span>${isAr ? 'رحلة 3D' : '3D Journey'}</span>
               </div>
-              <div class="m-eyebrow">${isAr ? `وضع العائلة · فرد ${mockState.physMemberIdx + 1} من ٣` : `Group Mode · Person ${mockState.physMemberIdx + 1} of 3`}</div>
-              <div class="m-h">${isAr ? `مرّر الهاتف لـ ${m.name}` : `Pass to ${m.name}`}</div>
-              <div class="m-sub">${isAr ? 'اختر صورة واحدة تخطف عينك:' : 'Tap one image that sparks curiosity:'}</div>
-              <div class="dna-pair-grid">
-                <button type="button" class="dna-pick-card" data-mock-action="phys-pick" data-pick="a">
-                  <div style="font-size:16px;color:#C8A25A">◆</div>
-                  <div style="font-size:11px;font-weight:700">${m.a}</div>
-                  <div class="m-sub" style="font-size:8.5px">${m.aSub}</div>
-                </button>
-                <button type="button" class="dna-pick-card" data-mock-action="phys-pick" data-pick="b">
-                  <div style="font-size:16px;color:#C8A25A">✦</div>
-                  <div style="font-size:11px;font-weight:700">${m.b}</div>
-                  <div class="m-sub" style="font-size:8.5px">${m.bSub}</div>
-                </button>
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <span class="m-eyebrow">${isAr ? 'شاشة واحدة · شخصيات متعددة' : 'Mosaic Together · Vote Live'}</span>
+                <span class="m-eyebrow" dir="ltr">${mockState.voteCardIdx + 1} / ${DEMO_VOTE_CARDS.length}</span>
               </div>
-              <button type="button" class="m-btn-ghost" data-mock-action="reset-phys">${isAr ? '← العودة للتذكرة المطبوعة' : '← Back to Physical Ticket'}</button>`;
+              <div class="mv-prog">
+                ${DEMO_VOTE_CARDS.map((c, i) => `<span class="${i <= mockState.voteCardIdx ? 'on' : ''}"></span>`).join('')}
+              </div>
+              <div class="mv-card-hero">
+                <img src="${imgSrc}" alt="${isAr ? card.titleAr : card.titleEn}" />
+                <div class="mv-card-grad"></div>
+                <span class="mv-card-tag">${isAr ? card.titleAr : card.titleEn}</span>
+                <div class="mv-card-q">${isAr ? card.qAr : card.qEn}</div>
+              </div>
+              <div class="m-sub" style="font-size:8.8px">${isAr ? 'اضغط على أي فرد لتبديل صوته حياً:' : 'Tap any family avatar to toggle their vote live:'}</div>
+              <div class="mv-avatar-grid">
+                ${DEMO_FAMILY.map((m) => {
+                  const isVoted = voters.includes(m.id);
+                  return `
+                    <button type="button" class="mv-avatar-btn ${isVoted ? 'voted' : ''}" data-mv-card="${card.id}" data-mv-member="${m.id}">
+                      <span class="mv-dot" style="background:${m.bg};color:${m.fg}">
+                        ${(isAr ? m.nameAr : m.nameEn).slice(0, 1)}
+                        ${isVoted ? '<span class="mv-check">✓</span>' : ''}
+                      </span>
+                      <div style="min-width:0">
+                        <div style="font-size:9.5px;font-weight:700;line-height:1.1">${isAr ? m.nameAr : m.nameEn}</div>
+                        <div style="font-size:7.8px;color:#B8AC99">${isAr ? m.roleAr : m.roleEn}</div>
+                      </div>
+                    </button>`;
+                }).join('')}
+              </div>
+              <div class="mv-nav-row">
+                <button type="button" class="m-btn-ghost" style="width:auto;padding:6px 10px" data-mock-action="mv-prev">${isAr ? 'رجوع' : 'Back'}</button>
+                <button type="button" class="m-btn" style="flex:1" data-mock-action="mv-next">
+                  ${mockState.voteCardIdx === DEMO_VOTE_CARDS.length - 1
+                    ? (isAr ? `عرض التوافق (${analysis.harmony}٪) ←` : `See Harmony (${analysis.harmony}%) →`)
+                    : (isAr ? 'البطاقة التالية ←' : 'Next Card →')}
+                </button>
+              </div>`;
           } else {
+            const stopList = analysis.routeStops.length
+              ? analysis.routeStops.map((s) => (isAr ? s.titleAr : s.titleEn)).join(isAr ? ' ← ' : ' → ')
+              : (isAr ? 'رمسيس الثاني ← مركب خوفو' : 'Ramses II → Khufu’s Boat');
             el.innerHTML = `
               <div class="flow-breadcrumb">
-                <span>${isAr ? 'التذكرة' : 'Ticket QR'}</span> ›
-                <span>${isAr ? 'البصمة' : 'Group DNA'}</span> ›
-                <span class="on">${isAr ? 'رحلة 3D حية' : '3D Journey Live'}</span>
+                <span>${isAr ? 'التذكرة' : 'Ticket'}</span> ›
+                <span>${isAr ? 'تصويت' : 'Voting'}</span> ›
+                <span class="on">${isAr ? `توافق ${analysis.harmony}٪` : `${analysis.harmony}% Harmony`}</span>
               </div>
-              <div class="m-eyebrow">${isAr ? 'توافق العائلة ٩٤٪ · المسار جاهز' : '94% Group Harmony · Route Ready'}</div>
-              <div class="m-card" style="border-color:#C8A25A">
-                <div class="m-h">${isAr ? 'عائلة كريم تبدأ الرحلة' : 'Karim’s Family Enters GEM'}</div>
-                <div class="m-sub">${isAr ? 'شاهدهم يتحركون الآن في البهو العظيم نحو رمسيس الثاني ومركب خوفو.' : 'Watch them walk into the 3D Grand Hall toward Ramses II & Khufu’s Boat.'}</div>
-                <div style="display:flex;justify-content:space-between;font-size:9px;margin-top:2px"><span>${isAr ? 'كريم · سلمى · علي' : 'Karim · Salma · Ali'}</span><span style="color:#C8A25A">94%</span></div>
-                <div class="m-bar-track"><div class="m-bar-fill" style="width:94%"></div></div>
+              <div class="m-eyebrow">${isAr ? '٤ بصمات فردية · مغامرة مشتركة' : '4 Individual DNA Profiles · 1 Route'}</div>
+              <div class="m-card" style="border-color:#C8A25A;gap:6px">
+                ${analysis.profiles.map((p) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:9px">
+                    <span style="display:flex;align-items:center;gap:5px">
+                      <span style="width:14px;height:14px;border-radius:50%;background:${p.bg};color:${p.fg};display:inline-grid;place-items:center;font-size:8px;font-weight:700">${(isAr ? p.nameAr : p.nameEn).slice(0, 1)}</span>
+                      <strong style="color:#F5EFE6">${isAr ? p.nameAr : p.nameEn}</strong>
+                    </span>
+                    <span style="color:#C8A25A;font-size:8.5px">${p.top}</span>
+                  </div>`).join('')}
+                <div class="m-sub" style="padding-top:4px;border-top:1px solid rgba(200,162,90,0.16);color:#F5EFE6">
+                  <strong>${isAr ? 'المسار المتوازن:' : 'Harmony Route:'}</strong> ${stopList}
+                </div>
               </div>
-              <button type="button" class="m-btn" data-mock-action="open-live-route" data-route="">${isAr ? 'افتح التطبيق الحي (/) →' : 'Drive Real App Live (/) →'}</button>
-              <button type="button" class="m-btn-ghost" data-mock-action="reset-phys">${isAr ? 'إعادة عرض مسح التذكرة' : 'Replay Physical Ticket Scan'}</button>`;
+              <button type="button" class="m-btn" data-mock-action="open-live-route" data-route="">${isAr ? 'جرّب فسيفساء معاً في التطبيق الحي →' : 'Try Mosaic Together Live (/) →'}</button>
+              <button type="button" class="m-btn-ghost" data-mock-action="mv-edit">${isAr ? '← تعديل الأصوات أو إعادة المسح' : '← Adjust Votes'}</button>`;
           }
         } else if (kind === 'digital-ticket') {
           if (mockState.digitalStage === 'ticket') {
@@ -1971,20 +2108,23 @@
             <button class="m-btn" data-jump-slide="6">${isAr ? 'التالي ←' : 'Next →'}</button>
             <div class="m-nav"><span class="on">${isAr ? 'الخطة' : 'Plan'}</span><span>${isAr ? 'الخريطة' : 'Map'}</span><span>${isAr ? 'المنشور' : 'Prism'}</span><span>${isAr ? 'الراحة' : 'Comfort'}</span></div>`;
         } else if (kind === 'harmony') {
+          const analysis = computeDemoFamilyAnalysis(isAr);
           el.innerHTML = `
-            <div class="m-eyebrow">94% Group Harmony · Person 3 of 3</div>
-            <div class="m-h">Pass to Ali — Which catches your eye?</div>
-            <div class="m-kpi-grid">
-              <div class="m-card" style="text-align:center;border-color:#C8A25A"><div class="m-h" style="font-size:14px">Ancient Engineering</div><div class="m-sub">Khufu’s Boat</div></div>
-              <div class="m-card" style="text-align:center"><div class="m-h" style="font-size:14px">Hands-On & Play</div><div class="m-sub">Workshops</div></div>
+            <div class="m-eyebrow">${isAr ? `فسيفساء معاً · توافق ${analysis.harmony}٪` : `Mosaic Together · ${analysis.harmony}% Harmony`}</div>
+            <div class="m-h">${isAr ? 'بصمات فردية.. مسار واحد' : 'Individual DNA, One Adventure'}</div>
+            <div class="m-card" style="gap:6px">
+              <div class="m-eyebrow">${isAr ? 'ملفات العائلة الفردية' : 'Individual Member Profiles'}</div>
+              ${analysis.profiles.map((p) => `
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:9px">
+                    <span><strong style="color:#F5EFE6">${isAr ? p.nameAr : p.nameEn}</strong> · ${p.top}</span>
+                    <span style="color:#C8A25A">${p.pct}%</span>
+                  </div>
+                  <div class="m-bar-track"><div class="m-bar-fill" style="width:${p.pct}%"></div></div>
+                </div>`).join('')}
             </div>
-            <div class="m-card">
-              <div class="m-eyebrow">Everyone’s Happiness</div>
-              <div><div style="display:flex;justify-content:space-between;font-size:9.5px"><span>Karim · Architecture</span><span style="color:#C8A25A">95%</span></div><div class="m-bar-track"><div class="m-bar-fill" style="width:95%"></div></div></div>
-              <div><div style="display:flex;justify-content:space-between;font-size:9.5px"><span>Salma · Royalty</span><span style="color:#C8A25A">92%</span></div><div class="m-bar-track"><div class="m-bar-fill" style="width:92%"></div></div></div>
-              <div><div style="display:flex;justify-content:space-between;font-size:9.5px"><span>Ali (8) · Workshops</span><span style="color:#C8A25A">96%</span></div><div class="m-bar-track"><div class="m-bar-fill" style="width:96%"></div></div></div>
-            </div>
-            <div class="m-nav"><span class="on">Now</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+            <button type="button" class="m-btn-ghost" data-jump-slide="1">${isAr ? '← العودة لتجربة التصويت الحي' : '← Replay Live Visual Voting'}</button>
+            <div class="m-nav"><span class="on">${isAr ? 'الآن' : 'Now'}</span><span>${isAr ? 'الخريطة' : 'Map'}</span><span>${isAr ? 'المنشور' : 'Prism'}</span><span>${isAr ? 'الراحة' : 'Comfort'}</span></div>`;
         } else if (kind === 'tile') {
           el.innerHTML = `
             <div class="m-eyebrow">Your Piece of the Story · Stop 2 of 5</div>
@@ -2084,6 +2224,16 @@
           renderPhoneMockup('accessible-ticket');
           return;
         }
+        const mvBtn = e.target.closest('[data-mv-card]');
+        if (mvBtn) {
+          const cid = mvBtn.getAttribute('data-mv-card');
+          const mid = mvBtn.getAttribute('data-mv-member');
+          const cur = mockState.familyVotes[cid] || [];
+          mockState.familyVotes[cid] = cur.includes(mid) ? cur.filter((x) => x !== mid) : [...cur, mid];
+          playChime('step');
+          renderPhoneMockup('physical-ticket');
+          return;
+        }
         const gBtn = e.target.closest('[data-mock-gate]');
         if (gBtn) { mockState.gate = gBtn.getAttribute('data-mock-gate'); mockState.driverCopied = false; playChime('step'); renderPhoneMockup('gate'); return; }
         const actBtn = e.target.closest('[data-mock-action]');
@@ -2096,16 +2246,16 @@
           renderPhoneMockup('physical-ticket');
           clearTimeout(scanTimeout);
           scanTimeout = setTimeout(() => {
-            mockState.physStage = 'group-dna';
-            mockState.physMemberIdx = 0;
+            mockState.physStage = 'group-voting';
+            mockState.voteCardIdx = 0;
             playChime('snap');
             VISITORS.family.targetProgress = 0.16;
             renderPhoneMockup('physical-ticket');
           }, 850);
-        } else if (act === 'phys-pick') {
+        } else if (act === 'mv-next') {
           playChime('step');
-          if (mockState.physMemberIdx < 2) {
-            mockState.physMemberIdx += 1;
+          if (mockState.voteCardIdx < DEMO_VOTE_CARDS.length - 1) {
+            mockState.voteCardIdx += 1;
             renderPhoneMockup('physical-ticket');
           } else {
             mockState.physStage = 'group-ready';
@@ -2113,10 +2263,24 @@
             VISITORS.family.targetProgress = 0.28;
             renderPhoneMockup('physical-ticket');
           }
+        } else if (act === 'mv-prev') {
+          playChime('step');
+          if (mockState.voteCardIdx > 0) {
+            mockState.voteCardIdx -= 1;
+            renderPhoneMockup('physical-ticket');
+          } else {
+            mockState.physStage = 'ticket';
+            renderPhoneMockup('physical-ticket');
+          }
+        } else if (act === 'mv-edit') {
+          mockState.physStage = 'group-voting';
+          mockState.voteCardIdx = 0;
+          playChime('step');
+          renderPhoneMockup('physical-ticket');
         } else if (act === 'reset-phys') {
           clearTimeout(scanTimeout);
           mockState.physStage = 'ticket';
-          mockState.physMemberIdx = 0;
+          mockState.voteCardIdx = 0;
           playChime('step');
           renderPhoneMockup('physical-ticket');
         } else if (act === 'start-digital') {
@@ -2272,7 +2436,7 @@
         if (s.phone === 'physical-ticket') {
           clearTimeout(scanTimeout);
           mockState.physStage = 'ticket';
-          mockState.physMemberIdx = 0;
+          mockState.voteCardIdx = 0;
         } else if (s.phone === 'digital-ticket') {
           mockState.digitalStage = 'ticket';
           mockState.digitalStep = 0;
