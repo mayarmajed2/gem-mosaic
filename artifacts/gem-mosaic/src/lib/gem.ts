@@ -73,13 +73,13 @@ export function cachedJourney(id: string): Journey | null {
 }
 
 export const ROLE_META: Record<string, { label: string; color: string }> = {
-  signature: { label: 'GEM Signature', color: 'bg-lapis text-primary-foreground' },
-  match: { label: 'Personal Match', color: 'bg-gold text-accent-foreground' },
-  hidden_gem: { label: 'Hidden Gem', color: 'bg-nile text-primary-foreground' },
-  crossroads: { label: 'Crossroads', color: 'bg-terracotta text-primary-foreground' },
-  your_moment: { label: 'Your Moment', color: 'bg-gold text-accent-foreground' },
-  shared_discovery: { label: 'Shared Discovery', color: 'bg-nile text-primary-foreground' },
-  break: { label: 'Pause', color: 'bg-secondary text-secondary-foreground' },
+  signature: { label: 'GEM Signature', color: 'bg-amber-400/15 text-amber-300 border border-amber-300/35' },
+  match: { label: 'Personal Match', color: 'bg-[#D4AF37]/20 text-[#F2D06B] border border-[#D4AF37]/40' },
+  hidden_gem: { label: 'Hidden Gem', color: 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/35' },
+  crossroads: { label: 'Crossroads', color: 'bg-orange-500/15 text-orange-300 border border-orange-400/35' },
+  your_moment: { label: 'Your Moment', color: 'bg-amber-400/18 text-amber-200 border border-amber-300/40' },
+  shared_discovery: { label: 'Shared Discovery', color: 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/35' },
+  break: { label: 'Pause', color: 'bg-white/10 text-[#F7F3EA]/85 border border-white/15' },
 };
 
 /** Contextual Legacy / GEM Learning Brief program or commercial pause near a zone */

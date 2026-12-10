@@ -10,6 +10,8 @@ import { ComfortDrawer } from '@/components/comfort-drawer';
 import { cn } from '@/lib/utils';
 
 export function Logo() {
+  const { lang } = useI18n();
+  const isAr = lang === 'ar';
   return (
     <Link href="/" className="flex items-center gap-2.5" data-testid="link-home">
       <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden>
@@ -19,8 +21,9 @@ export function Logo() {
         <polygon points="28,19 37,36 20,36" fill="hsl(var(--nile))" opacity=".9" />
       </svg>
       <span className="leading-none">
-        <span className="block font-display text-lg font-semibold tracking-tight">GEM Mosaic</span>
-        <span className="block font-ar text-[11px] text-muted-foreground">موزاييك المتحف</span>
+        <span className={cn('block text-lg font-semibold tracking-tight text-[#F7F3EA]', isAr ? 'font-ar' : 'font-display')}>
+          {isAr ? 'موزاييك المتحف' : 'GEM Mosaic'}
+        </span>
       </span>
     </Link>
   );
@@ -185,29 +188,31 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </footer>
       <ComfortDrawer />
-      <nav
-        aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg grid grid-cols-2"
-      >
-        {NAV.map((n) => {
-          const active = n.href === '/' ? loc === '/' : loc.startsWith(n.href);
-          return (
-            <Link
-              key={n.href}
-              href={n.href}
-              data-testid={`link-tab-${n.id}`}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex flex-col items-center gap-1 py-2.5 text-[11px]',
-                active ? 'text-primary font-semibold' : 'text-muted-foreground',
-              )}
-            >
-              <n.icon className="h-5 w-5" />
-              {t(n.key)}
-            </Link>
-          );
-        })}
-      </nav>
+      {!loc.startsWith('/journey/') && (
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-amber-200/15 bg-[#0D111C]/95 backdrop-blur-xl shadow-lg grid grid-cols-2"
+        >
+          {NAV.map((n) => {
+            const active = n.href === '/' ? loc === '/' : loc.startsWith(n.href);
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                data-testid={`link-tab-${n.id}`}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex flex-col items-center gap-1 py-2.5 text-[11px]',
+                  active ? 'text-[#F2D06B] font-semibold' : 'text-[#F7F3EA]/70',
+                )}
+              >
+                <n.icon className="h-5 w-5" />
+                {t(n.key)}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

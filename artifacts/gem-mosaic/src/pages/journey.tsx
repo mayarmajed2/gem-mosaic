@@ -19,11 +19,28 @@ import { useComfort } from '@/lib/comfort';
 import { DnaRadar, StopImage, ErrorPanel, Pill } from '@/components/gem-ui';
 import { IndoorMap } from '@/components/indoor-map';
 import { ContentDepthViewer } from '@/components/content-depth-viewer';
-import { LivingContextMenu } from '@/components/living-context-menu';
+import { LivePulseStrip } from '@/components/live-pulse-strip';
 import { ElasticPulseBar } from '@/components/elastic-pulse-bar';
 import { LivingMosaicCard, type LivingMosaicPayload } from '@/components/living-mosaic-card';
 import { JuryDemoModal } from '@/components/jury-demo-panel';
 import { cn } from '@/lib/utils';
+
+/** Deduplicate consecutive identical zone names in signage breadcrumbs (e.g. A → B → B => A → B) */
+function dedupeSignageCue(raw: string): string {
+  const sep = raw.includes('→') ? '→' : raw.includes('->') ? '->' : null;
+  if (!sep) return raw;
+  const parts = raw
+    .split(sep)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const deduped: string[] = [];
+  for (const p of parts) {
+    if (deduped.length === 0 || deduped[deduped.length - 1].toLowerCase() !== p.toLowerCase()) {
+      deduped.push(p);
+    }
+  }
+  return deduped.join(' → ');
+}
 
 interface DnaShiftBannerData {
   dimensionLabelEn: string;
@@ -381,7 +398,7 @@ export default function JourneyPage() {
   }, [demoStepConsumed, journey, currentStop]);
 
   return (
-    <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-24">
+    <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-36">
       {/* Offline Mode Banner when browsing cached journey without signal */}
       {isOfflineView && (
         <div
@@ -440,48 +457,52 @@ export default function JourneyPage() {
         </div>
       )}
 
-      {/* Slim, calm journey header */}
-      <div className="rounded-2xl bg-card border border-card-border px-4 py-3 shadow-xs">
+      {/* Slim, calm journey header + Animated Living DNA Reaction Bar */}
+      <div className="rounded-2xl luxury-glass px-4 py-3.5 shadow-sm space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-muted-foreground">
-              <span>{done}/{stops.length} stops</span>
+              <span>{done}/{stops.length} {lang === 'ar' ? 'محطات' : 'stops'}</span>
               <span>·</span>
               <span>{stampedCount}/{stops.length} Look Up</span>
-              {journey.visitMode && (
-                <>
-                  <span>·</span>
-                  <span className="text-primary font-sans font-medium">{t(`vmode.${journey.visitMode}`)}</span>
-                </>
-              )}
               {isOfflineView && <span className="text-terracotta inline-flex items-center gap-1"><WifiOff className="h-3 w-3" /> {t('jrn.offlineSaved')}</span>}
             </div>
-            <h1 className="text-xl md:text-2xl font-display leading-tight truncate mt-0.5" data-testid="text-narrative-title">
+            <h1 className="text-xl md:text-2xl font-display leading-tight truncate mt-0.5 text-[#F7F3EA]" data-testid="text-narrative-title">
               {journey.narrativeThread.title}
             </h1>
           </div>
-          <LivingContextMenu
-            journey={journey}
-            onCrowdDetourRequested={() => void handlePreviewDetour()}
-            onWanderedHere={(stopId, stopName) => {
-              doReplan('swap_stop', { swapStopId: currentStop?.stopId ?? null, replacementStopId: stopId });
-              setHighlightedStopId(stopId);
-              setNote(
-                lang === 'ar'
-                  ? `تم إعادة تثبيت مسارك الحي عند ${stopName} دون الحاجة إلى GPS.`
-                  : `Re-anchored your Living Mosaic right here at ${stopName} (zero GPS needed).`
-              );
-            }}
-            onJourneyUpdated={(updated, reason) => {
-              setJourney(updated);
-              setNote(reason);
-              setSwapFor(null);
-            }}
-            onImmediateNote={(msg) => setNote(msg)}
-          />
+          {(() => {
+            const topKey = topDim(journey.evolvedVector);
+            const pct = Math.round((journey.evolvedVector[topKey] ?? 0.5) * 100);
+            return (
+              <div
+                data-testid="living-dna-reaction-bar"
+                className={cn(
+                  'shrink-0 rounded-xl bg-white/[0.04] border px-3 py-1.5 text-end transition-all',
+                  dnaShift ? 'border-[#F2D06B] shadow-[0_0_16px_rgba(242,208,107,0.35)]' : 'border-amber-200/15'
+                )}
+              >
+                <div className="text-[9px] font-mono uppercase tracking-wider text-[#F2D06B] flex items-center justify-end gap-1">
+                  <Activity className={cn('h-3 w-3', dnaShift && 'animate-pulse')} />
+                  <span>{t('lm.liveDnaBar')}</span>
+                </div>
+                <div className="text-xs font-semibold text-[#F7F3EA] mt-0.5">
+                  {pct}% {topKey.replace(/([A-Z])/g, ' $1').trim()}
+                </div>
+                <div className="mt-1 h-1 w-24 rounded-full bg-white/10 overflow-hidden">
+                  <motion.div
+                    initial={false}
+                    animate={{ width: `${pct}%` }}
+                    transition={{ type: 'spring', stiffness: 180, damping: 22 }}
+                    className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B]"
+                  />
+                </div>
+              </div>
+            );
+          })()}
         </div>
-        <div className="mt-2.5 h-1.5 w-full rounded-full bg-secondary overflow-hidden">
-          <div className="h-full bg-gold transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+        <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+          <div className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
         </div>
       </div>
 
@@ -722,23 +743,46 @@ export default function JourneyPage() {
           {view === 'now' && (
             <motion.div key="now" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               {currentStop ? (
-                <LiveCompanionCard
-                  stop={currentStop}
-                  nextStop={nextStop}
-                  totalStops={stops.length}
-                  estFinishTime={estFinishTime}
-                  journey={journey}
-                  livingData={livingData}
-                  onLockTile={(sid) => void handleLockTile(sid)}
-                  onPassEcho={(sid, eid, mood) => void handlePassEcho(sid, eid, mood)}
-                  onGoDeeperSignal={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
-                  onAmazedSignal={(sid) => void handleMutateDna(sid, 'amazed')}
-                  onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
-                  onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
-                  onCompleteNext={completeCurrentAndAdvance}
-                  onStampLookUp={stampCurrentLookUp}
-                  busy={quickInteract.isPending || replan.isPending || livingBusy}
-                />
+                <>
+                  <LiveCompanionCard
+                    stop={currentStop}
+                    nextStop={nextStop}
+                    totalStops={stops.length}
+                    estFinishTime={estFinishTime}
+                    journey={journey}
+                    livingData={livingData}
+                    onLockTile={(sid) => void handleLockTile(sid)}
+                    onPassEcho={(sid, eid, mood) => void handlePassEcho(sid, eid, mood)}
+                    onGoDeeperSignal={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
+                    onAmazedSignal={(sid) => void handleMutateDna(sid, 'amazed')}
+                    onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
+                    onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
+                    onCompleteNext={completeCurrentAndAdvance}
+                    onStampLookUp={stampCurrentLookUp}
+                    busy={quickInteract.isPending || replan.isPending || livingBusy}
+                  />
+
+                  {/* ALWAYS-VISIBLE INTERACTIVE "ADAPT MY VISIT LIVE" PULSE STRIP */}
+                  <LivePulseStrip
+                    journey={journey}
+                    onCrowdDetourRequested={() => void handlePreviewDetour()}
+                    onWanderedHere={(stopId, stopName) => {
+                      doReplan('swap_stop', { swapStopId: currentStop?.stopId ?? null, replacementStopId: stopId });
+                      setHighlightedStopId(stopId);
+                      setNote(
+                        lang === 'ar'
+                          ? `تم إعادة تثبيت مسارك الحي عند ${stopName} دون الحاجة إلى GPS.`
+                          : `Re-anchored your Living Mosaic right here at ${stopName} (zero GPS needed).`
+                      );
+                    }}
+                    onJourneyUpdated={(updated, reason) => {
+                      setJourney(updated);
+                      setNote(reason);
+                      setSwapFor(null);
+                      void refreshLivingMosaic(updated.id);
+                    }}
+                  />
+                </>
               ) : (
                 <div className="rounded-2xl bg-nile/10 border border-nile/30 p-6 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
@@ -851,82 +895,72 @@ export default function JourneyPage() {
         activeScenarioId={activeJuryMeta?.scenarioId ?? null}
       />
 
-      {/* FLOATING INTERACTIVE "LIVING DOCK" — Always-Visible 1-Tap Feature Discovery */}
+      {/* SINGLE UNIFIED DARK-GLASS BOTTOM DOCK (Zero Overlapping Bars!) */}
       <nav
-        aria-label="Living Mosaic Quick Dock"
+        aria-label="Living Mosaic Unified Dock"
         data-testid="floating-living-dock"
-        className="no-print fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[96vw] rounded-full bg-[#0D111C]/92 backdrop-blur-xl border border-[#D4AF37]/40 shadow-[0_12px_40px_rgba(0,0,0,0.65)] px-2 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar"
+        className="no-print fixed bottom-0 inset-x-0 md:bottom-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-40 bg-[#0D111C]/95 backdrop-blur-2xl border-t md:border border-[#D4AF37]/35 md:rounded-full shadow-[0_-10px_40px_rgba(0,0,0,0.7)] px-2 py-2 md:px-3 md:py-1.5 grid grid-cols-5 md:flex md:items-center gap-1"
       >
         <button
           type="button"
           onClick={() => setView('now')}
           data-testid="dock-mosaic"
           className={cn(
-            'shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all',
+            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
             view === 'now'
               ? 'bg-[#D4AF37] text-[#090B10]'
               : 'text-[#F7F3EA]/80 hover:bg-white/10'
           )}
         >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>{t('lm.dockMosaic')}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('route')}
-          data-testid="dock-dna"
-          className={cn(
-            'relative shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all',
-            view === 'route'
-              ? 'bg-[#D4AF37] text-[#090B10]'
-              : 'text-[#F7F3EA]/80 hover:bg-white/10'
-          )}
-        >
-          <Activity className={cn('h-3.5 w-3.5', dnaShift && 'text-[#F2D06B] animate-pulse')} />
-          <span>{t('lm.dockDna')}</span>
-          {dnaShift && <span className="h-1.5 w-1.5 rounded-full bg-[#F2D06B] animate-ping" />}
-        </button>
-        <button
-          type="button"
-          onClick={() => void handlePreviewDetour()}
-          data-testid="dock-detour"
-          className="relative shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/15 transition-all"
-        >
-          <Shuffle className="h-3.5 w-3.5" />
-          <span>{t('lm.dockDetour')}</span>
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          <Sparkles className="h-4 w-4 md:h-3.5 md:w-3.5" />
+          <span>{t('lm.dockStop')}</span>
         </button>
         <button
           type="button"
           onClick={() => setView('map')}
           data-testid="dock-map"
           className={cn(
-            'shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all',
+            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
             view === 'map'
               ? 'bg-[#D4AF37] text-[#090B10]'
               : 'text-[#F7F3EA]/80 hover:bg-white/10'
           )}
         >
-          <MapIcon className="h-3.5 w-3.5" />
+          <MapIcon className="h-4 w-4 md:h-3.5 md:w-3.5" />
           <span>{t('lm.dockMap')}</span>
         </button>
         <button
           type="button"
-          onClick={() => setComfortOpen(true)}
-          data-testid="dock-comfort"
-          className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-[#F7F3EA]/80 hover:bg-white/10 transition-all"
+          onClick={() => setView('route')}
+          data-testid="dock-dna"
+          className={cn(
+            'relative flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
+            view === 'route'
+              ? 'bg-[#D4AF37] text-[#090B10]'
+              : 'text-[#F7F3EA]/80 hover:bg-white/10'
+          )}
         >
-          <Accessibility className="h-3.5 w-3.5 text-[#F2D06B]" />
-          <span className="hidden sm:inline">{t('lm.dockComfort')}</span>
+          <Activity className={cn('h-4 w-4 md:h-3.5 md:w-3.5', dnaShift && 'text-[#F2D06B] animate-pulse')} />
+          <span>{t('lm.dockDna')}</span>
+          {dnaShift && <span className="absolute top-1 right-2 h-1.5 w-1.5 rounded-full bg-[#F2D06B] animate-ping" />}
         </button>
         <Link
           href={`/keepsake/${journey.id}`}
           data-testid="dock-keepsake"
-          className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/18 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/45 px-3 py-1.5 text-[11px] font-semibold text-[#F2D06B] transition-all"
+          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/28 border border-[#D4AF37]/35 px-2.5 py-1.5 text-[10px] md:text-xs font-semibold text-[#F2D06B] transition-all"
         >
-          <Flag className="h-3.5 w-3.5" />
-          <span className="font-mono">{livingData?.lockedTileStopIds.length ?? stampedCount}/{stops.length}</span>
+          <Flag className="h-4 w-4 md:h-3.5 md:w-3.5" />
+          <span>{t('lm.dockKeepsake')}</span>
         </Link>
+        <button
+          type="button"
+          onClick={() => setComfortOpen(true)}
+          data-testid="dock-comfort"
+          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold text-[#F7F3EA]/80 hover:bg-white/10 transition-all"
+        >
+          <Accessibility className="h-4 w-4 md:h-3.5 md:w-3.5 text-[#F2D06B]" />
+          <span>{t('lm.dockComfort')}</span>
+        </button>
       </nav>
     </div>
   );
@@ -948,8 +982,8 @@ function LiveCompanionCard({
   onGoDeeperSignal,
   onAmazedSignal,
   onNavigateMap,
-  onOpenGuide,
   onCompleteNext,
+  onStampLookUp,
   busy,
 }: {
   stop: JourneyStop;
@@ -1037,7 +1071,7 @@ function LiveCompanionCard({
           >
             <span className="flex items-center gap-2 min-w-0">
               <Navigation className="h-3.5 w-3.5 text-gold shrink-0" />
-              <span className="truncate font-medium text-foreground">{dirs.signageCue}</span>
+              <span className="truncate font-medium text-foreground">{dedupeSignageCue(dirs.signageCue)}</span>
             </span>
             <span className="shrink-0 inline-flex items-center gap-1 text-primary font-medium">
               {stepsOpen ? t('jrn.hideDirections') : t('jrn.showDirections')}
@@ -1069,7 +1103,7 @@ function LiveCompanionCard({
           </AnimatePresence>
         </div>
 
-        {/* EYES-UP LIVING MOSAIC CENTERPIECE: Asymmetric Group Tiles / Solo DNA-Twin Echo + Single "Go Deeper" Toggle */}
+        {/* EYES-UP LIVING MOSAIC CENTERPIECE: Asymmetric Group Tiles / Solo DNA-Twin Echo + Interactive Spot-It + Single "Go Deeper" Toggle */}
         <LivingMosaicCard
           journey={journey}
           stop={stop}
@@ -1078,32 +1112,27 @@ function LiveCompanionCard({
           onPassEcho={onPassEcho}
           onGoDeeperSignal={onGoDeeperSignal}
           onAmazedSignal={onAmazedSignal}
+          onSpotDetail={onStampLookUp}
           busy={busy}
         />
 
-        {/* 3 unmistakably clear actions: 1. Navigate -> 2. Full Story -> 3. Next Stop */}
+        {/* ONE clean action row: Guide Me -> Audio Play -> Next Stop (redundant Full Story removed) */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={onNavigateMap}
             data-testid="button-companion-navigate"
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-sm font-medium active:scale-[0.98] transition-all"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B] text-[#090B10] px-4 py-2.5 text-sm font-bold active:scale-[0.98] transition-all shadow-[0_0_16px_rgba(212,175,55,0.28)]"
           >
-            <Navigation className="h-4 w-4" /> Guide me
-          </button>
-          <button
-            onClick={() => onOpenGuide(undefined)}
-            data-testid="button-companion-open"
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium hover:opacity-95 active:scale-[0.98] transition-all"
-          >
-            <BookOpen className="h-4 w-4" /> Full Story
+            <Navigation className="h-4 w-4" /> {lang === 'ar' ? 'أرشدني' : 'Guide Me'}
           </button>
           <button
             onClick={onCompleteNext}
             disabled={busy}
             data-testid="button-companion-next"
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-gold/20 border border-gold/50 text-foreground px-3.5 py-2.5 text-sm font-medium hover:bg-gold/30 active:scale-[0.98] transition-all disabled:opacity-50"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-white/[0.06] border border-[#D4AF37]/45 text-[#F7F3EA] px-4 py-2.5 text-sm font-semibold hover:bg-white/[0.12] active:scale-[0.98] transition-all disabled:opacity-50"
           >
-            <Check className="h-4 w-4 text-nile" /> Next
+            <span>{lang === 'ar' ? 'المحطة التالية' : 'Next Stop'}</span>
+            <ArrowRight className="h-4 w-4 text-[#F2D06B] rtl:rotate-180" />
           </button>
           <button
             onClick={toggleQuickAudio}

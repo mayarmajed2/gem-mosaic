@@ -102,6 +102,7 @@ interface LivingMosaicCardProps {
   onPassEcho: (stopId: string, echoId: string, moodTag: string) => void;
   onGoDeeperSignal: (stopId: string) => void;
   onAmazedSignal: (stopId: string) => void;
+  onSpotDetail?: () => void;
   busy?: boolean;
 }
 
@@ -113,6 +114,7 @@ export function LivingMosaicCard({
   onPassEcho,
   onGoDeeperSignal,
   onAmazedSignal,
+  onSpotDetail,
   busy = false,
 }: LivingMosaicCardProps) {
   const { t, lang } = useI18n();
@@ -408,9 +410,26 @@ export function LivingMosaicCard({
             “{isAr ? echoBundle.primary.secretAr : echoBundle.primary.secretEn}”
           </p>
 
-          <div className="text-xs text-[hsl(39_85%_78%)] flex items-start gap-1.5">
-            <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <span>{isAr ? echoBundle.primary.lookUpHintAr : echoBundle.primary.lookUpHintEn}</span>
+          {/* Single Interactive "I Spotted It" Micro-Checklist (Zero Duplicate Copy) */}
+          <div className="rounded-xl bg-white/[0.06] border border-[#D4AF37]/30 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-[hsl(39_85%_80%)] flex items-start gap-1.5 min-w-0 flex-1">
+              <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              <span className="leading-snug">{isAr ? echoBundle.primary.lookUpHintAr : echoBundle.primary.lookUpHintEn}</span>
+            </div>
+            <button
+              type="button"
+              disabled={stop.lookUpDone || busy}
+              onClick={() => onSpotDetail?.()}
+              data-testid="button-spot-detail-pill"
+              className={cn(
+                'shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-all active:scale-95',
+                stop.lookUpDone
+                  ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-200'
+                  : 'bg-[#D4AF37]/20 hover:bg-[#D4AF37]/35 border border-[#D4AF37]/55 text-[#F2D06B]'
+              )}
+            >
+              {stop.lookUpDone ? t('lm.spottedDone') : t('lm.spottedIt')}
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">

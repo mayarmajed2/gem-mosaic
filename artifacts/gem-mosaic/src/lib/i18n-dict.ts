@@ -625,6 +625,12 @@ const EN_DICT: Dict = {
   'lm.dockComfort': 'Comfort',
   'lm.unfinishedTile': 'Chapter 2 Awaits',
   'lm.unfinishedTileSub': 'Locked until your next visit',
+  'lm.adaptLiveTitle': 'Adapt My Visit Live',
+  'lm.spottedIt': 'I Spotted It! ✨',
+  'lm.spottedDone': 'Detail Spotted ✓',
+  'lm.liveDnaBar': 'Living DNA',
+  'lm.dockStop': 'Stop',
+  'lm.dockKeepsake': 'Keepsake',
 };
 
 const AR_DICT: Dict = {
@@ -1212,6 +1218,12 @@ const AR_DICT: Dict = {
   'lm.dockComfort': 'الراحة',
   'lm.unfinishedTile': 'الفصل الثاني ينتظرك',
   'lm.unfinishedTileSub': 'مقفولة لزيارتك القادمة',
+  'lm.adaptLiveTitle': 'كيّف زيارتك لحظياً',
+  'lm.spottedIt': 'رصدتُ التفصيلة! ✨',
+  'lm.spottedDone': 'تم الرصد ✓',
+  'lm.liveDnaBar': 'البصمة الحية',
+  'lm.dockStop': 'المحطة',
+  'lm.dockKeepsake': 'التذكار',
 };
 
 export const DICT: Record<LangCode, Dict> = {
