@@ -1,4 +1,5 @@
 import { ShieldCheck } from 'lucide-react';
+import { FeatureShowcaseTour } from '@/components/feature-showcase-tour';
 import { JuryDemoPanel } from '@/components/jury-demo-panel';
 import { SectionTitle } from '@/components/gem-ui';
 import { useI18n } from '@/lib/i18n';
@@ -17,9 +18,10 @@ export default function JuryDemoPage() {
           sub={t('jury.subtitle')}
         />
         <span className="inline-flex items-center gap-1.5 rounded-full bg-nile/12 text-nile border border-nile/30 px-3 py-1.5 text-xs font-medium">
-          <ShieldCheck className="h-3.5 w-3.5" /> Live API · 7 Scenarios
+          <ShieldCheck className="h-3.5 w-3.5" /> Live Engine · All Features
         </span>
       </div>
+      <FeatureShowcaseTour />
       <JuryDemoPanel activeScenarioId={active?.scenarioId ?? null} />
     </div>
   );
