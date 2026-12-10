@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GEM Mosaic — A Living Story Inside the Grand Egyptian Museum</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #141210;
+      --glass: rgba(15, 14, 13, 0.72);
+      --glass-strong: rgba(15, 14, 13, 0.86);
+      --limestone: #F5EFE6;
+      --sand: #B8AC99;
+      --gold: #C8A25A;
+      --gold-soft: rgba(200, 162, 90, 0.24);
+      --gold-faint: rgba(200, 162, 90, 0.09);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--limestone);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    html[dir="rtl"] body { font-family: 'Cairo', 'Plus Jakarta Sans', sans-serif; }
+
+    #canvas-wrap { position: fixed; inset: 0; z-index: 1; cursor: grab; }
+    #canvas-wrap:active { cursor: grabbing; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* FLOATING 3D-PROJECTED PINS & CLICKABLE CHARACTER BADGES */
+    #world-overlay { position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+
+    .arch-pin {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px 4px 8px;
+      border-radius: 999px;
+      background: rgba(15, 14, 13, 0.74);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(200, 162, 90, 0.28);
+      color: var(--limestone);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .arch-pin-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px rgba(200, 162, 90, 0.85); }
+    .arch-pin.crowded { border-color: rgba(217, 142, 66, 0.8); color: #F8DFC0; }
+    .arch-pin.crowded .arch-pin-dot { background: #D98E42; box-shadow: 0 0 10px rgba(217, 142, 66, 0.95); }
+
+    .visitor-badge {
+      position: absolute;
+      transform: translate(-50%, -125%);
+      pointer-events: auto;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px 5px 8px;
+      border-radius: 999px;
+      background: rgba(15, 14, 13, 0.84);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(200, 162, 90, 0.48);
+      color: var(--limestone);
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .visitor-badge:hover, .visitor-badge.following {
+      border-color: var(--gold);
+      background: rgba(24, 21, 17, 0.95);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(200, 162, 90, 0.28);
+    }
+    .v-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--gold); flex-shrink: 0; }
+    .v-meta { color: var(--sand); font-weight: 400; font-size: 10px; }
+
+    /* TOP BAR */
+    .top-bar {
+      position: fixed;
+      top: 14px;
+      left: 20px;
+      right: 20px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      pointer-events: none;
+    }
+    .top-bar > * { pointer-events: auto; }
+    .brand-lockup { display: flex; align-items: center; gap: 10px; }
+    .brand-name { font-family: 'Cinzel', serif; font-size: 13.5px; font-weight: 600; letter-spacing: 0.22em; color: var(--limestone); line-height: 1.1; }
+    .brand-sub { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sand); margin-top: 2px; }
+
+    .control-pill-bar {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      background: var(--glass);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--gold-soft);
+      padding: 3.5px;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+    }
+    .ctrl-btn {
+      padding: 5.5px 11px; border-radius: 999px; border: 0; background: transparent;
+      color: var(--sand); font-size: 10.5px; font-weight: 500; letter-spacing: 0.04em; cursor: pointer;
+    }
+    .ctrl-btn:hover { color: var(--limestone); background: rgba(200, 162, 90, 0.10); }
+    .ctrl-btn.active { color: var(--limestone); background: rgba(200, 162, 90, 0.18); box-shadow: inset 0 0 0 1px rgba(200, 162, 90, 0.42); }
+    .ctrl-sep { width: 1px; height: 13px; background: rgba(200, 162, 90, 0.18); }
+
+    /* CINEMATIC STORY TIMESTAMP & SCENE BEAT CAPTION (TOP-CENTER) */
+    .story-beat-bar {
+      position: fixed;
+      top: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 27;
+      max-width: min(520px, 44vw);
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--gold-soft);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
+      pointer-events: none;
+    }
+    .beat-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--gold);
+      letter-spacing: 0.08em;
+      flex-shrink: 0;
+    }
+    .beat-divider { width: 1px; height: 11px; background: rgba(200, 162, 90, 0.3); flex-shrink: 0; }
+    .beat-quote {
+      font-size: 11px;
+      color: var(--limestone);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-style: italic;
+    }
+    html[dir="rtl"] .beat-quote { font-style: normal; }
+
+    /* CLICKED CHARACTER FOLLOW INSPECTOR */
+    .follow-card {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 26;
+      pointer-events: auto;
+      width: min(390px, 42vw);
+      border-radius: 16px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--gold);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      padding: 13px 16px;
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .follow-card.visible { display: flex; }
+    .follow-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .follow-eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
+    .follow-title { font-family: 'Cormorant Garamond', serif; font-size: 20px; font-weight: 600; color: var(--limestone); line-height: 1.1; }
+    html[dir="rtl"] .follow-title { font-family: 'Cairo', sans-serif; font-size: 16px; }
+    .follow-reason { font-size: 11.5px; line-height: 1.44; color: var(--sand); }
+
+    /* MAIN FLOATING HUD */
+    .hud-layer {
+      position: fixed;
+      inset: 62px 20px 76px 20px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    body.cards-hidden .hud-layer { opacity: 0; transform: translateY(8px); pointer-events: none !important; }
+    body.cards-hidden .hud-layer * { pointer-events: none !important; }
+
+    /* LEFT STORY CARD */
+    .story-card {
+      pointer-events: auto;
+      width: min(384px, 34.5vw);
+      max-height: 100%;
+      overflow-y: auto;
+      border-radius: 18px;
+      background: var(--glass);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--gold-soft);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .story-card::-webkit-scrollbar { width: 3px; }
+    .story-card::-webkit-scrollbar-thumb { background: var(--gold-soft); border-radius: 99px; }
+
+    .card-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace; font-size: 9.5px;
+      letter-spacing: 0.10em; text-transform: uppercase; color: var(--gold);
+    }
+    .chapter-tag { padding: 2.5px 8px; border-radius: 999px; background: var(--gold-faint); border: 1px solid var(--gold-soft); font-size: 9px; }
+    .card-title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(24px, 2.2vw, 31px);
+      font-weight: 600;
+      line-height: 1.1;
+      color: var(--limestone);
+    }
+    html[dir="rtl"] .card-title { font-family: 'Cairo', sans-serif; font-size: clamp(20px, 1.8vw, 24px); line-height: 1.3; }
+    .card-title span.accent { color: var(--gold); font-style: italic; }
+    html[dir="rtl"] .card-title span.accent { font-style: normal; }
+    .card-divider { width: 100%; height: 1px; background: linear-gradient(90deg, rgba(200,162,90,0.4), transparent); }
+    .card-subtitle { font-size: 12.2px; line-height: 1.5; color: var(--limestone); opacity: 0.88; }
+
+    .step-list { display: flex; flex-direction: column; gap: 6px; }
+    .step-pill {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 8.5px 10px; border-radius: 12px;
+      background: rgba(245, 239, 230, 0.025);
+      border: 1px solid rgba(200, 162, 90, 0.12);
+      cursor: pointer; text-align: start; color: var(--limestone); width: 100%;
+      transition: all 0.2s ease;
+    }
+    .step-pill:hover { background: rgba(200, 162, 90, 0.08); border-color: rgba(200, 162, 90, 0.34); }
+    .step-pill.active { background: rgba(200, 162, 90, 0.13); border-color: var(--gold); }
+    .step-num {
+      font-family: 'JetBrains Mono', monospace; font-size: 9.5px; font-weight: 600;
+      color: var(--gold); border: 1px solid var(--gold-soft); border-radius: 5px;
+      padding: 1.5px 5.5px; flex-shrink: 0; margin-top: 1px;
+    }
+    .step-pill.active .step-num { background: var(--gold); color: #121110; border-color: var(--gold); }
+    .step-text { font-size: 11.5px; line-height: 1.42; color: var(--sand); }
+    .step-pill.active .step-text { color: var(--limestone); }
+    .step-text strong { color: var(--limestone); font-weight: 600; }
+
+    .card-footer {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 8px; border-top: 1px solid rgba(200, 162, 90, 0.14);
+    }
+    .play-status { display: inline-flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 9.5px; color: var(--gold); }
+    .play-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); animation: pulse 1.8s infinite; }
+    .play-status.paused .play-dot { opacity: 0.35; animation: none; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .mini-btn { padding: 3.5px 10px; border-radius: 999px; background: transparent; border: 1px solid var(--gold-soft); color: var(--sand); font-size: 9.5px; cursor: pointer; }
+    .mini-btn:hover { color: var(--limestone); border-color: var(--gold); }
+
+    /* RIGHT FLOATING PHONE MOCKUP */
+    .phone-stage { pointer-events: auto; width: min(286px, 25vw); max-height: 100%; display: flex; align-items: center; justify-content: center; }
+    .phone-stage.hidden-panel { display: none; }
+    .iphone-frame {
+      width: 100%; height: min(504px, calc(100vh - 156px)); border-radius: 32px;
+      background: rgba(15, 14, 13, 0.90); backdrop-filter: blur(24px);
+      border: 1.5px solid rgba(200, 162, 90, 0.36); box-shadow: 0 24px 56px rgba(0, 0, 0, 0.58);
+      padding: 9px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .iphone-notch { width: 72px; height: 13px; border-radius: 999px; background: #090808; margin: 2px auto 7px auto; flex-shrink: 0; }
+    .phone-topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 5px 7px 5px; border-bottom: 1px solid rgba(200, 162, 90, 0.16); flex-shrink: 0; }
+    .phone-brand { font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: 0.16em; color: var(--gold); }
+    .live-toggle {
+      padding: 3px 8px; border-radius: 999px; font-size: 8.5px; font-weight: 600;
+      font-family: 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: 0.06em;
+      background: rgba(200, 162, 90, 0.12); border: 1px solid var(--gold-soft); color: var(--gold); cursor: pointer;
+    }
+    .live-toggle.on { background: var(--gold); color: #121110; border-color: var(--gold); }
+    .phone-screen { flex: 1; overflow-y: auto; padding: 9px 5px 5px 5px; display: flex; flex-direction: column; gap: 8px; }
+    .phone-screen::-webkit-scrollbar { width: 3px; }
+    .phone-screen::-webkit-scrollbar-thumb { background: var(--gold-soft); border-radius: 99px; }
+    .live-iframe { width: 100%; height: 100%; border: 0; border-radius: 20px; background: #121110; display: none; }
+    .iphone-frame.live-mode .phone-screen { display: none; }
+    .iphone-frame.live-mode .live-iframe { display: block; }
+
+    .m-eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
+    .m-card { border-radius: 13px; background: rgba(245, 239, 230, 0.035); border: 1px solid rgba(200, 162, 90, 0.20); padding: 10px; display: flex; flex-direction: column; gap: 5px; }
+    .m-h { font-family: 'Cormorant Garamond', serif; font-size: 18px; font-weight: 600; line-height: 1.12; color: var(--limestone); }
+    .m-sub { font-size: 10px; line-height: 1.38; color: var(--sand); }
+    .m-btn { width: 100%; padding: 8px 10px; border-radius: 999px; border: 0; background: var(--gold); color: #121110; font-size: 10.5px; font-weight: 700; cursor: pointer; }
+    .m-btn-ghost { width: 100%; padding: 6px 9px; border-radius: 999px; background: transparent; border: 1px solid var(--gold-soft); color: var(--limestone); font-size: 9.5px; cursor: pointer; }
+    .m-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .m-chip { padding: 4px 8px; border-radius: 999px; font-size: 9px; font-weight: 600; background: rgba(245, 239, 230, 0.04); border: 1px solid rgba(200, 162, 90, 0.18); color: var(--sand); cursor: pointer; }
+    .m-chip.sel { background: var(--gold); border-color: var(--gold); color: #121110; }
+    .m-bar-track { height: 4px; border-radius: 999px; background: rgba(245, 239, 230, 0.1); overflow: hidden; }
+    .m-bar-fill { height: 100%; border-radius: 999px; background: var(--gold); }
+    .m-kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .m-kpi { border-radius: 10px; background: rgba(245, 239, 230, 0.03); border: 1px solid rgba(200, 162, 90, 0.16); padding: 7px; }
+    .m-kpi-val { font-family: 'Cormorant Garamond', serif; font-size: 19px; font-weight: 700; color: var(--gold); line-height: 1; }
+    .m-kpi-lbl { font-size: 8.5px; color: var(--sand); margin-top: 2px; }
+    .m-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding-top: 6px; border-top: 1px solid rgba(200, 162, 90, 0.14); margin-top: auto; text-align: center; font-size: 8px; color: var(--sand); }
+    .m-nav span.on { color: #121110; background: var(--gold); border-radius: 999px; padding: 2.5px 0; font-weight: 700; }
+
+    /* SLIMMER UNIFIED FLOATING BOTTOM CINEMA DOCK */
+    .cinema-dock {
+      position: fixed; bottom: 12px; left: 20px; right: 20px; z-index: 30;
+      border-radius: 14px; background: var(--glass-strong); backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px); border: 1px solid var(--gold-soft);
+      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5); overflow: hidden; display: flex; flex-direction: column;
+    }
+    .dock-progress-track { width: 100%; height: 1.5px; background: rgba(200, 162, 90, 0.14); }
+    .dock-progress-fill { height: 100%; background: var(--gold); transition: width 0.45s ease; }
+    .dock-cue-row { padding: 4.5px 14px; display: flex; align-items: center; gap: 9px; border-bottom: 1px solid rgba(200, 162, 90, 0.11); font-size: 11px; }
+    .cue-label { font-family: 'JetBrains Mono', monospace; font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); flex-shrink: 0; }
+    .cue-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--sand); }
+    .dock-nav-row { padding: 4px 8px; display: flex; align-items: center; gap: 7px; }
+    .nav-arrow { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--gold-soft); background: transparent; color: var(--limestone); font-size: 13px; line-height: 1; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
+    .nav-arrow:hover { border-color: var(--gold); color: var(--gold); }
+    .chapters-scroll { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+    .chapters-scroll::-webkit-scrollbar { display: none; }
+    .chap-pill { flex: 0 0 auto; padding: 3.5px 8.5px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--sand); font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.05em; white-space: nowrap; cursor: pointer; }
+    .chap-pill:hover { color: var(--limestone); }
+    .chap-pill.active { color: var(--limestone); background: rgba(200, 162, 90, 0.14); border-color: rgba(200, 162, 90, 0.55); }
+    .dock-right { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; padding-left: 9px; border-left: 1px solid rgba(200, 162, 90, 0.16); }
+    .slide-counter { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600; color: var(--gold); min-width: 44px; text-align: center; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="world-overlay"></div>
+
+  <!-- TOP BAR -->
+  <header class="top-bar">
+    <div class="brand-lockup">
+      <svg width="22" height="22" viewBox="0 0 32 32" fill="none">
+        <polygon points="16,3 29,27 3,27" stroke="#C8A25A" stroke-width="1.4" />
+        <polygon points="16,11 23,24 9,24" fill="rgba(200,162,90,0.22)" stroke="#C8A25A" stroke-width="0.9" />
+      </svg>
+      <div>
+        <div class="brand-name">GEM MOSAIC</div>
+        <div id="brand-sub" class="brand-sub">One Morning at the Grand Egyptian Museum</div>
+      </div>
+    </div>
+
+    <div class="control-pill-bar" role="toolbar" aria-label="Presentation Controls">
+      <button id="btn-hide-cards" class="ctrl-btn active" title="Shortcut: H"><span id="lbl-hide-cards">Cards</span></button>
+      <span class="ctrl-sep"></span>
+      <button id="btn-sound" class="ctrl-btn"><span id="lbl-sound">Sound</span></button>
+      <span class="ctrl-sep"></span>
+      <button id="btn-lang" class="ctrl-btn"><span id="lbl-lang">العربية</span></button>
+      <span class="ctrl-sep"></span>
+      <button id="btn-fullscreen" class="ctrl-btn" title="Shortcut: F"><span>Fullscreen</span></button>
+    </div>
+  </header>
+
+  <!-- CINEMATIC STORY TIMESTAMP & SCENE BEAT CAPTION -->
+  <div id="story-beat-bar" class="story-beat-bar" aria-live="polite">
+    <span id="beat-time" class="beat-time">10:00 AM</span>
+    <span class="beat-divider"></span>
+    <span id="beat-quote" class="beat-quote"></span>
+  </div>
+
+  <!-- CLICKED CHARACTER FOLLOW INSPECTOR -->
+  <div id="follow-card" class="follow-card" role="status" aria-live="polite">
+    <div class="follow-head">
+      <span id="follow-eyebrow" class="follow-eyebrow">Following Character</span>
+      <button id="btn-unfollow" class="mini-btn">Return to Story</button>
+    </div>
+    <div id="follow-title" class="follow-title"></div>
+    <div id="follow-reason" class="follow-reason"></div>
+  </div>
+
+  <!-- MAIN FLOATING HUD -->
+  <main class="hud-layer">
+    <aside class="story-card" aria-label="Story Narrative Card">
+      <div class="card-meta">
+        <span id="card-counter" dir="ltr">01 / 16</span>
+        <span id="card-chapter" class="chapter-tag">PROLOGUE</span>
+      </div>
+      <h1 id="card-title" class="card-title"></h1>
+      <div class="card-divider"></div>
+      <p id="card-subtitle" class="card-subtitle"></p>
+      <div id="step-list" class="step-list"></div>
+      <div class="card-footer">
+        <div id="play-status" class="play-status">
+          <span class="play-dot"></span>
+          <span id="lbl-play-status">Playing</span>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button id="btn-pause" class="mini-btn" title="Shortcut: P">Pause</button>
+          <button id="btn-reset-cam" class="mini-btn">Reset View</button>
+        </div>
+      </div>
+    </aside>
+
+    <section id="phone-stage" class="phone-stage hidden-panel" aria-label="GEM Mosaic Mobile Preview">
+      <div id="iphone-frame" class="iphone-frame">
+        <div class="iphone-notch"></div>
+        <div class="phone-topbar">
+          <span class="phone-brand">GEM MOSAIC</span>
+          <button id="btn-live-app" class="live-toggle">Live App</button>
+        </div>
+        <div id="phone-screen" class="phone-screen"></div>
+        <iframe id="live-iframe" class="live-iframe" title="GEM Mosaic Live App" src="about:blank" allow="clipboard-write"></iframe>
+      </div>
+    </section>
+  </main>
+
+  <!-- SLIMMER UNIFIED FLOATING CINEMA DOCK -->
+  <footer class="cinema-dock">
+    <div class="dock-progress-track">
+      <div id="cue-progress" class="dock-progress-fill" style="width: 6.25%"></div>
+    </div>
+    <div class="dock-cue-row">
+      <span id="cue-label" class="cue-label">Storyteller Cue</span>
+      <span id="cue-text" class="cue-text"></span>
+    </div>
+    <nav class="dock-nav-row" aria-label="Chapter Navigation">
+      <button id="btn-prev" class="nav-arrow" aria-label="Previous Slide">‹</button>
+      <div id="chapters-scroll" class="chapters-scroll"></div>
+      <div class="dock-right">
+        <span id="dock-counter" class="slide-counter" dir="ltr">01 / 16</span>
+        <button id="btn-next" class="nav-arrow" aria-label="Next Slide">›</button>
+      </div>
+    </nav>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const LIVE_APP_URL =
+        window.location.protocol.startsWith('http') && !window.location.pathname.endsWith('.html')
+          ? window.location.origin + '/'
+          : 'https://gem-mosaic--cnvs-1wj0s9h3sg904r46tpksxddn9f.spock.replit.dev/';
+
+      // =========================================================================
+      // 1. 16-CHAPTER CONTINUOUS STORYBOARD (EN + WARM CINEMATIC ARABIC)
+      //    Choreographs Karim's Family, Solo Maya, & Step-Free Nadia across GEM!
+      // =========================================================================
+      const CHAPTERS = [
+        { id: 'INTRO', label: 'PROLOGUE', labelAr: 'البداية', slideIdx: 0 },
+        { id: 'PROBLEM', label: 'ACT I · FRICTION', labelAr: '١ · التحدي', slideIdx: 1 },
+        { id: 'CONCEPT', label: 'ACT II · PRISM', labelAr: '٢ · الفكرة', slideIdx: 3 },
+        { id: 'JOURNEY', label: 'ACT III · JOURNEY', labelAr: '٣ · الرحلة', slideIdx: 5 },
+        { id: 'PERSONALIZATION', label: 'ACT IV · ADAPT', labelAr: '٤ · التكيّف', slideIdx: 9 },
+        { id: 'TECH', label: 'BEHIND THE SCENES', labelAr: '٥ · التقنية', slideIdx: 11 },
+        { id: 'SCALE', label: 'EXPANSION', labelAr: '٦ · التوسّع', slideIdx: 12 },
+        { id: 'DEMO', label: 'LIVE STORY', labelAr: '٧ · التجربة', slideIdx: 13 },
+        { id: 'BUSINESS', label: 'LEGACY IMPACT', labelAr: '٨ · الأثر', slideIdx: 14 },
+        { id: 'END', label: 'EPILOGUE', labelAr: 'الخاتمة', slideIdx: 15 },
+      ];
+
+      // Each slide also sets storyAnchors (progress 0..1 along each character's path)
+      // so the 3D characters ACT OUT the exact chapter of the story!
+      const SLIDES = [
+        {
+          chapter: 'INTRO',
+          chapterLabel: 'PROLOGUE · SATURDAY 10:00 AM', chapterLabelAr: 'البداية · السبت ١٠:٠٠ صباحاً',
+          timeEn: '10:00 AM', timeAr: '١٠:٠٠ ص',
+          beatEn: 'Three very different visitors arrive at the Giza Plateau.',
+          beatAr: 'ثلاثة زوار مختلفين تماماً يصلون في نفس اللحظة إلى هضبة الجيزة.',
+          titleEn: 'One Museum. <span class="accent">Three Unforgettable Stories.</span>',
+          titleAr: 'متحف واحد.. <span class="accent">وثلاث قصص لا تُنسى</span>',
+          subEn: 'Meet Karim, Salma & 8-year-old Ali arriving for a family Saturday, Maya on a 2-hour Cairo layover, and Nadia visiting on a calm step-free route.',
+          subAr: 'تعرّف على كريم وسلمى وابنهما علي في رحلة عائلية، مايا في زيارة سريعة لساعتين، ونادية في مسار هادئ وميسّر بدون سلالم.',
+          stepsEn: [
+            '<strong>Karim, Salma & Ali (8):</strong> Three different passions — architecture, gold, and hands-on play.',
+            '<strong>Maya (Solo · 2h):</strong> Wants deep wonder before her flight, not a rushed checklist.',
+            '<strong>Nadia (Step-Free):</strong> Needs level corridors, atrium elevators, and shaded pauses.',
+          ],
+          stepsAr: [
+            '<strong>كريم وسلمى وعلي (٨ سنين):</strong> ثلاث اهتمامات مختلفة — العمارة، الكنوز، والورش التفاعلية.',
+            '<strong>مايا (زائرة فردية · ساعتان):</strong> تبحث عن لحظة دهشة حقيقية قبل موعد طائرتها.',
+            '<strong>نادية (مسار ميسّر):</strong> تحتاج ممرات مستوية، مصعد البهو الزجاجي، واستراحات مظللة.',
+          ],
+          cueEn: 'Begin like a film: introduce Karim’s family, Solo Maya, and Step-Free Nadia walking toward the sunlit alabaster gates.',
+          cueAr: 'ابدأ كأنها قصة سينمائية: قدّم عائلة كريم، ومايا، ونادية وهم يقتربون من بوابات المتحف المشمسة.',
+          phone: null, cam: { pos: [34, 24, 52], target: [0, 4, -14] }, crowdPulse: false,
+          anchors: { family: 0.04, solo: 0.06, stepfree: 0.05 },
+        },
+        {
+          chapter: 'PROBLEM',
+          chapterLabel: 'ACT I · BEFORE GEM MOSAIC', chapterLabelAr: 'الفصل الأول · قبل GEM Mosaic',
+          timeEn: '10:08 AM', timeAr: '١٠:٠٨ ص',
+          beatEn: 'Wrong gate. Tired feet. Eyes glued to a confusing map.',
+          beatAr: 'بوابة خاطئة.. أقدام متعبة.. وعيون مشغولة بخريطة معقدة.',
+          titleEn: 'When Vastness <span class="accent">Turns Into Friction</span>',
+          titleAr: 'حين تتحوّل الضخامة <span class="accent">إلى حيرة وإرهاق</span>',
+          subEn: 'Before GEM Mosaic, Karim’s Uber drops them at the wrong perimeter gate. Ten minutes in, Ali is restless and Tutankhamun’s gallery is already a 28-minute wall of crowds.',
+          subAr: 'بدون دليل ذكي، تنزل العائلة عند البوابة الخطأ، ينشغل كريم بالخريطة، ويصطدمون فوراً بطابور ٢٨ دقيقة أمام توت عنخ آمون.',
+          stepsEn: [
+            '<strong>Perimeter Confusion:</strong> Uber, parking, buses & dining sit on separate gates.',
+            '<strong>Heads Down, Not Up:</strong> Visitors read screens instead of looking at 3,000-year monuments.',
+            '<strong>80%+ App Drop-Off:</strong> Static audio guides lose families within 15 minutes.',
+          ],
+          stepsAr: [
+            '<strong>ارتباك البوابات:</strong> أوبر والمواقف والأتوبيسات والمطاعم لكل منها بوابة مختلفة.',
+            '<strong>عيون على الشاشة لا على الأثر:</strong> يقضي الزائر وقته يقرأ بدل أن يعيش اللحظة.',
+            '<strong>هجر التطبيقات التقليدية:</strong> أكثر من ٨٠٪ يغلقون الدليل الصوتي بعد ١٥ دقيقة.',
+          ],
+          cueEn: 'Notice the amber crowding pulse ahead in Tutankhamun while the family hesitates at the entrance plaza.',
+          cueAr: 'لاحظ كيف تشتعل قاعة توت عنخ آمون بالازدحام بينما تتردد العائلة عند ساحة الدخول.',
+          phone: null, cam: { pos: [-26, 17, 46], target: [-4, 3, 18] }, crowdPulse: true,
+          anchors: { family: 0.08, solo: 0.14, stepfree: 0.12 },
+        },
+        {
+          chapter: 'PROBLEM',
+          chapterLabel: 'ACT I · THE GRAND HALL', chapterLabelAr: 'الفصل الأول · البهو العظيم',
+          timeEn: '10:15 AM', timeAr: '١٠:١٥ ص',
+          beatEn: 'Three hearts standing under Ramses II — one rigid tour fails them all.',
+          beatAr: 'ثلاثة قلوب تقف تحت رمسيس الثاني.. وجولة واحدة جامدة لا تناسب أحداً منهم.',
+          titleEn: 'One Static Tour <span class="accent">Cannot Fit Every Heart</span>',
+          titleAr: 'جولة واحدة جامدة <span class="accent">لا تناسب كل زائر</span>',
+          subEn: 'Inside the sunlit Grand Hall, Ramses II rises 11 meters above all three visitors. Yet Karim, Maya, and Nadia each need a completely different rhythm.',
+          subAr: 'داخل البهو العظيم، يرتفع رمسيس الثاني فوق زوارنا الثلاثة — لكن لكل واحد منهم وقتاً وإيقاعاً وحكاية مختلفة.',
+          stepsEn: [
+            '<strong>Karim’s Family:</strong> Needs shared eyes-up moments that delight both Ali and his parents.',
+            '<strong>Maya (2 Hours):</strong> Wants the fastest route to pure awe without missing hidden details.',
+            '<strong>Nadia (Step-Free):</strong> Needs seamless level routing to the glass atrium lift.',
+          ],
+          stepsAr: [
+            '<strong>عائلة كريم:</strong> تحتاج لحظات مشتركة تُبهر علي ووالديه في نفس الوقت.',
+            '<strong>مايا (ساعتان):</strong> تريد أقصر طريق للدهشة دون تفويت الأسرار المخفية.',
+            '<strong>نادية (مسار ميسّر):</strong> تحتاج طريقاً مستوياً ومباشراً نحو المصعد الزجاجي.',
+          ],
+          cueEn: 'All three characters pause beneath Ramses II — click any visitor badge to inspect their distinct needs.',
+          cueAr: 'يقف أبطال القصة الثلاثة تحت رمسيس الثاني — يمكنك الضغط على أي منهم لمعرفة قصته.',
+          phone: null, cam: { pos: [20, 12, 12], target: [0, 4.5, -10] }, crowdPulse: false,
+          anchors: { family: 0.28, solo: 0.36, stepfree: 0.34 },
+        },
+        {
+          chapter: 'CONCEPT',
+          chapterLabel: 'ACT II · ENTER THE LIVING PRISM', chapterLabelAr: 'الفصل الثاني · بداية السحر',
+          timeEn: '10:16 AM', timeAr: '١٠:١٦ ص',
+          beatEn: 'One QR scan on the e-ticket. No app store. A golden thread awakens.',
+          beatAr: 'مسحة واحدة على تذكرة الدخول.. بدون تحميل تطبيق.. ليبدأ المسار الذهبي.',
+          titleEn: 'Then Karim Scans <span class="accent">One Ticket QR</span>',
+          titleAr: 'ثم يمسح كريم <span class="accent">كود التذكرة مرة واحدة</span>',
+          subEn: 'No downloads. No passwords. GEM Mosaic opens straight in the browser — turning the entire museum into a calm, living prism tailored to each person.',
+          subAr: 'بدون متجر تطبيقات ولا تسجيل طويل — يفتح GEM Mosaic فوراً ليحول المتحف بأكمله إلى قصة حية مصممة على مقاسهم.',
+          stepsEn: [
+            '<strong>Before Arrival:</strong> Matches your ride to the exact closest GEM gate.',
+            '<strong>During Visit:</strong> Splits each artifact into shared eyes-up clues.',
+            '<strong>Live Adaptation:</strong> Quietly bends your path around crowds before stress hits.',
+            '<strong>After Visit:</strong> Leaves an unfinished 12-facet keepsake calling you back.',
+          ],
+          stepsAr: [
+            '<strong>قبل الوصول:</strong> يربط وسيلة مواصلاتك بأقرب بوابة دخول فوراً.',
+            '<strong>أثناء الزيارة:</strong> يقسّم حكاية كل أثر لألغاز ترفع عينيك للأثر الحقيقي.',
+            '<strong>تكيّف حي:</strong> يحوّل مسارك بهدوء قبل أن تصطدم بالزحام.',
+            '<strong>بعد الزيارة:</strong> يمنحك منشوراً غير مكتمل يدعوك للعودة للفصل الثاني.',
+          ],
+          cueEn: 'One QR scan transforms the whole campus into three personalized golden threads.',
+          cueAr: 'مسحة واحدة على التذكرة تحول المتحف إلى ثلاثة مسارات ذهبية مخصصة.',
+          phone: null, cam: { pos: [24, 14, 34], target: [0, 5, 6] }, crowdPulse: false,
+          anchors: { family: 0.16, solo: 0.20, stepfree: 0.18 },
+        },
+        {
+          chapter: 'CONCEPT',
+          chapterLabel: 'ACT II · THREE LIVING RINGS', chapterLabelAr: 'الفصل الثاني · حلقات الحياة الثلاث',
+          timeEn: '10:18 AM', timeAr: '١٠:١٨ ص',
+          beatEn: 'From 4,600-year ancient stone to hands-on workshops & Giza dining.',
+          beatAr: 'جسر حي يربط الآثار الخالدة بالورش التفاعلية والمطاعم المطلة على الأهرامات.',
+          titleEn: 'A Story Spanning <span class="accent">LEGACY’s 3 Rings</span>',
+          titleAr: 'قصة تجمع <span class="accent">حلقات LEGACY الثلاث</span>',
+          subEn: 'GEM Mosaic weaves ancient monuments, children’s workshops, and contemporary Egyptian dining into one seamless narrative — never leaving guests trapped in galleries alone.',
+          subAr: 'يربط المسار بين عظمة الآثار القديمة، ومتعة ورش الأطفال، وجمال الحدائق والمطاعم الفاخرة في حكاية واحدة متصلة.',
+          stepsEn: [
+            '<strong>Ring 1 — Heritage:</strong> Ramses II, Khufu’s Solar Boat, Grand Staircase & Tutankhamun.',
+            '<strong>Ring 2 — Hands-On Play:</strong> Chariot Workshop & HoloLens right off the main halls.',
+            '<strong>Ring 3 — Living Culture:</strong> Land of Egypt Gardens, Fine Dining & Art Cairo.',
+          ],
+          stepsAr: [
+            '<strong>الحلقة ١ — التراث:</strong> رمسيس الثاني، مركب خوفو، الدرج العظيم، وتوت عنخ آمون.',
+            '<strong>الحلقة ٢ — التعلّم واللعب:</strong> ورشة تركيب العجلة الحربية وتجربة هولولينز.',
+            '<strong>الحلقة ٣ — الثقافة الحية:</strong> حدائق أرض مصر، المطاعم الفاخرة، وآرت كايرو.',
+          ],
+          cueEn: 'From above the cutaway, see how Heritage, Workshops, and Dining flow into one continuous stage.',
+          cueAr: 'من الأعلى، نرى كيف تتكامل قاعات التراث مع الورش والحدائق في مشهد واحد.',
+          phone: null, cam: { pos: [0, 32, 16], target: [0, 2, -24] }, crowdPulse: false,
+          anchors: { family: 0.34, solo: 0.52, stepfree: 0.50 },
+        },
+        {
+          chapter: 'JOURNEY',
+          chapterLabel: 'CHAPTER 1 · ARRIVAL AT GATE 2', chapterLabelAr: 'الفصل الثالث · الوصول لبوابة ٢',
+          timeEn: '10:12 AM', timeAr: '١٠:١٢ ص',
+          beatEn: 'Karim taps “Uber” — his driver pulls straight up to Gate 2, saving 12 minutes.',
+          beatAr: 'يختار كريم «أوبر» — فتتجه السيارة مباشرة لبوابة ٢ وتوفّر ١٢ دقيقة مشياً.',
+          titleEn: 'Chapter 1: <span class="accent">The Effortless Arrival</span>',
+          titleAr: 'المشهد الأول: <span class="accent">وصول بلا أي حيرة</span>',
+          subEn: 'Before even leaving Zamalek, Karim answers one calm question. GEM Mosaic hands him a 1-tap Arabic note for his Uber driver pointing straight to Gate 2.',
+          subAr: 'حتى قبل مغادرة البيت، يجيب كريم على سؤال واحد؛ فيجهّز له التطبيق رسالة فورية للسائق توصله لبوابة ٢ مباشرة.',
+          stepsEn: [
+            '<strong>Exact Gate Match:</strong> Uber → Gate 2, Car → Gates 3–4, Bus → Zone 10, Dining → Gate 7.',
+            '<strong>1-Tap Driver Note:</strong> Zero miscommunication at the museum perimeter.',
+            '<strong>Exit Return Cue:</strong> Guides Karim straight back to Gate 2 when the day ends.',
+          ],
+          stepsAr: [
+            '<strong>تحديد البوابة الدقيقة:</strong> أوبر لبوابة ٢، السيارات لبوابتي ٣-٤، المطاعم لبوابة ٧.',
+            '<strong>رسالة جاهزة للسائق:</strong> بنقرة واحدة بالعربية أو الإنجليزية.',
+            '<strong>توجيه العودة:</strong> يعيدهم بسلاسة لنفس البوابة عند نهاية اليوم.',
+          ],
+          cueEn: 'Watch Karim’s family start cleanly at Gate 2 — try tapping Tour Bus or Dining on the phone mockup.',
+          cueAr: 'شاهد عائلة كريم تبدأ رحلتها بسلاسة من بوابة ٢ — وجرّب تبديل وسيلة الوصول في الهاتف.',
+          phone: 'gate', cam: { pos: [-18, 12, 48], target: [-6, 2.5, 24] }, crowdPulse: false,
+          anchors: { family: 0.05, solo: 0.08, stepfree: 0.06 },
+        },
+        {
+          chapter: 'JOURNEY',
+          chapterLabel: 'CHAPTER 2 · PASS THE PHONE', chapterLabelAr: 'المشهد الثاني · ١٥ ثانية من التوافق',
+          timeEn: '10:20 AM', timeAr: '١٠:٢٠ ص',
+          beatEn: 'Karim passes the phone to Salma, then Ali — 15 seconds to 94% Harmony.',
+          beatAr: 'يمرر كريم الهاتف لسلمى ثم لعلي — صورة واحدة لكل شخص لتتحقق ٩٤٪ سعادة للجميع.',
+          titleEn: 'Chapter 2: <span class="accent">Everyone Gets a Voice</span>',
+          titleAr: 'المشهد الثاني: <span class="accent">الجميع يشارك في القرار</span>',
+          subEn: 'Standing before Ramses II, there is no tedious quiz. Karim, Salma, and Ali each tap ONE image that sparks their curiosity. In 15 seconds, the family locks in 94% Group Harmony.',
+          subAr: 'أمام رمسيس الثاني، لا توجد استبيانات مملة؛ يختار كل فرد صورة واحدة تخطف عينه، وفي ١٥ ثانية يصبح مسار العائلة جاهزاً.',
+          stepsEn: [
+            '<strong>Karim picks Architecture:</strong> 95% match across Grand Hall & Khufu’s Boat.',
+            '<strong>Salma picks Royalty & Gold:</strong> 92% match with curated treasure stops.',
+            '<strong>Ali (8) picks Hands-On Play:</strong> 96% match with mystery clues & Chariot Workshop.',
+          ],
+          stepsAr: [
+            '<strong>كريم يختار العمارة:</strong> توافق ٩٥٪ مع البهو العظيم ومركب خوفو.',
+            '<strong>سلمى تختار الكنوز والذهب:</strong> توافق ٩٢٪ مع أروع القاعات الملكية.',
+            '<strong>علي (٨ سنين) يختار اللعب والاكتشاف:</strong> توافق ٩٦٪ مع الألغاز وورشة العجلة الحربية.',
+          ],
+          cueEn: 'In 15 seconds flat, the Fairness Engine turns three different personalities into one harmonious route.',
+          cueAr: 'في ١٥ ثانية فقط، يحول محرك التوافق ثلاث شخصيات مختلفة إلى رحلة واحدة سعيدة.',
+          phone: 'harmony', cam: { pos: [-14, 9.5, 6], target: [0, 5, -10] }, crowdPulse: false,
+          anchors: { family: 0.28, solo: 0.34, stepfree: 0.32 },
+        },
+        {
+          chapter: 'JOURNEY',
+          chapterLabel: 'CHAPTER 3 · EYES UP TOGETHER', chapterLabelAr: 'المشهد الثالث · العيون للأعلى معاً',
+          timeEn: '10:40 AM', timeAr: '١٠:٤٠ ص',
+          beatEn: 'At Khufu’s Boat, Ali spots the ropes — Karim explains the cedar. Eyes stay UP.',
+          beatAr: 'أمام مركب خوفو، يكتشف علي الحبال ويشرح كريم سر خشب الأرز.. والعيون مرفوعة للأثر!',
+          titleEn: 'Chapter 3: <span class="accent">The Missing Mosaic Piece</span>',
+          titleAr: 'المشهد الثالث: <span class="accent">قطعة الفسيفساء المفقودة</span>',
+          subEn: 'At Khufu’s 4,600-year cedar boat, nobody stares silently at their phone. Ali gets the visual clue; Karim gets the engineering secret. They talk, look UP, and unlock the full story together.',
+          subAr: 'أمام مركب خوفو، لا أحد يقرأ بمفرده؛ يحصل علي على لغز بصري ويحصل كريم على سر الهندسة القديمة، فيتحاوران ليكشفا القصة معاً.',
+          stepsEn: [
+            '<strong>Ali’s Clue:</strong> “Count how many iron nails hold this 43-meter ship together!” (Zero — it’s sewn with ropes!)',
+            '<strong>Karim’s Clue:</strong> “Halfa grass ropes and cedar wood swell watertight in the Nile.”',
+            '<strong>Unlock Together:</strong> One tap joins their pieces and surfaces a Chariot Workshop 3 minutes away.',
+          ],
+          stepsAr: [
+            '<strong>لغز علي:</strong> «كم مسماراً حديدياً يجمع هذا المركب العملاق؟» (صفر — مربوط بالحبال!)',
+            '<strong>سر كريم:</strong> «خشب الأرز وحبال الحلفا تتمدد في الماء فتمنع أي تسرب!»',
+            '<strong>اكتشاف مشترك:</strong> نقرة واحدة تجمع القطعتين وتقترح ورشة العجلة الحربية على بُعد ٣ دقائق.',
+          ],
+          cueEn: 'Look at the family gathered at Khufu’s Boat in the West Wing — click “Unlock Full Story Together” in the phone.',
+          cueAr: 'شاهد العائلة مجتمعة أمام مركب خوفو في الجناح الغربي — واضغط زر فتح القصة في الهاتف.',
+          phone: 'tile', cam: { pos: [-26, 11, -14], target: [-14, 3.5, -22] }, crowdPulse: false,
+          anchors: { family: 0.43, solo: 0.46, stepfree: 0.40 },
+        },
+        {
+          chapter: 'JOURNEY',
+          chapterLabel: 'CHAPTER 4 · MAYA’S QUIET MIRACLE', chapterLabelAr: 'المشهد الرابع · سر مايا الفردي',
+          timeEn: '10:55 AM', timeAr: '١٠:٥٥ ص',
+          beatEn: 'Solo traveler Maya hears a verified whisper: “Stand on the glass. Look straight up.”',
+          beatAr: 'تتلقى مايا همسة موثّقة من زائر يشبهها: «قفي على الزجاج.. وانظري للأعلى مباشرة».',
+          titleEn: 'Chapter 4: <span class="accent">A Whisper for Solo Travelers</span>',
+          titleAr: 'المشهد الرابع: <span class="accent">همسة سحرية للزائر الفردي</span>',
+          subEn: 'Meanwhile, solo traveler Maya steps into the Hanging Obelisk courtyard. GEM Mosaic delivers a curator-verified echo from a 94% DNA Twin who stood here 15 minutes earlier.',
+          subAr: 'في نفس الوقت، تقف مايا تحت المسلة المعلقة، فيصلها سر موثق من زائر يشاركها ٩٤٪ من الذوق مرّ قبل ١٥ دقيقة.',
+          stepsEn: [
+            '<strong>Zero Cold Start:</strong> Pre-seeded with museum-approved architectural secrets.',
+            '<strong>Eyes Straight Up:</strong> Maya discovers Ramses II’s hidden cartouche carved underneath the obelisk.',
+            '<strong>Pass the Torch:</strong> She taps “I Spotted It” — passing that quiet wonder to the next guest.',
+          ],
+          stepsAr: [
+            '<strong>موثّق من أمناء المتحف:</strong> أسرار معمارية حقيقية بدون أي محتوى عشوائي.',
+            '<strong>لحظة دهشة:</strong> تكتشف مايا خرطوشة رمسيس الثاني المخفية أسفل قاعدة المسلة.',
+            '<strong>تمرير الشعلة:</strong> تضغط «اكتشفتها» لتترك نفس الدهشة للزائر القادم بعدها.',
+          ],
+          cueEn: 'Maya pauses beneath the Hanging Obelisk looking straight up — solo visitors feel connected without ever feeling crowded.',
+          cueAr: 'تقف مايا تحت المسلة المعلقة وتنظر للأعلى — ليشعر الزائر الفردي بروح المشاركة دون أي إزعاج.',
+          phone: 'solo', cam: { pos: [14, 9.5, 22], target: [0, 4.5, 10] }, crowdPulse: false,
+          anchors: { family: 0.48, solo: 0.25, stepfree: 0.45 },
+        },
+        {
+          chapter: 'PERSONALIZATION',
+          chapterLabel: 'CHAPTER 5 · PAST TO PRESENT', chapterLabelAr: 'المشهد الخامس · من الماضي للحاضر',
+          timeEn: '11:20 AM', timeAr: '١١:٢٠ ص',
+          beatEn: 'Maya climbs the Grand Staircase; Nadia glides up the glass lift; Ali heads to build a chariot.',
+          beatAr: 'تصعد مايا الدرج العظيم، وترتفع نادية في المصعد الزجاجي، بينما يتجه علي لورشة العجلة الحربية.',
+          titleEn: 'Chapter 5: <span class="accent">The Story Evolves Live</span>',
+          titleAr: 'المشهد الخامس: <span class="accent">القصة تتطور مع شغفهم</span>',
+          subEn: 'Because Karim tapped “Read More” on ancient joinery, GEM Mosaic softly upgrades their next stop and invites Ali to build a miniature wooden chariot 3 minutes away.',
+          subAr: 'لأن كريم وعلي أحبّا هندسة مركب خوفو، يعدّل التطبيق محطتهم القادمة بهدوء ويدعوهم لورشة تركيب العجلة الحربية القريبة.',
+          stepsEn: [
+            '<strong>Implicit Curiosity:</strong> Adapts silently from what you actually linger on (with 1-tap Undo).',
+            '<strong>Past → Present Bridge:</strong> Connects ancient artifacts straight into live LEGACY workshops.',
+            '<strong>Parallel Journeys:</strong> Maya ascends the Grand Staircase while Nadia takes the glass elevator.',
+          ],
+          stepsAr: [
+            '<strong>فهم تلقائي للشغف:</strong> يتكيّف المسار بهدوء حسب ما أثار فضولك (مع زر تراجع فوري).',
+            '<strong>جسر للحاضر:</strong> يحول الإعجاب بالأثر القديم إلى تجربة عملية حية.',
+            '<strong>ثلاث رحلات متوازية:</strong> مايا على الدرج العظيم ونادية في المصعد الزجاجي بكل سلاسة.',
+          ],
+          cueEn: 'Watch Maya ascending the Grand Staircase as Nadia glides smoothly up the glass atrium elevator on the right.',
+          cueAr: 'شاهد مايا تصعد الدرج العظيم بينما ترتفع نادية بهدوء في المصعد الزجاجي على اليمين.',
+          phone: 'bridge', cam: { pos: [16, 13, -18], target: [0, 5.5, -36] }, crowdPulse: false,
+          anchors: { family: 0.56, solo: 0.62, stepfree: 0.55 },
+        },
+        {
+          chapter: 'PERSONALIZATION',
+          chapterLabel: 'CHAPTER 6 · THE TURNING POINT', chapterLabelAr: 'المشهد السادس · نقطة التحوّل',
+          timeEn: '11:45 AM', timeAr: '١١:٤٥ ص',
+          beatEn: 'Tutankhamun pulses amber (28m surge) — watch the Family’s golden path bend to calm Gardens!',
+          beatAr: 'تشتعل قاعة توت عنخ آمون بالزحام (٢٨ دقيقة) — شاهد مسار العائلة ينحني حياً نحو الحدائق الهادئة!',
+          titleEn: 'Chapter 6: <span class="accent">Escaping the 28-Min Surge</span>',
+          titleAr: 'المشهد السادس: <span class="accent">إنقاذ اليوم من الزحام</span>',
+          subEn: 'At 11:45 AM, three tour buses flood Tutankhamun’s gallery. Instead of letting Ali get tired in line, GEM Mosaic bends Karim’s glowing path in real time to the calm Gardens & Giza Café — looping back once it clears.',
+          subAr: 'الساعة ١١:٤٥، تتدفق ثلاث حافلات سياحية لقاعة توت عنخ آمون؛ فينحني مسار العائلة فوراً نحو الحدائق والمقهى الهادئ، ثم يعيدهم بعد هدوء الزحام.',
+          stepsEn: [
+            '<strong>Watch the 3D Path Bend:</strong> Tutankhamun pulses warm amber; the Family’s ribbon curves right to Gardens.',
+            '<strong>18 Minutes Saved:</strong> Calm workshop & coffee now, golden Tutankhamun mask later with zero wait.',
+            '<strong>One Calm Escape Hatch:</strong> “Need to adjust?” handles fatigue, hunger, or wandering in 1 tap.',
+          ],
+          stepsAr: [
+            '<strong>شاهد الانحناء الحي:</strong> تضيء القاعة بالكهرماني فينحني المسار الذهبي فوراً نحو الحدائق.',
+            '<strong>توفير ١٨ دقيقة:</strong> استراحة هادئة الآن ثم عودة لقاعة توت عنخ آمون بدون انتظار.',
+            '<strong>تحكم بضغطة واحدة:</strong> زر «تحتاج لتعديل؟» يتعامل مع التعب أو الجوع فوراً.',
+          ],
+          cueEn: 'THIS IS THE CLIMAX: point to the amber pulse in Tutankhamun and the glowing ribbon visibly bending toward Gardens & Dining.',
+          cueAr: 'هذه ذروة القصة: أشِر إلى نبض الزحام الكهرماني في توت عنخ آمون وانحناء المسار الحي نحو الحدائق.',
+          phone: 'detour', cam: { pos: [18, 22, -32], target: [2, 4, -56] }, crowdPulse: true,
+          anchors: { family: 0.72, solo: 0.74, stepfree: 0.78 },
+        },
+        {
+          chapter: 'TECH',
+          chapterLabel: 'BEHIND THE STORY · ARCHITECTURE', chapterLabelAr: 'خلف الكواليس · البنية الذكية',
+          timeEn: '12:05 PM', timeAr: '١٢:٠٥ م',
+          beatEn: 'How did GEM Mosaic foresee the surge 20 minutes early? Zero new hardware.',
+          beatAr: 'كيف توقّع النظام الزحام قبل ٢٠ دقيقة؟ بدون تركيب جهاز واحد جديد.',
+          titleEn: 'The Invisible Brain: <span class="accent">Zero Hardware</span>',
+          titleAr: 'العقل الخفي: <span class="accent">صفر أجهزة جديدة</span>',
+          subEn: 'No ceiling cameras. No Bluetooth beacons. No million-dollar hardware rollout. GEM Mosaic fuses three signals the museum already runs every day.',
+          subAr: 'لا كاميرات جديدة ولا حساسات بملايين الدولارات — يجمع النظام ثلاث طبقات بيانات موجودة بالفعل في المتحف.',
+          stepsEn: [
+            '<strong>Layer 1 — Ticketing Waves:</strong> Timed entry slots & Zone 10 bus arrivals forecast peaks 20 min ahead.',
+            '<strong>Layer 2 — Existing Wi-Fi APs:</strong> Anonymized access-point counts map live gallery density.',
+            '<strong>Layer 3 — Visitor Signals:</strong> Waze-like “It’s crowded” taps + Offline-First Service Worker.',
+          ],
+          stepsAr: [
+            '<strong>الطبقة ١ — موجات التذاكر:</strong> مواعيد الدخول وحافلات المنطقة ١٠ تتوقع الذروة مبكراً.',
+            '<strong>الطبقة ٢ — شبكات الواي فاي الحالية:</strong> كثافة مجهولة الهوية بدون أي تتبع شخصي.',
+            '<strong>الطبقة ٣ — إشارات الزوار:</strong> نقرات فورية مع عمل كامل بدون إنترنت داخل القاعات.',
+          ],
+          cueEn: 'Pull back over the full architectural cutaway to show how zero-hardware intelligence orchestrates the whole campus.',
+          cueAr: 'لقطة شاملة من الأعلى توضح كيف تُدار حركة المتحف بالكامل بدون أي بنية تحتية مكلفة.',
+          phone: null, cam: { pos: [42, 34, -18], target: [0, 3, -34] }, crowdPulse: true,
+          anchors: { family: 0.78, solo: 0.80, stepfree: 0.82 },
+        },
+        {
+          chapter: 'SCALE',
+          chapterLabel: 'GROWING THE STORY · SCALE', chapterLabelAr: 'توسّع القصة · مرونة كاملة',
+          timeEn: 'NEXT SEASON', timeAr: 'الموسم القادم',
+          beatEn: 'Art Cairo, new wings & outdoor festivals plug into the story in minutes.',
+          beatAr: 'آرت كايرو، الأجنحة المؤقتة، والحدائق تنضم للقصة في دقائق معدودة.',
+          titleEn: 'Built to Grow <span class="accent">With Every Season</span>',
+          titleAr: 'مصمم ليتوسّع <span class="accent">مع كل موسم جديد</span>',
+          subEn: 'When GEM opens a temporary exhibition or hosts Art Cairo next month, curators drop a new chapter into the platform in minutes — zero rewiring, zero app updates.',
+          subAr: 'عندما يُفتح معرض مؤقت أو مهرجان آرت كايرو، يضيف أمناء المتحف فصلاً جديداً في دقائق بدون أي تحديث للتطبيق.',
+          stepsEn: [
+            '<strong>30–50 Anchor Highlights:</strong> Covers 90% of visitor stories cleanly.',
+            '<strong>Curator-in-the-Loop AI:</strong> AI drafts bilingual clues; GEM curators approve every word.',
+            '<strong>Plug-and-Play Festivals:</strong> Instant chapters for Art Cairo, GEM Talks & RiseUp.',
+          ],
+          stepsAr: [
+            '<strong>٣٠–٥٠ محطة رئيسية:</strong> تغطي ٩٠٪ من رحلات الزوار بسلاسة.',
+            '<strong>ذكاء اصطناعي بإشراف الأمناء:</strong> صياغة ثنائية اللغة ومراجعة تاريخية ١٠٠٪.',
+            '<strong>مهرجانات فورية:</strong> فصول جاهزة لآرت كايرو وفعاليات المتحف الموسمية.',
+          ],
+          cueEn: 'Scalability isn’t an afterthought — it’s built into the modular story engine.',
+          cueAr: 'القابلية للتوسع جزء أصيل من تصميم محرك القصص المرن.',
+          phone: null, cam: { pos: [-40, 32, -20], target: [0, 3, -34] }, crowdPulse: false,
+          anchors: { family: 0.82, solo: 0.86, stepfree: 0.86 },
+        },
+        {
+          chapter: 'DEMO',
+          chapterLabel: 'LIVE STORY · WORKING MVP', chapterLabelAr: 'التجربة الحية · تطبيق يعمل اليوم',
+          timeEn: 'RIGHT NOW', timeAr: 'الآن مباشرة',
+          beatEn: 'Step into Karim’s shoes — tap “Live App” on the phone to drive the real PWA.',
+          beatAr: 'عِش القصة بنفسك — اضغط «Live App» على الهاتف لتجربة التطبيق الحقيقي الآن.',
+          titleEn: 'Not a Slide Deck — <span class="accent">Drive It Live Today</span>',
+          titleAr: 'ليس مجرد عرض نظري — <span class="accent">جرّبه حيّاً اليوم</span>',
+          subEn: 'Everything Karim, Maya, and Nadia just experienced is built, tested (56/56 passing tests), and running live right now inside the phone frame on your right.',
+          subAr: 'كل لحظة عاشتها عائلة كريم ومايا ونادية مبنية ومختبرة (٥٦ اختباراً ناجحاً) وتعمل الآن داخل الهاتف على الشاشة.',
+          stepsEn: [
+            '<strong>BUILT TODAY:</strong> React/TS PWA, 4 tested engines, EN/AR 100% parity & Offline SW.',
+            '<strong>BUILT TODAY:</strong> Gate Concierge, Pass-the-Phone Harmony, Prism Map & 60s Jury Showcase.',
+            '<strong>PRODUCTION NEXT:</strong> Live GEM Ticketing API webhook, Wi-Fi AP feed & workshop POS sync.',
+          ],
+          stepsAr: [
+            '<strong>مبني اليوم:</strong> تطبيق ويب كامل، ٤ محركات مختبرة، عربية/إنجليزية كاملة، وعمل بدون إنترنت.',
+            '<strong>مبني اليوم:</strong> دليل البوابات، توافق العائلة، خريطة المنشور، وعرض ٦٠ ثانية للتحكيم.',
+            '<strong>المرحلة القادمة:</strong> الربط المباشر مع API التذاكر وكثافة الواي فاي ونقاط بيع الورش.',
+          ],
+          cueEn: 'Click “Live App” on the phone frame to hand the jury the real interactive GEM Mosaic web app.',
+          cueAr: 'اضغط «Live App» داخل الهاتف ليجرب أعضاء لجنة التحكيم التطبيق الحقيقي مباشرة.',
+          phone: 'demo', cam: { pos: [16, 12, 10], target: [0, 5, -12] }, crowdPulse: false,
+          anchors: { family: 0.30, solo: 0.38, stepfree: 0.35 },
+        },
+        {
+          chapter: 'BUSINESS',
+          chapterLabel: 'LEGACY IMPACT · COMMERCIAL LIFT', chapterLabelAr: 'أثر LEGACY · العائد المستدام',
+          timeEn: '12:40 PM', timeAr: '١٢:٤٠ م',
+          beatEn: 'Karim’s family enjoys Giza-view lunch & Ali’s chariot — turning wait time into revenue.',
+          beatAr: 'تستمتع العائلة بغداء مطلّ على الأهرامات وورشة علي — وقت الانتظار تحوّل لقيمة حقيقية.',
+          titleEn: 'When Visitors Thrive, <span class="accent">LEGACY Thrives</span>',
+          titleAr: 'حين يسعد الزائر.. <span class="accent">ينمو عائد المتحف</span>',
+          subEn: 'Instead of losing 28 minutes in a frustrated queue, Karim’s family booked a workshop and sat down for Giza-view dining — delivering measurable uplift at ~$300–$800/mo cloud OpEx.',
+          subAr: 'بدل ضياع ٢٨ دقيقة في طابور مرهق، حجزت العائلة ورشة وتناولت الغداء أمام الأهرامات — بعائد ملموس وتكلفة تشغيل سحابية ضئيلة.',
+          stepsEn: [
+            '<strong>-32% Peak Queue Stress:</strong> Smoothly disperses surges across the campus.',
+            '<strong>+41% Workshop & Dining Lift:</strong> Converts idle waiting hours into cultural & F&B revenue.',
+            '<strong>$0 Hardware CapEx:</strong> Executive heatmaps & repeat-visit attribution out of the box.',
+          ],
+          stepsAr: [
+            '<strong>تقليل الزحام ٣٢٪:</strong> توزيع ذكي وهادئ لحركة الزوار في أوقات الذروة.',
+            '<strong>زيادة الإقبال ٤١٪:</strong> تحويل دقائق الانتظار لورش عمل ومطاعم وتجارب ثقافية.',
+            '<strong>صفر تكلفة أجهزة:</strong> لوحة مؤشرات فورية للإدارة وقياس تكرار الزيارات.',
+          ],
+          cueEn: 'Karim’s family and Nadia are now relaxing at the Giza Dining Terrace — proof that human delight drives commercial ROI.',
+          cueAr: 'العائلة ونادية الآن في شرفة المطاعم — دليل حي أن راحة الزائر تصنع العائد التجاري.',
+          phone: 'insights', cam: { pos: [26, 15, -48], target: [8, 5, -66] }, crowdPulse: false,
+          anchors: { family: 0.94, solo: 0.88, stepfree: 0.94 },
+        },
+        {
+          chapter: 'END',
+          chapterLabel: 'EPILOGUE · GOLDEN HOUR 1:15 PM', chapterLabelAr: 'الخاتمة · وقت الغروب ١:١٥ م',
+          timeEn: '1:15 PM', timeAr: '١:١٥ م',
+          beatEn: 'Facing the Pyramids of Giza: 4 prism pieces glowing, 8 waiting for Chapter 2.',
+          beatAr: 'أمام أهرامات الجيزة: ٤ قطع تلمع في منشورهم اليوم.. و٨ تنتظر عودتهم للفصل الثاني.',
+          titleEn: 'Epilogue: <span class="accent">Until Chapter 2</span>',
+          titleAr: 'الخاتمة: <span class="accent">موعدنا في الفصل الثاني</span>',
+          subEn: 'At golden hour, Karim, Salma, Ali, Maya, and Nadia stand before the panoramic glass framing the Pyramids of Giza. Four of twelve prism facets glow in their keepsake — giving them an emotional reason to return.',
+          subAr: 'في لحظة الغروب الساحرة، يقف أبطالنا أمام النافذة البانورامية للأهرامات؛ أربع قطع من أصل ١٢ تلمع في تذكارهم الحي، وثمانٍ تدعوهم للعودة.',
+          stepsEn: [
+            '<strong>4 of 12 Pieces Unlocked Today:</strong> A personal keepsake of every shared discovery.',
+            '<strong>Waiting for Your Next Visit:</strong> DNA-matched invites to Art Cairo & Family Weekend.',
+            '<strong>Challenge a Friend:</strong> One tap turns every visitor into a proud GEM ambassador.',
+          ],
+          stepsAr: [
+            '<strong>٤ من ١٢ قطعة مفتوحة اليوم:</strong> تذكار شخصي يوثّق كل لحظة اكتشاف عاشوها معاً.',
+            '<strong>دعوة للعودة:</strong> فعاليات مخصصة لذوقهم مثل آرت كايرو وعطلة العائلة.',
+            '<strong>تحدّي صديق:</strong> نقرة واحدة تحول كل زائر إلى سفير للمتحف المصري الكبير.',
+          ],
+          cueEn: 'Close gently on the Giza Pyramids horizon: “Plan the journey. Personalize the story. Give every visitor a reason to return. Thank you.”',
+          cueAr: 'اختم بهدوء أمام أفق الأهرامات: «خطط للرحلة، خصّص الحكاية، وامنح كل زائر سبباً للعودة. شكراً لكم».',
+          phone: 'prism', cam: { pos: [0, 12.5, -52], target: [0, 7.5, -96] }, crowdPulse: false,
+          anchors: { family: 0.97, solo: 0.97, stepfree: 0.96 },
+        },
+      ];
+
+      // =========================================================================
+      // 2. WEB AUDIO CHIMES (MUTED BY DEFAULT)
+      // =========================================================================
+      let soundOn = false, audioCtx = null;
+      function playChime(type) {
+        if (!soundOn) return;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (!audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        const now = audioCtx.currentTime;
+        const notes = type === 'snap' ? [523.25, 659.25, 783.99] : type === 'chapter' ? [293.66, 440, 587.33] : [392, 523.25];
+        notes.forEach((f, i) => {
+          const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + i * 0.06);
+          g.gain.setValueAtTime(0.0001, now + i * 0.06);
+          g.gain.exponentialRampToValueAtTime(0.03, now + i * 0.06 + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.06 + 0.5);
+          osc.connect(g); g.connect(audioCtx.destination);
+          osc.start(now + i * 0.06); osc.stop(now + i * 0.06 + 0.55);
+        });
+      }
+
+      // =========================================================================
+      // 3. SLEEK GOLDEN-HOUR 3D ARCHITECTURAL CUTAWAY SCENE
+      // =========================================================================
+      const wrap = document.getElementById('canvas-wrap');
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xd8bea0, 0.0046);
+
+      const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 520);
+      camera.position.set(34, 24, 52);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.04;
+      wrap.appendChild(renderer.domElement);
+
+      function makeGoldenSkyTexture() {
+        const c = document.createElement('canvas');
+        c.width = 32; c.height = 512;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 512);
+        g.addColorStop(0.0, '#2B3344');
+        g.addColorStop(0.36, '#7C7268');
+        g.addColorStop(0.62, '#D7B58C');
+        g.addColorStop(1.0, '#E8CCA8');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 32, 512);
+        return new THREE.CanvasTexture(c);
+      }
+      scene.add(new THREE.Mesh(
+        new THREE.SphereGeometry(360, 32, 20),
+        new THREE.MeshBasicMaterial({ map: makeGoldenSkyTexture(), side: THREE.BackSide, fog: false })
+      ));
+
+      function makeHonedTravertineTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#DFD1BC';
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = 'rgba(130, 112, 86, 0.22)';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i <= 512; i += 64) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(18, 22);
+        return tex;
+      }
+
+      scene.add(new THREE.HemisphereLight(0xfff1dc, 0x8f7458, 0.86));
+      const sunLight = new THREE.DirectionalLight(0xffdfb0, 1.48);
+      sunLight.position.set(55, 62, -75);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.bias = -0.0004;
+      sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 260;
+      sunLight.shadow.camera.left = -95; sunLight.shadow.camera.right = 95;
+      sunLight.shadow.camera.top = 95; sunLight.shadow.camera.bottom = -95;
+      scene.add(sunLight);
+      const rimFill = new THREE.DirectionalLight(0xc8a25a, 0.36);
+      rimFill.position.set(-45, 28, 65);
+      scene.add(rimFill);
+
+      const matDesert = new THREE.MeshStandardMaterial({ color: 0xcab08f, roughness: 0.94 });
+      const matTravertine = new THREE.MeshStandardMaterial({ map: makeHonedTravertineTexture(), roughness: 0.62, metalness: 0.05 });
+      const matBasalt = new THREE.MeshStandardMaterial({ color: 0x22201e, roughness: 0.55, metalness: 0.15 });
+      const matLimestoneWall = new THREE.MeshStandardMaterial({ color: 0xe6dac6, roughness: 0.72 });
+      const matWarmStone = new THREE.MeshStandardMaterial({ color: 0xccb89c, roughness: 0.78 });
+      const matBrushedGold = new THREE.MeshStandardMaterial({ color: 0xc8a25a, roughness: 0.32, metalness: 0.84 });
+      const matAlabaster = new THREE.MeshPhysicalMaterial({ color: 0xf4ead8, roughness: 0.28, metalness: 0.04, transmission: 0.42, transparent: true, opacity: 0.84 });
+      const matGlass = new THREE.MeshPhysicalMaterial({ color: 0xd9e8ef, roughness: 0.08, metalness: 0.06, transmission: 0.72, transparent: true, opacity: 0.32 });
+      const matWater = new THREE.MeshStandardMaterial({ color: 0x2c4b52, roughness: 0.12, metalness: 0.5 });
+
+      const desert = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), matDesert);
+      desert.rotation.x = -Math.PI / 2; desert.position.set(0, -0.2, -60); desert.receiveShadow = true;
+      scene.add(desert);
+
+      const lowerSlab = new THREE.Mesh(new THREE.BoxGeometry(58, 0.4, 70), matTravertine);
+      lowerSlab.position.set(0, 0, 2); lowerSlab.receiveShadow = true; scene.add(lowerSlab);
+      const upperSlab = new THREE.Mesh(new THREE.BoxGeometry(58, 4.2, 46), matTravertine);
+      upperSlab.position.set(0, 2.1, -63); upperSlab.receiveShadow = true; scene.add(upperSlab);
+      const lowerTrim = new THREE.Mesh(new THREE.BoxGeometry(58.4, 0.28, 70.4), matBasalt);
+      lowerTrim.position.set(0, -0.1, 2); scene.add(lowerTrim);
+
+      // Sierpinski Alabaster Facade
+      const facadeGroup = new THREE.Group();
+      facadeGroup.position.set(0, 0.2, 20);
+      scene.add(facadeGroup);
+      function addSierpinskiPanel(cx, cy, size, depth) {
+        if (depth === 0) {
+          const shape = new THREE.Shape(), h = size * 0.866;
+          shape.moveTo(0, h / 2); shape.lineTo(-size / 2, -h / 2); shape.lineTo(size / 2, -h / 2); shape.closePath();
+          const geom = new THREE.ExtrudeGeometry(shape, { depth: 0.28, bevelEnabled: false });
+          const mesh = new THREE.Mesh(geom, matAlabaster); mesh.position.set(cx, cy, 0); mesh.castShadow = true;
+          facadeGroup.add(mesh);
+          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geom), new THREE.LineBasicMaterial({ color: 0xc8a25a, transparent: true, opacity: 0.55 }));
+          edges.position.copy(mesh.position); facadeGroup.add(edges);
+          return;
+        }
+        const half = size / 2, hh = half * 0.866;
+        addSierpinskiPanel(cx, cy + hh / 2, half, depth - 1);
+        addSierpinskiPanel(cx - half / 2, cy - hh / 2, half, depth - 1);
+        addSierpinskiPanel(cx + half / 2, cy - hh / 2, half, depth - 1);
+      }
+      [-18, -8.5, 8.5, 18].forEach((fx) => addSierpinskiPanel(fx, 4.6, 8.6, 1));
+      const portalLintel = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.45, 0.6), matBrushedGold);
+      portalLintel.position.set(0, 8.6, 0.15); facadeGroup.add(portalLintel);
+
+      // Hanging Obelisk
+      [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]].forEach(([px, pz]) => {
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.4, 0.6), matWarmStone);
+        ped.position.set(px, 1.4, 10 + pz); ped.castShadow = true; scene.add(ped);
+      });
+      const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.78, 8.2, 4), matWarmStone);
+      obelisk.position.set(0, 6.7, 10); obelisk.rotation.y = Math.PI / 4; obelisk.castShadow = true; scene.add(obelisk);
+      const obCap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.1, 4), matBrushedGold);
+      obCap.position.set(0, 11.35, 10); obCap.rotation.y = Math.PI / 4; scene.add(obCap);
+      const oculus = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.65, 36), new THREE.MeshBasicMaterial({ color: 0xc8a25a, side: THREE.DoubleSide }));
+      oculus.rotation.x = -Math.PI / 2; oculus.position.set(0, 0.23, 10); scene.add(oculus);
+
+      // Grand Hall + Ramses II
+      [-26, 26].forEach((wx) => {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.5, 50), matLimestoneWall);
+        w.position.set(wx, 3.4, -10); w.receiveShadow = true; scene.add(w);
+      });
+      const pool = new THREE.Mesh(new THREE.BoxGeometry(10, 0.1, 13), matWater);
+      pool.position.set(0, 0.21, -10); scene.add(pool);
+      const rPlinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.6, 3.8), matBasalt); rPlinth.position.set(0, 1.0, -10); rPlinth.castShadow = true; scene.add(rPlinth);
+      const rTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.15, 5.2, 12), matWarmStone); rTorso.position.set(0, 4.4, -10); rTorso.castShadow = true; scene.add(rTorso);
+      const rHead = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 16), matWarmStone); rHead.position.set(0, 7.6, -10); scene.add(rHead);
+      const rCrown = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.9, 10), matBrushedGold); rCrown.position.set(0, 9.2, -10); scene.add(rCrown);
+
+      // Glass Atrium Elevator
+      const elevShaft = new THREE.Mesh(new THREE.BoxGeometry(3.4, 8.2, 3.4), matGlass); elevShaft.position.set(12, 4.3, -34); scene.add(elevShaft);
+      const elevFrame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(3.45, 8.25, 3.45)), new THREE.LineBasicMaterial({ color: 0xc8a25a, transparent: true, opacity: 0.65 }));
+      elevFrame.position.copy(elevShaft.position); scene.add(elevFrame);
+
+      // Khufu Solar Boat Pavilion
+      const boatPts = [];
+      for (let i = -6; i <= 6; i++) { const t = i / 6; boatPts.push(new THREE.Vector3(-16 + i * 1.1, 1.6 + t * t * 2.2, -22)); }
+      const boatMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(boatPts), 32, 0.48, 10, false), new THREE.MeshStandardMaterial({ color: 0x6f4a2d, roughness: 0.6 }));
+      boatMesh.castShadow = true; scene.add(boatMesh);
+      const boatGlass = new THREE.Mesh(new THREE.BoxGeometry(15, 1.0, 4.6), matGlass); boatGlass.position.set(-16, 0.7, -22); scene.add(boatGlass);
+
+      // Grand Staircase
+      for (let i = 0; i < 12; i++) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.38, 1.5), matLimestoneWall);
+        st.position.set(0, 0.25 + i * 0.34, -24 - i * 1.45); st.receiveShadow = true; scene.add(st);
+      }
+      for (let i = 0; i < 3; i++) {
+        [-7.2, 7.2].forEach((sx) => {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 1.2), matWarmStone);
+          p.position.set(sx, 1.2 + i * 1.1, -27 - i * 5.2); p.castShadow = true; scene.add(p);
+        });
+      }
+
+      // Tutankhamun (Amber Crowding Pulse) + Gardens & Dining
+      const tutFloorMat = new THREE.MeshStandardMaterial({ color: 0x24201c, emissive: 0xd98e42, emissiveIntensity: 0.04, roughness: 0.42 });
+      const tutZone = new THREE.Mesh(new THREE.BoxGeometry(14, 0.22, 12), tutFloorMat); tutZone.position.set(-8, 4.32, -58); scene.add(tutZone);
+      const tutVitrine = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 2.8), matGlass); tutVitrine.position.set(-8, 5.8, -58); scene.add(tutVitrine);
+      const tutMask = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 1), matBrushedGold); tutMask.position.set(-8, 6.0, -58); scene.add(tutMask);
+      const crowdRingMat = new THREE.MeshBasicMaterial({ color: 0xd98e42, transparent: true, opacity: 0.0, side: THREE.DoubleSide });
+      const crowdRing = new THREE.Mesh(new THREE.RingGeometry(5.2, 7.4, 48), crowdRingMat);
+      crowdRing.rotation.x = -Math.PI / 2; crowdRing.position.set(-8, 4.46, -58); scene.add(crowdRing);
+
+      const gardenLawn = new THREE.Mesh(new THREE.BoxGeometry(16, 0.18, 18), new THREE.MeshStandardMaterial({ color: 0x5c6f52, roughness: 0.88 }));
+      gardenLawn.position.set(15, 4.3, -62); scene.add(gardenLawn);
+      [[11, -68], [18, -68], [15, -56]].forEach(([dx, dz]) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), matBasalt); pole.position.set(dx, 5.5, dz);
+        const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.55, 8), matLimestoneWall); canopy.position.set(dx, 6.8, dz); canopy.castShadow = true;
+        scene.add(pole, canopy);
+      });
+
+      const panoGlass = new THREE.Mesh(new THREE.BoxGeometry(48, 8.5, 0.25), matGlass); panoGlass.position.set(0, 8.4, -85); scene.add(panoGlass);
+      const panoMullion = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(48, 8.5, 0.25)), new THREE.LineBasicMaterial({ color: 0xc8a25a, transparent: true, opacity: 0.45 }));
+      panoMullion.position.copy(panoGlass.position); scene.add(panoMullion);
+
+      // 3 Giza Pyramids
+      [{ x: -42, z: -175, r: 34, h: 38 }, { x: 4, z: -190, r: 30, h: 34 }, { x: 46, z: -168, r: 20, h: 23 }].forEach((p) => {
+        const pyr = new THREE.Mesh(new THREE.ConeGeometry(p.r, p.h, 4), new THREE.MeshStandardMaterial({ color: 0xc9ab84, roughness: 0.9 }));
+        pyr.position.set(p.x, p.h / 2 - 0.2, p.z); pyr.rotation.y = Math.PI / 4; scene.add(pyr);
+      });
+
+      // =========================================================================
+      // 4. OUR STORY CHARACTERS (SLEEK MAQUETTE FIGURES + CHOREOGRAPHED PATHS)
+      // =========================================================================
+      function createSleekVisitorFigure(opts) {
+        const { scale = 1, tint = 0xf5efe6, accent = 0xc8a25a, wheelchair = false } = opts;
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.34, metalness: 0.14, emissive: accent, emissiveIntensity: 0.14 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, metalness: 0.72 });
+
+        const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.85, 10), bodyMat); leftLeg.position.set(-0.11, 0.42, 0);
+        const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.85, 10), bodyMat); rightLeg.position.set(0.11, 0.42, 0);
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.78, 14), bodyMat); torso.position.y = 1.18; torso.castShadow = true;
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 8, 16), accentMat); collar.rotation.x = Math.PI / 2; collar.position.y = 1.54;
+        const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.64, 8), bodyMat); leftArm.position.set(-0.24, 1.18, 0);
+        const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.64, 8), bodyMat); rightArm.position.set(0.24, 1.18, 0);
+        const headGroup = new THREE.Group(); headGroup.position.set(0, 1.72, 0);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 16), bodyMat); head.castShadow = true; headGroup.add(head);
+
+        if (wheelchair) {
+          leftLeg.rotation.x = -Math.PI / 2.2; leftLeg.position.set(-0.11, 0.56, -0.2);
+          rightLeg.rotation.x = -Math.PI / 2.2; rightLeg.position.set(0.11, 0.56, -0.2);
+          torso.position.y = 1.02; collar.position.y = 1.38; leftArm.position.y = 1.02; rightArm.position.y = 1.02; headGroup.position.y = 1.54;
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.07, 0.5), new THREE.MeshStandardMaterial({ color: 0x262320, roughness: 0.35, metalness: 0.6 }));
+          seat.position.set(0, 0.52, 0);
+          [-0.32, 0.32].forEach((wx) => {
+            const wh = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 10, 22), accentMat);
+            wh.rotation.y = Math.PI / 2; wh.position.set(wx, 0.34, 0.04); g.add(wh);
+          });
+          g.add(seat);
+        }
+
+        const halo = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.52, 24), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+        halo.rotation.x = -Math.PI / 2; halo.position.y = 0.04;
+        g.add(leftLeg, rightLeg, torso, collar, leftArm, rightArm, headGroup, halo);
+        g.scale.setScalar(scale);
+        g.userData = { leftLeg, rightLeg, leftArm, rightArm, headGroup, wheelchair };
+        return g;
+      }
+
+      const soloCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-8, 0.25, 29), new THREE.Vector3(0, 0.25, 18), new THREE.Vector3(0, 0.25, 10),
+        new THREE.Vector3(2.5, 0.25, -10), new THREE.Vector3(0, 0.4, -24), new THREE.Vector3(0, 4.3, -42),
+        new THREE.Vector3(-2, 4.3, -62), new THREE.Vector3(0, 4.3, -79),
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(soloCurve, 80, 0.15, 6, false), new THREE.MeshBasicMaterial({ color: 0xc8a25a, transparent: true, opacity: 0.85 })));
+      const soloMesh = createSleekVisitorFigure({ scale: 1.15, tint: 0xf5efe6, accent: 0xc8a25a });
+      soloMesh.userData.visitorId = 'solo';
+      scene.add(soloMesh);
+
+      const familyNormalPts = [
+        new THREE.Vector3(-12, 0.25, 28), new THREE.Vector3(-4, 0.25, 14), new THREE.Vector3(-5, 0.25, -10),
+        new THREE.Vector3(-14, 0.25, -22), new THREE.Vector3(-4, 0.4, -26), new THREE.Vector3(-4, 4.3, -43),
+        new THREE.Vector3(-7, 4.3, -55), new THREE.Vector3(-4, 4.3, -78),
+      ];
+      const familyReroutePts = [
+        new THREE.Vector3(-12, 0.25, 28), new THREE.Vector3(-4, 0.25, 14), new THREE.Vector3(-5, 0.25, -10),
+        new THREE.Vector3(-14, 0.25, -22), new THREE.Vector3(-4, 0.4, -26), new THREE.Vector3(2, 4.3, -44),
+        new THREE.Vector3(12, 4.3, -56), new THREE.Vector3(8, 4.3, -78),
+      ];
+      const familyLivePts = familyNormalPts.map((p) => p.clone());
+      let familyCurve = new THREE.CatmullRomCurve3(familyLivePts);
+      const familyRibbon = new THREE.Mesh(new THREE.TubeGeometry(familyCurve, 80, 0.18, 6, false), new THREE.MeshBasicMaterial({ color: 0xe8cfa0, transparent: true, opacity: 0.88 }));
+      scene.add(familyRibbon);
+
+      const familyGroup = new THREE.Group();
+      const fDad = createSleekVisitorFigure({ scale: 1.18, tint: 0xe6dac6, accent: 0xe8cfa0 }); fDad.position.set(-0.65, 0, 0);
+      const fMom = createSleekVisitorFigure({ scale: 1.08, tint: 0xd8c3a5, accent: 0xc8a25a }); fMom.position.set(0.65, 0, 0.15);
+      const fChild = createSleekVisitorFigure({ scale: 0.76, tint: 0xf5efe6, accent: 0xd98e42 }); fChild.position.set(0, 0, -0.45);
+      familyGroup.add(fDad, fMom, fChild);
+      familyGroup.userData.visitorId = 'family';
+      scene.add(familyGroup);
+
+      const stepFreeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(8, 0.25, 29), new THREE.Vector3(9, 0.25, 14), new THREE.Vector3(10, 0.25, -10),
+        new THREE.Vector3(12, 0.25, -34), new THREE.Vector3(12, 4.3, -34.2), new THREE.Vector3(12, 4.3, -50),
+        new THREE.Vector3(12, 4.3, -76),
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(stepFreeCurve, 80, 0.14, 6, false), new THREE.MeshBasicMaterial({ color: 0xb8ac99, transparent: true, opacity: 0.8 })));
+      const stepFreeMesh = createSleekVisitorFigure({ scale: 1.12, tint: 0xf5efe6, accent: 0xc8a25a, wheelchair: true });
+      stepFreeMesh.userData.visitorId = 'stepfree';
+      scene.add(stepFreeMesh);
+
+      const VISITORS = {
+        solo: {
+          id: 'solo', mesh: soloMesh, figures: [soloMesh], curve: () => soloCurve,
+          progress: 0.06, targetProgress: 0.06,
+          badgeEn: 'Maya · 2h Solo', badgeAr: 'مايا · ساعتان',
+          subEn: 'Grand Staircase', subAr: 'الدرج العظيم',
+          followTitleEn: 'Maya · 2-Hour Cairo Layover', followTitleAr: 'مايا · زيارة سريعة لساعتين',
+          followReasonEn: 'GEM Mosaic guided Maya straight from Gate 2 to the Hanging Obelisk (with a verified DNA-Twin tip) and up the Grand Staircase toward the Pyramids — zero wasted minutes.',
+          followReasonAr: 'وجّه التطبيق مايا مباشرة من بوابة ٢ إلى المسلة المعلقة ثم صعوداً على الدرج العظيم نحو الأهرامات بدون ضياع دقيقة واحدة.',
+        },
+        family: {
+          id: 'family', mesh: familyGroup, figures: [fDad, fMom, fChild], curve: () => familyCurve,
+          progress: 0.04, targetProgress: 0.04,
+          badgeEn: 'Karim, Salma & Ali', badgeAr: 'كريم وسلمى وعلي',
+          subEn: '94% Harmony', subAr: 'توافق ٩٤٪',
+          followTitleEn: 'Karim, Salma & Ali (8) · Family Story', followTitleAr: 'كريم وسلمى وعلي (٨ سنين) · رحلة العائلة',
+          followReasonEn: 'Balanced all three passions in 15 seconds, unlocked Khufu’s Boat together eyes-up, and smoothly bent away from Tutankhamun’s 28-min surge into the calm Gardens & Chariot Workshop.',
+          followReasonAr: 'حققوا توافق ٩٤٪ في ١٥ ثانية، اكتشفوا مركب خوفو معاً بعيون مرفوعة للأثر، وانعطف مسارهم بهدوء نحو الحدائق عند ذروة الزحام.',
+        },
+        stepfree: {
+          id: 'stepfree', mesh: stepFreeMesh, figures: [stepFreeMesh], curve: () => stepFreeCurve,
+          progress: 0.05, targetProgress: 0.05,
+          badgeEn: 'Nadia · Step-Free', badgeAr: 'نادية · مسار ميسّر',
+          subEn: 'Elevator Route', subAr: 'المصعد الزجاجي',
+          followTitleEn: 'Nadia · Calm Step-Free Journey', followTitleAr: 'نادية · رحلة هادئة بدون سلالم',
+          followReasonEn: 'Routed along level travertine promenades directly to the glass atrium elevator and shaded Giza-view dining terrace with comfortable rest intervals.',
+          followReasonAr: 'مسار مستوٍ تماماً من بوابة ٢ إلى المصعد الزجاجي وشرفة الأهرامات المظللة مع استراحات مريحة.',
+        },
+      };
+
+      // =========================================================================
+      // 5. PROJECTED ARCHITECTURAL PINS & CLICKABLE CHARACTER BADGES
+      // =========================================================================
+      const overlayEl = document.getElementById('world-overlay');
+      const ARCH_PINS = [
+        { id: 'g2', labelEn: 'Gate 2 · Drop-off', labelAr: 'بوابة ٢ · أوبر', pos: new THREE.Vector3(-10, 2.2, 27) },
+        { id: 'g7', labelEn: 'Gate 7 · Dining', labelAr: 'بوابة ٧ · المطاعم', pos: new THREE.Vector3(16, 6.2, -68) },
+        { id: 'ramses', labelEn: 'Grand Hall · Ramses II', labelAr: 'البهو العظيم · رمسيس الثاني', pos: new THREE.Vector3(0, 10.6, -10) },
+        { id: 'tut', labelEn: 'Tutankhamun · Calm', labelAr: 'توت عنخ آمون · هادئ', pos: new THREE.Vector3(-8, 8.2, -58), isCrowdPin: true },
+        { id: 'khufu', labelEn: 'Khufu’s Solar Boat', labelAr: 'مركب خوفو الشمسي', pos: new THREE.Vector3(-16, 4.8, -22) },
+      ];
+      ARCH_PINS.forEach((p) => {
+        const el = document.createElement('div');
+        el.className = 'arch-pin';
+        el.innerHTML = `<span class="arch-pin-dot"></span><span class="arch-pin-txt">${p.labelEn}</span>`;
+        overlayEl.appendChild(el);
+        p.el = el;
+      });
+
+      let followedVisitorId = null;
+      const followCard = document.getElementById('follow-card');
+      function updateFollowCardText() {
+        if (!followedVisitorId) return;
+        const v = VISITORS[followedVisitorId];
+        document.getElementById('follow-eyebrow').textContent = lang === 'ar' ? 'تتبع بطل القصة' : 'Following Character';
+        document.getElementById('btn-unfollow').textContent = lang === 'ar' ? 'عودة للقصة' : 'Return to Story';
+        document.getElementById('follow-title').textContent = lang === 'ar' ? v.followTitleAr : v.followTitleEn;
+        document.getElementById('follow-reason').textContent = lang === 'ar' ? v.followReasonAr : v.followReasonEn;
+      }
+      function followVisitor(id) {
+        followedVisitorId = id;
+        playChime('snap');
+        updateFollowCardText();
+        followCard.classList.add('visible');
+        Object.values(VISITORS).forEach((item) => item.badgeEl.classList.toggle('following', item.id === id));
+      }
+      function unfollowVisitor() {
+        followedVisitorId = null;
+        followCard.classList.remove('visible');
+        Object.values(VISITORS).forEach((item) => item.badgeEl.classList.remove('following'));
+      }
+      document.getElementById('btn-unfollow').addEventListener('click', unfollowVisitor);
+
+      Object.values(VISITORS).forEach((v) => {
+        const btn = document.createElement('button');
+        btn.className = 'visitor-badge';
+        btn.dataset.visitor = v.id;
+        btn.innerHTML = `<span class="v-dot"></span><span class="v-name">${v.badgeEn}</span><span class="v-meta">· ${v.subEn}</span>`;
+        btn.addEventListener('click', (e) => { e.stopPropagation(); followVisitor(v.id); });
+        overlayEl.appendChild(btn);
+        v.badgeEl = btn;
+      });
+
+      const raycaster = new THREE.Raycaster();
+      const pointerDownPos = { x: 0, y: 0 };
+      let isDragging = false, dragPrev = { x: 0, y: 0 }, orbitYaw = 0, orbitPitch = 0;
+
+      wrap.addEventListener('pointerdown', (e) => { isDragging = true; pointerDownPos.x = e.clientX; pointerDownPos.y = e.clientY; dragPrev = { x: e.clientX, y: e.clientY }; });
+      window.addEventListener('pointerup', (e) => {
+        const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        isDragging = false;
+        if (moved < 6) {
+          const mouse = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+          raycaster.setFromCamera(mouse, camera);
+          const hits = raycaster.intersectObjects([soloMesh, familyGroup, stepFreeMesh], true);
+          if (hits.length > 0) {
+            let obj = hits[0].object;
+            while (obj && !obj.userData.visitorId) obj = obj.parent;
+            if (obj && obj.userData.visitorId) followVisitor(obj.userData.visitorId);
+          }
+        }
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        orbitYaw -= (e.clientX - dragPrev.x) * 0.0045;
+        orbitPitch = Math.max(-0.35, Math.min(0.4, orbitPitch + (e.clientY - dragPrev.y) * 0.0035));
+        dragPrev = { x: e.clientX, y: e.clientY };
+      });
+
+      // =========================================================================
+      // 6. SYNCED LUXURY PHONE MOCKUP + LIVE APP MODE
+      // =========================================================================
+      let mockState = { gate: 'uber', driverCopied: false, tileUnlocked: false, spotted: false, bridgeAdded: false, detourAccepted: false };
+
+      function renderPhoneMockup(kind) {
+        const el = document.getElementById('phone-screen');
+        if (!kind) return;
+        if (kind === 'gate') {
+          const gm = {
+            uber: { g: 'Gate 2 · Drop-off', n: 'Uber & Visitor Drop-off · saves ~12 min' },
+            car: { g: 'Gates 3–4 · Parking', n: 'EGOTH 1 East Parking (P1)' },
+            bus: { g: 'Zone 10 · Buses', n: 'Tour Bus / The Village Direct' },
+            dining: { g: 'Gate 7 · Dining', n: '2 min to Giza-view Fine Dining' },
+          }[mockState.gate];
+          el.innerHTML = `
+            <div class="m-eyebrow">Step 1 of 3 · Karim’s Arrival</div>
+            <div class="m-h">How are you getting here?</div>
+            <div class="m-chips">
+              ${['uber', 'car', 'bus', 'dining'].map((id) => `<button class="m-chip ${mockState.gate === id ? 'sel' : ''}" data-mock-gate="${id}">${id === 'uber' ? 'Uber' : id === 'car' ? 'My Car' : id === 'bus' ? 'Tour Bus' : 'Dining'}</button>`).join('')}
+            </div>
+            <div class="m-card">
+              <div class="m-eyebrow">Best Entrance</div>
+              <div style="font-family:'Cormorant Garamond',serif;font-size:19px;font-weight:700;color:#C8A25A">${gm.g}</div>
+              <div class="m-sub">${gm.n}</div>
+              <button class="m-btn-ghost" data-mock-action="copy-driver">${mockState.driverCopied ? 'Copied for Driver' : 'Copy Note for Driver'}</button>
+            </div>
+            <button class="m-btn">Next →</button>
+            <div class="m-nav"><span class="on">Plan</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+        } else if (kind === 'harmony') {
+          el.innerHTML = `
+            <div class="m-eyebrow">94% Group Harmony · Person 3 of 3</div>
+            <div class="m-h">Pass to Ali — Which catches your eye?</div>
+            <div class="m-kpi-grid">
+              <div class="m-card" style="text-align:center;border-color:#C8A25A"><div class="m-h" style="font-size:14px">Ancient Engineering</div><div class="m-sub">Khufu’s Boat</div></div>
+              <div class="m-card" style="text-align:center"><div class="m-h" style="font-size:14px">Hands-On & Play</div><div class="m-sub">Workshops</div></div>
+            </div>
+            <div class="m-card">
+              <div class="m-eyebrow">Everyone’s Happiness</div>
+              <div><div style="display:flex;justify-content:space-between;font-size:9.5px"><span>Karim · Architecture</span><span style="color:#C8A25A">95%</span></div><div class="m-bar-track"><div class="m-bar-fill" style="width:95%"></div></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:9.5px"><span>Salma · Royalty</span><span style="color:#C8A25A">92%</span></div><div class="m-bar-track"><div class="m-bar-fill" style="width:92%"></div></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:9.5px"><span>Ali (8) · Workshops</span><span style="color:#C8A25A">96%</span></div><div class="m-bar-track"><div class="m-bar-fill" style="width:96%"></div></div></div>
+            </div>
+            <div class="m-nav"><span class="on">Now</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+        } else if (kind === 'tile') {
+          el.innerHTML = `
+            <div class="m-eyebrow">Your Piece of the Story · Stop 2 of 5</div>
+            <div class="m-card">
+              <div class="m-h">Khufu’s Solar Boat</div>
+              <div class="m-sub"><strong style="color:#F5EFE6">Ali’s Clue:</strong> Count how many iron nails hold this 43m ship together (look for ropes!).</div>
+              <div class="m-sub"><strong style="color:#F5EFE6">Karim’s Clue:</strong> Cedar planks sewn with halfa grass swell watertight.</div>
+              <button class="m-btn" data-mock-action="unlock-tile">${mockState.tileUnlocked ? 'Full Story Unlocked' : 'Unlock Full Story Together'}</button>
+            </div>
+            ${mockState.tileUnlocked ? `<div class="m-card" style="border-color:#C8A25A"><div class="m-eyebrow">Try This Nearby</div><div class="m-sub" style="color:#F5EFE6">Assemble the Chariot Workshop · 3 min walk</div></div>` : ''}
+            <div class="m-nav"><span class="on">Now</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+        } else if (kind === 'solo') {
+          el.innerHTML = `
+            <div class="m-eyebrow">For Maya · 94% DNA-Twin Echo</div>
+            <div class="m-card">
+              <div class="m-h">The Hanging Obelisk</div>
+              <div class="m-sub" style="font-style:italic;color:#F5EFE6">“Stand on the glass panel and look straight up to read Ramses II’s hidden cartouche underneath.”</div>
+              <div class="m-sub">Verified Curator Echo · 15m ago</div>
+              <button class="m-btn" data-mock-action="spot-solo">${mockState.spotted ? 'Spotted · Tip Passed Forward' : 'I Spotted It'}</button>
+            </div>
+            <div class="m-nav"><span class="on">Now</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+        } else if (kind === 'bridge') {
+          el.innerHTML = `
+            <div class="m-card" style="border-color:#C8A25A">
+              <div class="m-eyebrow">Tailored to Karim & Ali</div>
+              <div class="m-sub">Upgraded next stop to Ancient Engineering highlights. <u style="color:#F5EFE6">Undo</u></div>
+            </div>
+            <div class="m-card">
+              <div class="m-eyebrow">Try This Nearby · Ring 2</div>
+              <div class="m-h">Assemble the Chariot</div>
+              <div class="m-sub">Hands-on LEGACY workshop off the Grand Staircase · 3 min walk.</div>
+              <button class="m-btn" data-mock-action="add-bridge">${mockState.bridgeAdded ? 'Added to Family Journey' : '+ Add to Our Journey'}</button>
+            </div>
+            <div class="m-nav"><span class="on">Now</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+        } else if (kind === 'detour') {
+          el.innerHTML = `
+            <div class="m-card" style="border-color:#C8A25A">
+              <div class="m-eyebrow">11:45 AM · 28-Min Surge Detected</div>
+              <div class="m-h">Tutankhamun is busy right now</div>
+              <div class="m-kpi-grid">
+                <div class="m-kpi"><div class="m-kpi-val">28 min</div><div class="m-kpi-lbl">Current line</div></div>
+                <div class="m-kpi"><div class="m-kpi-val">2 min</div><div class="m-kpi-lbl">Calm Gardens</div></div>
+              </div>
+              <button class="m-btn" data-mock-action="accept-detour">${mockState.detourAccepted ? 'Calm Detour Active (Save 18m)' : 'Take Calm Detour (Save 18m)'}</button>
+            </div>
+            <div class="m-nav"><span class="on">Now</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+        } else if (kind === 'demo') {
+          el.innerHTML = `
+            <div class="m-eyebrow">Working MVP · 56/56 Tests</div>
+            <div class="m-card">
+              <div class="m-h">Drive the Real App Live</div>
+              <div class="m-sub">Tap <strong style="color:#F5EFE6">Live App</strong> above to step into Karim’s shoes inside the working React/TS PWA.</div>
+              <button class="m-btn" data-mock-action="open-live">Launch Live App Inside Frame →</button>
+            </div>
+            <div class="m-nav"><span class="on">Demo</span><span>Map</span><span>Prism</span><span>Insights</span></div>`;
+        } else if (kind === 'insights') {
+          el.innerHTML = `
+            <div class="m-eyebrow">LEGACY Operations Insights</div>
+            <div class="m-h">3-Ring Commercial Uplift</div>
+            <div class="m-kpi-grid">
+              <div class="m-kpi"><div class="m-kpi-val">-32%</div><div class="m-kpi-lbl">Peak Queue</div></div>
+              <div class="m-kpi"><div class="m-kpi-val">+41%</div><div class="m-kpi-lbl">Workshop/Dining</div></div>
+              <div class="m-kpi"><div class="m-kpi-val">$0</div><div class="m-kpi-lbl">Hardware CapEx</div></div>
+              <div class="m-kpi"><div class="m-kpi-val">94%</div><div class="m-kpi-lbl">Avg Harmony</div></div>
+            </div>`;
+        } else if (kind === 'prism') {
+          el.innerHTML = `
+            <div class="m-eyebrow">Karim, Salma & Ali’s Keepsake</div>
+            <div class="m-h">4 of 12 Pieces Unlocked Today</div>
+            <div class="m-card" style="align-items:center;text-align:center">
+              <svg width="88" height="88" viewBox="0 0 120 120">
+                <polygon points="60,8 110,98 10,98" fill="rgba(200,162,90,0.08)" stroke="#C8A25A" stroke-width="1.5"/>
+                <polygon points="60,8 85,53 35,53" fill="rgba(200,162,90,0.72)" stroke="#F5EFE6" stroke-width="0.7"/>
+                <polygon points="35,53 60,98 10,98" fill="rgba(200,162,90,0.55)" stroke="#F5EFE6" stroke-width="0.7"/>
+                <polygon points="85,53 110,98 60,98" fill="rgba(200,162,90,0.42)" stroke="#F5EFE6" stroke-width="0.7"/>
+                <polygon points="60,53 85,53 60,98" fill="rgba(200,162,90,0.85)" stroke="#F5EFE6" stroke-width="0.7"/>
+              </svg>
+              <div class="m-sub">8 luminous facets waiting for Chapter 2</div>
+            </div>
+            <button class="m-btn">Challenge a Friend with Your Trail</button>`;
+        }
+      }
+
+      document.getElementById('phone-screen').addEventListener('click', (e) => {
+        const gBtn = e.target.closest('[data-mock-gate]');
+        if (gBtn) { mockState.gate = gBtn.getAttribute('data-mock-gate'); mockState.driverCopied = false; playChime('step'); renderPhoneMockup('gate'); return; }
+        const actBtn = e.target.closest('[data-mock-action]');
+        if (!actBtn) return;
+        const act = actBtn.getAttribute('data-mock-action');
+        if (act === 'copy-driver') { mockState.driverCopied = true; playChime('step'); renderPhoneMockup('gate'); }
+        if (act === 'unlock-tile') { mockState.tileUnlocked = !mockState.tileUnlocked; playChime('snap'); renderPhoneMockup('tile'); }
+        if (act === 'spot-solo') { mockState.spotted = true; playChime('snap'); renderPhoneMockup('solo'); }
+        if (act === 'add-bridge') { mockState.bridgeAdded = true; playChime('snap'); renderPhoneMockup('bridge'); }
+        if (act === 'accept-detour') { mockState.detourAccepted = true; playChime('snap'); renderPhoneMockup('detour'); }
+        if (act === 'open-live') { toggleLiveAppMode(true); }
+      });
+
+      let liveModeOn = false;
+      function toggleLiveAppMode(force) {
+        liveModeOn = typeof force === 'boolean' ? force : !liveModeOn;
+        const frame = document.getElementById('iphone-frame');
+        const btn = document.getElementById('btn-live-app');
+        const iframe = document.getElementById('live-iframe');
+        frame.classList.toggle('live-mode', liveModeOn);
+        btn.classList.toggle('on', liveModeOn);
+        btn.textContent = liveModeOn ? 'Mockup' : 'Live App';
+        if (liveModeOn && iframe.src === 'about:blank') iframe.src = LIVE_APP_URL;
+      }
+      document.getElementById('btn-live-app').addEventListener('click', () => toggleLiveAppMode());
+
+      // =========================================================================
+      // 7. STORYTELLING NAVIGATION & BILINGUAL RENDERING
+      // =========================================================================
+      let currentSlide = 0, activeStep = 0, isPaused = false, lang = 'en', stepTimer = null;
+      const targetCamPos = new THREE.Vector3(...SLIDES[0].cam.pos);
+      const targetLookAt = new THREE.Vector3(...SLIDES[0].cam.target);
+      const currentLookAt = new THREE.Vector3(...SLIDES[0].cam.target);
+
+      const chaptersScroll = document.getElementById('chapters-scroll');
+      function buildChapterRail() {
+        chaptersScroll.innerHTML = '';
+        CHAPTERS.forEach((ch) => {
+          const b = document.createElement('button');
+          b.className = 'chap-pill' + (SLIDES[currentSlide].chapter === ch.id ? ' active' : '');
+          b.dataset.chapter = ch.id;
+          b.textContent = lang === 'ar' ? ch.labelAr : ch.label;
+          b.addEventListener('click', () => goToSlide(ch.slideIdx));
+          chaptersScroll.appendChild(b);
+        });
+      }
+
+      function renderStepHighlight() {
+        document.querySelectorAll('.step-pill').forEach((p, i) => p.classList.toggle('active', i === activeStep));
+      }
+
+      function restartStepAutoplay() {
+        clearInterval(stepTimer);
+        if (isPaused) return;
+        stepTimer = setInterval(() => {
+          const steps = lang === 'ar' ? SLIDES[currentSlide].stepsAr : SLIDES[currentSlide].stepsEn;
+          activeStep = (activeStep + 1) % steps.length;
+          renderStepHighlight();
+        }, 3800);
+      }
+
+      function renderCurrentSlideText() {
+        const s = SLIDES[currentSlide];
+        const isAr = lang === 'ar';
+        const numStr = String(currentSlide + 1).padStart(2, '0');
+        document.getElementById('card-counter').textContent = `${numStr} / 16`;
+        document.getElementById('dock-counter').textContent = `${numStr} / 16`;
+        document.getElementById('card-chapter').textContent = isAr ? s.chapterLabelAr : s.chapterLabel;
+        document.getElementById('card-title').innerHTML = isAr ? s.titleAr : s.titleEn;
+        document.getElementById('card-subtitle').textContent = isAr ? s.subAr : s.subEn;
+        document.getElementById('beat-time').textContent = isAr ? s.timeAr : s.timeEn;
+        document.getElementById('beat-quote').textContent = isAr ? s.beatAr : s.beatEn;
+        document.getElementById('cue-label').textContent = isAr ? 'ملاحظة الراوي' : 'Storyteller Cue';
+        document.getElementById('cue-text').textContent = isAr ? s.cueAr : s.cueEn;
+        document.getElementById('brand-sub').textContent = isAr ? 'صباح واحد في المتحف المصري الكبير' : 'One Morning at the Grand Egyptian Museum';
+
+        const stepList = document.getElementById('step-list');
+        stepList.innerHTML = '';
+        const steps = isAr ? s.stepsAr : s.stepsEn;
+        steps.forEach((txt, i) => {
+          const btn = document.createElement('button');
+          btn.className = 'step-pill' + (i === activeStep ? ' active' : '');
+          btn.innerHTML = `<span class="step-num">0${i + 1}</span><span class="step-text">${txt}</span>`;
+          btn.addEventListener('click', () => { activeStep = i; renderStepHighlight(); playChime('step'); restartStepAutoplay(); });
+          stepList.appendChild(btn);
+        });
+
+        // Update character & pin labels for current language
+        Object.values(VISITORS).forEach((v) => {
+          v.badgeEl.querySelector('.v-name').textContent = isAr ? v.badgeAr : v.badgeEn;
+        });
+        ARCH_PINS.forEach((p) => {
+          if (!p.isCrowdPin) p.el.querySelector('.arch-pin-txt').textContent = isAr ? p.labelAr : p.labelEn;
+        });
+        updateFollowCardText();
+      }
+
+      function goToSlide(idx) {
+        const prev = SLIDES[currentSlide];
+        currentSlide = (idx + SLIDES.length) % SLIDES.length;
+        const s = SLIDES[currentSlide];
+        activeStep = 0; orbitYaw = 0; orbitPitch = 0;
+        unfollowVisitor();
+
+        if (prev && prev.chapter !== s.chapter) playChime('chapter');
+        else playChime('step');
+
+        targetCamPos.set(...s.cam.pos);
+        targetLookAt.set(...s.cam.target);
+
+        // Choreograph our 3 characters directly toward this chapter's story location!
+        if (s.anchors) {
+          VISITORS.family.targetProgress = s.anchors.family;
+          VISITORS.solo.targetProgress = s.anchors.solo;
+          VISITORS.stepfree.targetProgress = s.anchors.stepfree;
+        }
+
+        renderCurrentSlideText();
+
+        const phoneStage = document.getElementById('phone-stage');
+        if (s.phone) {
+          phoneStage.classList.remove('hidden-panel');
+          if (liveModeOn && s.phone !== 'demo') toggleLiveAppMode(false);
+          renderPhoneMockup(s.phone);
+        } else {
+          phoneStage.classList.add('hidden-panel');
+        }
+
+        document.getElementById('cue-progress').style.width = `${((currentSlide + 1) / SLIDES.length) * 100}%`;
+        document.querySelectorAll('.chap-pill').forEach((el) => {
+          const isAct = el.dataset.chapter === s.chapter;
+          el.classList.toggle('active', isAct);
+          if (isAct) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        });
+
+        restartStepAutoplay();
+      }
+
+      document.getElementById('btn-next').addEventListener('click', () => goToSlide(currentSlide + 1));
+      document.getElementById('btn-prev').addEventListener('click', () => goToSlide(currentSlide - 1));
+      document.getElementById('btn-reset-cam').addEventListener('click', () => { orbitYaw = 0; orbitPitch = 0; unfollowVisitor(); });
+      document.getElementById('btn-hide-cards').addEventListener('click', () => {
+        const hidden = document.body.classList.toggle('cards-hidden');
+        document.getElementById('btn-hide-cards').classList.toggle('active', !hidden);
+      });
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        soundOn = !soundOn;
+        document.getElementById('btn-sound').classList.toggle('active', soundOn);
+        if (soundOn) playChime('snap');
+      });
+      document.getElementById('btn-pause').addEventListener('click', () => {
+        isPaused = !isPaused;
+        document.getElementById('btn-pause').textContent = isPaused ? 'Resume' : 'Pause';
+        document.getElementById('play-status').classList.toggle('paused', isPaused);
+        document.getElementById('lbl-play-status').textContent = isPaused ? 'Paused' : 'Playing';
+        restartStepAutoplay();
+      });
+      document.getElementById('btn-lang').addEventListener('click', () => {
+        lang = lang === 'en' ? 'ar' : 'en';
+        document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+        document.getElementById('lbl-lang').textContent = lang === 'ar' ? 'English' : 'العربية';
+        buildChapterRail();
+        renderCurrentSlideText();
+      });
+      document.getElementById('btn-fullscreen').addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+        else document.exitFullscreen?.().catch(() => {});
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+        if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); goToSlide(currentSlide + 1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); goToSlide(currentSlide - 1); }
+        else if (e.key.toLowerCase() === 'h') document.getElementById('btn-hide-cards').click();
+        else if (e.key.toLowerCase() === 'p') document.getElementById('btn-pause').click();
+        else if (e.key.toLowerCase() === 'f') document.getElementById('btn-fullscreen').click();
+        else if (e.key === 'Escape') unfollowVisitor();
+      });
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 8. 60FPS STORY CHOREOGRAPHY ANIMATION LOOP
+      // =========================================================================
+      const clock = new THREE.Clock();
+      let rerouteBlend = 0, lastRibbonRebuild = 0;
+
+      function projectToScreen(vec) {
+        const p = vec.clone().project(camera);
+        return {
+          visible: p.z < 1 && p.x > -1.05 && p.x < 1.05 && p.y > -1.05 && p.y < 1.05,
+          x: (p.x * 0.5 + 0.5) * window.innerWidth,
+          y: (-p.y * 0.5 + 0.5) * window.innerHeight,
+        };
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.getElapsedTime();
+        const slide = SLIDES[currentSlide];
+
+        // 1. Live amber crowding pulse & real-time Family floor ribbon bend
+        const targetBlend = slide.crowdPulse ? 1 : 0;
+        rerouteBlend += (targetBlend - rerouteBlend) * 0.035;
+        const pulseGlow = rerouteBlend * (0.35 + Math.sin(t * 3.4) * 0.18);
+        tutFloorMat.emissiveIntensity = 0.04 + pulseGlow * 0.65;
+        crowdRingMat.opacity = pulseGlow * 0.72;
+        crowdRing.scale.setScalar(1 + Math.sin(t * 2.5) * 0.06 * rerouteBlend);
+
+        const tutPin = ARCH_PINS.find((p) => p.isCrowdPin);
+        if (tutPin) {
+          tutPin.el.classList.toggle('crowded', rerouteBlend > 0.45);
+          tutPin.el.querySelector('.arch-pin-txt').textContent =
+            rerouteBlend > 0.45
+              ? (lang === 'ar' ? 'توت عنخ آمون · ٢٨ د زحام' : 'Tutankhamun · 28m Surge')
+              : (lang === 'ar' ? 'توت عنخ آمون · هادئ' : 'Tutankhamun · Calm');
+        }
+
+        if (t - lastRibbonRebuild > 0.08 && Math.abs(targetBlend - rerouteBlend) > 0.004) {
+          lastRibbonRebuild = t;
+          for (let i = 0; i < familyLivePts.length; i++) {
+            familyLivePts[i].lerpVectors(familyNormalPts[i], familyReroutePts[i], rerouteBlend);
+          }
+          familyCurve = new THREE.CatmullRomCurve3(familyLivePts);
+          familyRibbon.geometry.dispose();
+          familyRibbon.geometry = new THREE.TubeGeometry(familyCurve, 80, 0.18, 6, false);
+        }
+
+        VISITORS.family.badgeEl.querySelector('.v-meta').textContent =
+          rerouteBlend > 0.45
+            ? (lang === 'ar' ? '· تحويل للحدائق' : '· Rerouting to Gardens')
+            : (lang === 'ar' ? '· توافق ٩٤٪' : '· 94% Harmony');
+
+        // 2. Smoothly walk each character toward their current story chapter anchor!
+        Object.values(VISITORS).forEach((v) => {
+          const diff = v.targetProgress - v.progress;
+          const isWalking = Math.abs(diff) > 0.004;
+          if (isWalking) {
+            v.progress += Math.sign(diff) * Math.min(Math.abs(diff), dt * 0.14);
+          }
+          const clamped = Math.max(0.01, Math.min(0.985, v.progress));
+          const curve = v.curve();
+          const pos = curve.getPointAt(clamped);
+          const ahead = curve.getPointAt(Math.min(0.995, clamped + 0.015));
+          v.mesh.position.copy(pos);
+          v.mesh.lookAt(ahead.x, pos.y, ahead.z);
+
+          v.figures.forEach((fig, fIdx) => {
+            const ud = fig.userData;
+            if (!ud.wheelchair) {
+              const swing = isWalking ? Math.sin(t * 7.2 + fIdx * 1.1) * 0.42 : 0;
+              ud.leftLeg.rotation.x += (swing - ud.leftLeg.rotation.x) * 0.15;
+              ud.rightLeg.rotation.x += (-swing - ud.rightLeg.rotation.x) * 0.15;
+              ud.leftArm.rotation.x += (-swing * 0.65 - ud.leftArm.rotation.x) * 0.15;
+              ud.rightArm.rotation.x += (swing * 0.65 - ud.rightArm.rotation.x) * 0.15;
+            }
+            // Natural Eyes-Up wonder when paused at landmarks!
+            const targetPitch = !isWalking ? 0.36 : 0.04;
+            const targetYaw = !isWalking ? Math.sin(t * 1.4 + fIdx) * 0.28 : 0;
+            ud.headGroup.rotation.x += (targetPitch - ud.headGroup.rotation.x) * 0.08;
+            ud.headGroup.rotation.y += (targetYaw - ud.headGroup.rotation.y) * 0.08;
+          });
+        });
+
+        // 3. Camera Glide or Click-to-Follow Character Orbit
+        let desiredPos, desiredTarget;
+        if (followedVisitorId && VISITORS[followedVisitorId]) {
+          const vPos = VISITORS[followedVisitorId].mesh.position;
+          desiredTarget = new THREE.Vector3(vPos.x, vPos.y + 1.8, vPos.z);
+          desiredPos = new THREE.Vector3(
+            vPos.x + Math.sin(t * 0.28 + orbitYaw) * 14,
+            vPos.y + 8.5 + orbitPitch * 10,
+            vPos.z + Math.cos(t * 0.28 + orbitYaw) * 14
+          );
+        } else {
+          desiredTarget = targetLookAt;
+          desiredPos = targetCamPos.clone();
+          if (currentSlide === 0) desiredPos.x += Math.sin(t * 0.22) * 4.5;
+          if (orbitYaw !== 0 || orbitPitch !== 0) {
+            const offset = desiredPos.clone().sub(targetLookAt);
+            offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitYaw);
+            desiredPos.copy(targetLookAt).add(offset);
+            desiredPos.y = Math.max(4, desiredPos.y + orbitPitch * 14);
+          }
+        }
+        camera.position.lerp(desiredPos, 0.055);
+        currentLookAt.lerp(desiredTarget, 0.065);
+        camera.lookAt(currentLookAt);
+
+        tutMask.rotation.y = t * 0.7;
+
+        const w = window.innerWidth, h = window.innerHeight;
+        ARCH_PINS.forEach((p) => {
+          const s = projectToScreen(p.pos);
+          p.el.style.opacity = s.visible ? '0.9' : '0';
+          if (s.visible) {
+            p.el.style.left = `${Math.max(80, Math.min(w - 80, s.x))}px`;
+            p.el.style.top = `${Math.max(76, Math.min(h - 92, s.y))}px`;
+          }
+        });
+        Object.values(VISITORS).forEach((v) => {
+          const headPos = v.mesh.position.clone().add(new THREE.Vector3(0, 2.7, 0));
+          const s = projectToScreen(headPos);
+          v.badgeEl.style.opacity = s.visible ? '1' : '0';
+          v.badgeEl.style.pointerEvents = s.visible ? 'auto' : 'none';
+          if (s.visible) {
+            v.badgeEl.style.left = `${Math.max(100, Math.min(w - 100, s.x))}px`;
+            v.badgeEl.style.top = `${Math.max(80, Math.min(h - 96, s.y))}px`;
+          }
+        });
+
+        renderer.render(scene, camera);
+      }
+
+      buildChapterRail();
+      goToSlide(0);
+      animate();
+    })();
+  </script>
+</body>
+</html>
