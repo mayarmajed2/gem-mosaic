@@ -10,6 +10,8 @@ import {
   LogOut,
   Map as MapIcon,
   Accessibility,
+  AlertTriangle,
+  Cross,
   WifiOff,
 } from 'lucide-react';
 import type { Journey, JourneyStop } from '@workspace/api-client-react';
@@ -17,8 +19,10 @@ import { useI18n } from '@/lib/i18n';
 import { useComfort } from '@/lib/comfort';
 import { cn } from '@/lib/utils';
 import {
+  computeEmergencySafeRoute,
   computeSpatialRoute,
   nodeIdForStop,
+  type EmergencyTargetKind,
   type FloorFilter,
 } from '@/lib/museumGraph3D';
 import {
@@ -67,6 +71,7 @@ export function IndoorMap({
   const [floorFilter, setFloorFilter] = useState<FloorFilter>('all');
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
   const [showTraffic, setShowTraffic] = useState(false);
+  const [emergencyMode, setEmergencyMode] = useState<EmergencyTargetKind | null>(null);
 
   useEffect(() => {
     setActiveGateId(resolveFrontendGate(journey?.entryGateId ?? entryGate).id);
@@ -95,15 +100,20 @@ export function IndoorMap({
   const focusIdx = focusStop ? ordered.findIndex((s) => s.stopId === focusStop.stopId) : 0;
   const prevStop = focusIdx > 0 ? ordered[focusIdx - 1] : null;
 
-  const route = useMemo(
-    () =>
-      computeSpatialRoute(
-        prevStop ? nodeIdForStop(prevStop) : 'gate-entry',
-        nodeIdForStop(focusStop),
-        { wheelchairFriendly: stepFreeOnly, avoidStairs: stepFreeOnly }
-      ),
-    [prevStop, focusStop, stepFreeOnly]
-  );
+  const route = useMemo(() => {
+    if (emergencyMode) {
+      return computeEmergencySafeRoute(
+        focusStop ? nodeIdForStop(focusStop) : 'gate-entry',
+        emergencyMode,
+        { avoidStairs: true }
+      );
+    }
+    return computeSpatialRoute(
+      prevStop ? nodeIdForStop(prevStop) : 'gate-entry',
+      nodeIdForStop(focusStop),
+      { wheelchairFriendly: stepFreeOnly, avoidStairs: stepFreeOnly }
+    );
+  }, [prevStop, focusStop, stepFreeOnly, emergencyMode]);
 
   const journeyStopIds = useMemo(() => ordered.map((s) => s.stopId), [ordered]);
 
@@ -218,9 +228,69 @@ export function IndoorMap({
               {viewMode === '3d' ? <MapIcon className="h-3 w-3" /> : <Box className="h-3 w-3" />}
               <span>{viewMode === '3d' ? t('prism.flatBlueprint') : t('prism.isometricTilt')}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setEmergencyMode((m) => (m === 'exit' ? null : 'exit'))}
+              data-testid="button-emergency-exit"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[10px] sm:text-[11px] font-bold transition-all',
+                emergencyMode === 'exit'
+                  ? 'bg-red-600 text-white border-red-400 shadow-[0_0_16px_rgba(239,68,68,0.45)]'
+                  : 'bg-red-950/60 hover:bg-red-900/70 border-red-500/45 text-red-200'
+              )}
+            >
+              <AlertTriangle className="h-3 w-3" />
+              <span>{isAr ? 'مخرج طوارئ' : 'Safe Exit'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEmergencyMode((m) => (m === 'medical' ? null : 'medical'))}
+              data-testid="button-emergency-medical"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[10px] sm:text-[11px] font-bold transition-all',
+                emergencyMode === 'medical'
+                  ? 'bg-red-600 text-white border-red-400 shadow-[0_0_16px_rgba(239,68,68,0.45)]'
+                  : 'bg-red-950/60 hover:bg-red-900/70 border-red-500/45 text-red-200'
+              )}
+            >
+              <Cross className="h-3 w-3" />
+              <span>{isAr ? 'إسعافات أولية' : 'First-Aid'}</span>
+            </button>
           </div>
         </div>
       </div>
+
+      {emergencyMode && (
+        <div
+          data-testid="banner-emergency-route"
+          role="alert"
+          className="rounded-2xl bg-red-950/85 border border-red-500/60 p-3.5 text-red-50 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-xs font-bold uppercase tracking-wider text-red-300 flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              {emergencyMode === 'medical'
+                ? isAr
+                  ? 'مسار الإسعافات الأولية الميسّر (خريطة تجريبية)'
+                  : 'Step-Free First-Aid Route (Simulated GIS Demo)'
+                : isAr
+                  ? 'مسار مخرج الطوارئ الآمن (خريطة تجريبية)'
+                  : 'Step-Free Emergency Safe Exit (Simulated GIS Demo)'}
+            </div>
+            <p className="text-xs text-red-100/90">
+              {route.estimatedMinutes} {isAr ? 'دقائق مشي' : 'min walk'} · ~{Math.round(route.totalMeters)}m ·{' '}
+              {route.accessibilityNote}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEmergencyMode(null)}
+            className="shrink-0 rounded-full border border-red-300/40 bg-red-900/60 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+          >
+            {isAr ? 'إلغاء وضع الطوارئ' : 'Exit Emergency View'}
+          </button>
+        </div>
+      )}
 
       {/* UNCLIPPED GEM PRISM ARCHITECTURAL CANVAS */}
       <div className="relative h-[400px] sm:h-[460px] w-full rounded-3xl overflow-hidden border border-[#D4AF37]/30 bg-[#0B0D12] shadow-2xl select-none">
@@ -236,6 +306,7 @@ export function IndoorMap({
           onSelectGate={handleGatePick}
           dnaVector={journey?.evolvedVector}
           showTraffic={showTraffic}
+          isEmergencyRoute={Boolean(emergencyMode)}
           highlightedStopId={highlightedStopId}
           deferredStopId={deferredStopId}
           onSelectArtifact={(sid) => setSelectedStopId(sid)}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowRight,
   Baby,
   BookOpen,
@@ -45,6 +46,7 @@ import {
   buildHumanRecommendation,
   type VisitorJourneyPhase,
 } from '@/lib/journey-state';
+import { computeEmergencySafeRoute, nodeIdForStop } from '@/lib/museumGraph3D';
 import { cn } from '@/lib/utils';
 
 interface ContextualJourneyStageProps {
@@ -123,7 +125,7 @@ export function ContextualJourneyStage({
   const [activeMemberIdx, setActiveMemberIdx] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   const [fascinatedLocal, setFascinatedLocal] = useState(false);
-  const [comfortSubView, setComfortSubView] = useState<'actions' | 'restroom' | 'events'>('actions');
+  const [comfortSubView, setComfortSubView] = useState<'actions' | 'restroom' | 'events' | 'emergency'>('actions');
 
   const persistedScheduledEvents: ScheduledJourneyEvent[] =
     (journey as unknown as { scheduledEvents?: ScheduledJourneyEvent[] }).scheduledEvents ?? [];
@@ -400,6 +402,7 @@ export function ContextualJourneyStage({
                   { id: 'actions', en: 'Adjust Route', ar: 'تعديل المسار' },
                   { id: 'events', en: "What's On Today", ar: 'فعاليات اليوم' },
                   { id: 'restroom', en: 'Nearest Restroom', ar: 'أقرب دورة مياه' },
+                  { id: 'emergency', en: 'Emergency / First-Aid', ar: 'طوارئ / إسعافات' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -520,6 +523,56 @@ export function ContextualJourneyStage({
                 ))}
               </div>
             )}
+
+            {comfortSubView === 'emergency' && (() => {
+              const fromNode = currentStop ? nodeIdForStop(currentStop) : 'gate-entry';
+              const exitRoute = computeEmergencySafeRoute(fromNode, 'exit', { avoidStairs: true });
+              const medRoute = computeEmergencySafeRoute(fromNode, 'medical', { avoidStairs: true });
+              return (
+                <div className="space-y-2.5" data-testid="panel-emergency-help">
+                  <p className="text-xs text-red-200/90 flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 text-red-400 shrink-0" />
+                    {isAr
+                      ? 'مسارات طوارئ وإسعافات أولية مستوية بدون سلالم (بيانات GIS تجريبية — اتبع إرشادات أمن المتحف دائماً):'
+                      : 'Step-free emergency exit & first-aid routes (simulated GIS demo — always follow GEM security staff):'}
+                  </p>
+                  <div className="rounded-2xl bg-red-950/55 border border-red-500/45 p-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-red-100">
+                        {isAr ? 'أقرب مخرج طوارئ آمن (بدون سلالم)' : 'Nearest Emergency Safe Exit (Step-Free)'}
+                      </span>
+                      <span className="font-mono text-[11px] text-red-300">
+                        ~{exitRoute.estimatedMinutes}m · {Math.round(exitRoute.totalMeters)}m
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-red-100/80">{exitRoute.accessibilityNote}</div>
+                  </div>
+                  <div className="rounded-2xl bg-red-950/40 border border-red-500/35 p-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-red-100">
+                        {isAr ? 'نقطة الإسعافات الأولية والرعاية الطبية' : 'First-Aid & Medical Assist Station'}
+                      </span>
+                      <span className="font-mono text-[11px] text-red-300">
+                        ~{medRoute.estimatedMinutes}m · {Math.round(medRoute.totalMeters)}m
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-red-100/80">
+                      {isAr ? 'الطابق الأرضي · قرب البهو الرئيسي بمسار مستوٍ كامل.' : 'Ground Level (L1) · Near Main Atrium via step-free corridor.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseComfort();
+                      onOpenMap();
+                    }}
+                    className="w-full rounded-full bg-red-600 hover:bg-red-500 text-white py-2.5 text-xs font-bold transition-colors"
+                  >
+                    {isAr ? 'عرض مسار الطوارئ على الخريطة ثلاثية الأبعاد' : 'Open Emergency Controls on 3D Site Map'}
+                  </button>
+                </div>
+              );
+            })()}
 
             {comfortSubView === 'events' && (
               <div className="space-y-2.5" data-testid="panel-whats-on-today">
