@@ -22,7 +22,15 @@ import { VISITOR_SEGMENTS, VISITOR_SEGMENT_BY_ID, type VisitorSegment } from '@/
 import { useI18n } from '@/lib/i18n';
 import { useComfort } from '@/lib/comfort';
 import { DURATION_PRESETS, VISIT_MODES, groupOptionToCompanionType } from '@/lib/visit-modes';
-import { formatDurationLabel } from '@/components/onboarding-steps';
+function formatDurationLabel(
+  minutes: number,
+  t: (k: string, vars?: Record<string, string | number>) => string,
+) {
+  if (minutes < 60) return t('onb.minutesShort', { m: minutes });
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? t('onb.hoursOnly', { h }) : t('onb.hoursMinutes', { h, m });
+}
 import { fadeUp } from '@/components/gem-ui';
 import { cn } from '@/lib/utils';
 

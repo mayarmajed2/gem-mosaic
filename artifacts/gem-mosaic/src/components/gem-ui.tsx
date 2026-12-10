@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Compass, Map, Sparkles, BarChart3, ImageOff, Globe, Check, ChevronDown, SlidersHorizontal, FlaskConical } from 'lucide-react';
-import { useHealthCheck } from '@workspace/api-client-react';
 import type { DnaVector } from '@workspace/api-client-react';
 import { DIMS, img } from '@/lib/gem';
 import { LANGUAGES, useI18n } from '@/lib/i18n';
@@ -101,17 +100,14 @@ const NAV = [
   { href: '/', key: 'nav.arrive', id: 'arrive', icon: Compass },
   { href: '/discover', key: 'nav.discover', id: 'discover', icon: Sparkles },
   { href: '/explore', key: 'nav.explore', id: 'explore', icon: Map },
-  { href: '/insights', key: 'nav.insights', id: 'insights', icon: BarChart3 },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
   const [loc] = useLocation();
   const { t, lang } = useI18n();
   const { setDrawerOpen, activeCount } = useComfort();
-  const health = useHealthCheck();
-  const ok = health.data?.status === 'ok' || !!health.data;
   return (
-    <div className={cn('min-h-[100dvh] pb-24 md:pb-0', lang === 'ar' && 'font-ar')}>
+    <div className={cn('min-h-[100dvh] flex flex-col pb-20 md:pb-0', lang === 'ar' && 'font-ar')}>
       <a href="#main-content" className="skip-to-content">
         {t('a11y.skipToMain')}
       </a>
@@ -138,19 +134,6 @@ export function Shell({ children }: { children: ReactNode }) {
             })}
           </nav>
           <div className="flex items-center gap-2">
-            <Link
-              href="/jury"
-              data-testid="link-nav-jury"
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
-                loc.startsWith('/jury')
-                  ? 'bg-terracotta text-white border-terracotta'
-                  : 'border-terracotta/40 bg-terracotta/10 text-terracotta hover:bg-terracotta/15',
-              )}
-            >
-              <FlaskConical className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t('jury.navLabel')}</span>
-            </Link>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -170,20 +153,29 @@ export function Shell({ children }: { children: ReactNode }) {
               )}
             </button>
             <LanguageSwitcher />
-            <div className="hidden lg:flex items-center gap-2 text-xs text-muted-foreground" data-testid="status-health">
-              <span className={cn('h-2 w-2 rounded-full', health.isLoading ? 'bg-gold' : ok ? 'bg-nile' : 'bg-terracotta')} />
-              <span className="eyebrow">{health.isLoading ? t('status.connecting') : ok ? t('status.live') : t('status.offline')}</span>
-            </div>
           </div>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1}>
+      <main id="main-content" tabIndex={-1} className="flex-1">
         {children}
       </main>
+      <footer className="no-print border-t border-border/60 bg-card/40 mt-10">
+        <div className="mx-auto max-w-6xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>GEM Mosaic · Grand Egyptian Museum Hackathon Prototype</span>
+          <div className="flex items-center gap-4">
+            <Link href="/jury" data-testid="link-nav-jury" className="inline-flex items-center gap-1 hover:text-primary transition-colors">
+              <FlaskConical className="h-3.5 w-3.5" /> {t('jury.navLabel')}
+            </Link>
+            <Link href="/insights" data-testid="link-nav-insights" className="inline-flex items-center gap-1 hover:text-primary transition-colors">
+              <BarChart3 className="h-3.5 w-3.5" /> {t('nav.insights')}
+            </Link>
+          </div>
+        </div>
+      </footer>
       <ComfortDrawer />
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg grid grid-cols-4"
+        className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg grid grid-cols-3"
       >
         {NAV.map((n) => {
           const active = n.href === '/' ? loc === '/' : loc.startsWith(n.href);
