@@ -265,6 +265,7 @@ export default function Home() {
   const [groupDrafts, setGroupDrafts] = useState<QuickMemberDraft[]>(() => defaultDraftsFor('family', false));
   const [quickMinutes, setQuickMinutes] = useState<number>(120);
   const [pairIdx, setPairIdx] = useState<number>(0);
+  const [memberBoosts, setMemberBoosts] = useState<Record<string, Partial<DnaVector>>>({});
   const [vector, setVector] = useState<DnaVector>({
     monumentality: 0.5,
     artisticDetail: 0.5,
@@ -291,20 +292,23 @@ export default function Home() {
     setTimeout(() => setDriverCopied(false), 2000);
   };
 
-  const launchJourney = (finalVec: DnaVector) => {
+  const launchJourney = (
+    finalVec: DnaVector,
+    perMemberBoosts: Record<string, Partial<DnaVector>> = {}
+  ) => {
     const mode: 'solo' | 'group' = quickGroup === 'solo' ? 'solo' : 'group';
     const hasChildMember = mode === 'group' && groupDrafts.some((m) => m.ageGroup === 'child');
     if (quickGroup === 'family' || hasChildMember) {
       updatePrefs({ childFriendly: true });
     }
 
-    const blendWith = (base: DnaVector): DnaVector => ({
-      monumentality: Math.min(0.98, Math.max(0.15, base.monumentality * 0.65 + finalVec.monumentality * 0.35)),
-      artisticDetail: Math.min(0.98, Math.max(0.15, base.artisticDetail * 0.65 + finalVec.artisticDetail * 0.35)),
-      mystery: Math.min(0.98, Math.max(0.15, base.mystery * 0.65 + finalVec.mystery * 0.35)),
-      humanStories: Math.min(0.98, Math.max(0.15, base.humanStories * 0.65 + finalVec.humanStories * 0.35)),
-      powerRoyalty: Math.min(0.98, Math.max(0.15, base.powerRoyalty * 0.65 + finalVec.powerRoyalty * 0.35)),
-      engineeringInnovation: Math.min(0.98, Math.max(0.15, base.engineeringInnovation * 0.65 + finalVec.engineeringInnovation * 0.35)),
+    const applyMemberBoost = (base: DnaVector, boost?: Partial<DnaVector>): DnaVector => ({
+      monumentality: Math.min(0.98, Math.max(0.15, base.monumentality + (boost?.monumentality ?? 0) * 0.7)),
+      artisticDetail: Math.min(0.98, Math.max(0.15, base.artisticDetail + (boost?.artisticDetail ?? 0) * 0.7)),
+      mystery: Math.min(0.98, Math.max(0.15, base.mystery + (boost?.mystery ?? 0) * 0.7)),
+      humanStories: Math.min(0.98, Math.max(0.15, base.humanStories + (boost?.humanStories ?? 0) * 0.7)),
+      powerRoyalty: Math.min(0.98, Math.max(0.15, base.powerRoyalty + (boost?.powerRoyalty ?? 0) * 0.7)),
+      engineeringInnovation: Math.min(0.98, Math.max(0.15, base.engineeringInnovation + (boost?.engineeringInnovation ?? 0) * 0.7)),
     });
 
     const members =
@@ -316,7 +320,7 @@ export default function Home() {
               name: draft.name.trim() || fallbackName,
               ageGroup: draft.ageGroup,
               profileId: null,
-              vector: blendWith(spec.vec),
+              vector: applyMemberBoost(spec.vec, perMemberBoosts[draft.id]),
               title: isAr ? spec.titleAr : spec.titleEn,
             };
           })
@@ -379,7 +383,24 @@ export default function Home() {
     );
   };
 
+  const isGroupWizard = quickGroup !== 'solo';
+  const totalStep3Turns = isGroupWizard ? groupDrafts.length : QUICK_VISUAL_PAIRS.length;
+  const activeGroupMember = isGroupWizard ? groupDrafts[pairIdx] ?? groupDrafts[0] : null;
+  const currentPair = QUICK_VISUAL_PAIRS[pairIdx % QUICK_VISUAL_PAIRS.length];
+
   const handleVisualPick = (boost: Partial<DnaVector>) => {
+    if (isGroupWizard && activeGroupMember) {
+      const nextBoosts = { ...memberBoosts, [activeGroupMember.id]: boost };
+      setMemberBoosts(nextBoosts);
+
+      if (pairIdx + 1 < groupDrafts.length) {
+        setPairIdx(pairIdx + 1);
+      } else {
+        launchJourney(vector, nextBoosts);
+      }
+      return;
+    }
+
     const nextVec: DnaVector = {
       monumentality: Math.min(0.95, vector.monumentality + (boost.monumentality ?? 0)),
       artisticDetail: Math.min(0.95, vector.artisticDetail + (boost.artisticDetail ?? 0)),
@@ -396,8 +417,6 @@ export default function Home() {
       launchJourney(nextVec);
     }
   };
-
-  const currentPair = QUICK_VISUAL_PAIRS[pairIdx];
 
   return (
     <div className="min-h-[calc(100dvh-64px)] bg-[#0B0D12] text-[#F6F1E7] flex flex-col justify-between pb-14">
@@ -800,6 +819,7 @@ export default function Home() {
                       type="button"
                       onClick={() => {
                         setPairIdx(0);
+                        setMemberBoosts({});
                         setWizardStep(3);
                       }}
                       data-testid="button-wizard-next-2"
@@ -811,17 +831,46 @@ export default function Home() {
                   </div>
                 )}
 
-                {/* STEP 3: PICK WHAT CATCHES YOUR EYE (4 FAST VISUAL TAPS -> AUTO-LAUNCH) */}
+                {/* STEP 3: SOLO = 4 VISUAL PICKS | GROUP = 1 PASS-THE-PHONE PICK PER MEMBER */}
                 {wizardStep === 3 && (
                   <div className="space-y-5">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h2 className="font-display text-2xl sm:text-3xl text-[#F6F1E7]">
-                        {t('ux.pickWhatCatchesEye')}
-                      </h2>
-                      <span className="font-mono text-xs text-[#F2D06B] shrink-0 whitespace-nowrap">
-                        {pairIdx + 1} / {QUICK_VISUAL_PAIRS.length}
-                      </span>
-                    </div>
+                    {isGroupWizard && activeGroupMember ? (
+                      <div className="space-y-2" data-testid="group-pass-the-phone-header">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/45 px-3 py-1 text-xs font-semibold text-[#F2D06B]">
+                            <Users className="h-3.5 w-3.5" />
+                            <span>
+                              {activeGroupMember.name.trim() || (isAr ? `زائر ${pairIdx + 1}` : `Guest ${pairIdx + 1}`)}
+                            </span>
+                            <span className="text-[#F6F1E7]/70 font-normal">
+                              ·{' '}
+                              {activeGroupMember.ageGroup === 'child'
+                                ? t('ux.ageChild')
+                                : activeGroupMember.ageGroup === 'teen'
+                                  ? t('ux.ageTeen')
+                                  : t('ux.ageAdult')}
+                            </span>
+                          </span>
+                          <span className="font-mono text-xs text-[#F2D06B] shrink-0 whitespace-nowrap">
+                            {t('ux.memberTurnBadge', { n: pairIdx + 1, t: totalStep3Turns })}
+                          </span>
+                        </div>
+                        <h2 className="font-display text-2xl sm:text-3xl text-[#F6F1E7] leading-snug">
+                          {t('ux.passToMemberPick', {
+                            name: activeGroupMember.name.trim() || (isAr ? `زائر ${pairIdx + 1}` : `Guest ${pairIdx + 1}`),
+                          })}
+                        </h2>
+                      </div>
+                    ) : (
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h2 className="font-display text-2xl sm:text-3xl text-[#F6F1E7]">
+                          {t('ux.pickWhatCatchesEye')}
+                        </h2>
+                        <span className="font-mono text-xs text-[#F2D06B] shrink-0 whitespace-nowrap">
+                          {pairIdx + 1} / {totalStep3Turns}
+                        </span>
+                      </div>
+                    )}
 
                     {gen.isPending ? (
                       <div className="py-16 flex flex-col items-center justify-center gap-3 text-[#F2D06B]">
@@ -831,29 +880,44 @@ export default function Home() {
                         </p>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 gap-3.5">
-                        {[currentPair.left, currentPair.right].map((choice, idx) => (
-                          <button
-                            key={choice.titleEn}
-                            type="button"
-                            onClick={() => handleVisualPick(choice.boost)}
-                            data-testid={`visual-choice-${pairIdx}-${idx}`}
-                            className="group relative h-52 sm:h-60 rounded-2xl overflow-hidden border border-[#D4AF37]/35 hover:border-[#F2D06B] text-start transition-all active:scale-[0.97]"
-                          >
-                            <img
-                              src={`${import.meta.env.BASE_URL}${choice.img}`}
-                              alt={choice.titleEn}
-                              className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/35 to-transparent" />
-                            <div className="absolute bottom-3.5 inset-x-3.5">
-                              <div className="font-display text-lg sm:text-xl text-[#F6F1E7] leading-snug">
-                                {isAr ? choice.titleAr : choice.titleEn}
+                      <>
+                        <div className="grid grid-cols-2 gap-3.5">
+                          {[currentPair.left, currentPair.right].map((choice, idx) => (
+                            <button
+                              key={`${pairIdx}-${choice.titleEn}`}
+                              type="button"
+                              onClick={() => handleVisualPick(choice.boost)}
+                              data-testid={`visual-choice-${pairIdx}-${idx}`}
+                              className="group relative h-52 sm:h-60 rounded-2xl overflow-hidden border border-[#D4AF37]/35 hover:border-[#F2D06B] text-start transition-all active:scale-[0.97]"
+                            >
+                              <img
+                                src={`${import.meta.env.BASE_URL}${choice.img}`}
+                                alt={choice.titleEn}
+                                className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/35 to-transparent" />
+                              <div className="absolute bottom-3.5 inset-x-3.5">
+                                <div className="font-display text-lg sm:text-xl text-[#F6F1E7] leading-snug">
+                                  {isAr ? choice.titleAr : choice.titleEn}
+                                </div>
                               </div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
+                            </button>
+                          ))}
+                        </div>
+
+                        {isGroupWizard && (
+                          <div className="pt-1 text-center">
+                            <button
+                              type="button"
+                              onClick={() => launchJourney(vector, {})}
+                              data-testid="button-skip-group-visual-picks"
+                              className="text-xs text-[#F6F1E7]/65 hover:text-[#F2D06B] underline-offset-4 hover:underline transition-colors"
+                            >
+                              {t('ux.planningForEveryoneSkip')}
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 )}
