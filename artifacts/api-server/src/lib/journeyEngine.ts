@@ -31,6 +31,12 @@ import {
   type FeasibilityNotice,
   type UtilityBreakdown,
 } from "./scoringEngine";
+import {
+  evaluateEventScheduleFit,
+  GEM_DAILY_EVENTS,
+  toScheduledJourneyEvent,
+  type ScheduledJourneyEvent,
+} from "./gemExperiences";
 
 export type {
   VisitorContext,
@@ -39,6 +45,7 @@ export type {
   EffectiveConstraints,
   FeasibilityNotice,
   UtilityBreakdown,
+  ScheduledJourneyEvent,
 };
 
 export interface MemberPerspectiveData {
@@ -77,6 +84,7 @@ export interface JourneyStopData {
   memberPerspectives: MemberPerspectiveData[];
   directionsFromPrev: RouteDirectionsData;
   utilityBreakdown?: UtilityBreakdown;
+  scheduledEvent?: ScheduledJourneyEvent | null;
 }
 
 export interface MemberFairnessData {
@@ -112,7 +120,10 @@ export type ReplanTrigger =
   | "something_different"
   | "change_walking_pace"
   | "accessible_route"
-  | "change_visit_mode";
+  | "change_visit_mode"
+  | "add_event"
+  | "event_unavailable"
+  | "spent_longer";
 
 export interface DynamicReplanInput {
   trigger: ReplanTrigger;
@@ -122,6 +133,9 @@ export interface DynamicReplanInput {
   newWalkingPace?: WalkingPace | null;
   newVisitMode?: VisitMode | null;
   newContentDepth?: ContentDepthLevel | null;
+  eventId?: string | null;
+  currentMinutesFromMidnight?: number | null;
+  extraMinutes?: number | null;
   preview?: boolean;
 }
 
@@ -154,6 +168,7 @@ export interface JourneyData {
   initialVector: DnaVector;
   evolvedVector: DnaVector;
   stops: JourneyStopData[];
+  scheduledEvents?: ScheduledJourneyEvent[];
   discoveryBalance: {
     matchCount: number;
     signatureCount: number;
@@ -1056,7 +1071,7 @@ export function generateJourneyPlan(params: {
         ? essentialBreakReserve
         : 0;
 
-    const exitBufferMinutes = availableMinutes >= 45 ? Math.min(8, Math.max(3, resolvedExitGate.walkMinutes ?? 4)) : 0;
+    const exitBufferMinutes = availableMinutes >= 45 ? (effectiveConstraints.stepFreeRequired ? 6 : 4) : 0;
     const effectiveBudget = Math.max(15, availableMinutes - exitBufferMinutes);
 
     if (finalStops.length === 0) {
@@ -1115,7 +1130,7 @@ export function generateJourneyPlan(params: {
   // favourites are far apart), add the best-matching SHORT stops that still fit the budget,
   // so a visitor never receives a near-empty route while time remains.
   {
-    const exitBufferMinutes = availableMinutes >= 45 ? Math.min(8, Math.max(3, resolvedExitGate.walkMinutes ?? 4)) : 0;
+    const exitBufferMinutes = availableMinutes >= 45 ? (effectiveConstraints.stepFreeRequired ? 6 : 4) : 0;
     const effectiveBudget = Math.max(15, availableMinutes - exitBufferMinutes);
     const minStopsWanted = targetStopCount;
     const finalIds = new Set(finalStops.map((f) => f.stopId));
@@ -1212,6 +1227,7 @@ export function generateJourneyPlan(params: {
     initialVector: { ...groupAvgVector },
     evolvedVector: { ...groupAvgVector },
     stops: finalStops,
+    scheduledEvents: [],
     discoveryBalance,
     fairnessScores,
     fairnessHarmonyIndex,
@@ -1256,6 +1272,7 @@ export function previewDynamicReplan(
   let newPreferredDepth: ContentDepthLevel = journey.preferredContentDepth ?? "explore";
   let newAccessibility: AccessibilityPrefs = { ...journey.accessibility };
   const replanNotices: FeasibilityNotice[] = [...(journey.feasibilityNotices ?? [])];
+  let scheduledEvents: ScheduledJourneyEvent[] = [...(journey.scheduledEvents ?? [])];
 
   // Update mutable preferences/constraints from trigger BEFORE filtering pool
   if (input.trigger === "accessible_route") {
@@ -1611,6 +1628,158 @@ export function previewDynamicReplan(
     } else if (toAdd) {
       reason = `${toAdd.name} is already on your route.`;
     }
+  } else if (input.trigger === "add_event" && input.eventId) {
+    const evt = GEM_DAILY_EVENTS.find((e) => e.id === input.eventId);
+    const linkedStop = evt ? MUSEUM_STOPS.find((s) => s.id === evt.linkedStopId) : undefined;
+    const anchorStop = remaining[0]?.stop ?? completed[completed.length - 1]?.stop ?? null;
+    const walkToEvent = linkedStop
+      ? computeWalkingMinutes(anchorStop, linkedStop, effectiveConstraints, journey.entryGateId ?? journey.entryGate)
+      : 6;
+    const completedMins = completed.reduce((acc, s) => acc + s.walkingMinutesFromPrev + s.estimatedMinutes, 0);
+    const exitBuf = newAvail >= 45 ? 4 : 0;
+    const remainingBudget = Math.max(10, newAvail - completedMins - exitBuf);
+
+    const evalRes = evaluateEventScheduleFit({
+      eventId: input.eventId,
+      currentMinutesFromMidnight: input.currentMinutesFromMidnight ?? 630,
+      walkingMinutesToEvent: walkToEvent,
+      remainingVisitMinutes: remainingBudget,
+      alreadyScheduled: scheduledEvents,
+      wheelchairOnly: effectiveConstraints.stepFreeRequired || Boolean(newAccessibility.wheelchairFriendly),
+    });
+
+    if (!evalRes.canSchedule || !evalRes.scheduledEvent || !linkedStop) {
+      const altHint = evalRes.alternativeEvent
+        ? ` Try ${evalRes.alternativeEvent.titleEn} at ${evalRes.alternativeEvent.startTime} instead.`
+        : "";
+      replanNotices.push({
+        code: "CONFLICTING_CONSTRAINTS",
+        severity: "constraint_conflict",
+        message: `${evalRes.conflictReason ?? "Could not schedule this event."}${altHint}`,
+        practicalAlternative: altHint || "Adjust your available time or choose a later session.",
+      });
+      reason = `${evalRes.conflictReason ?? "Could not schedule this event."}${altHint}`;
+    } else {
+      const sched = evalRes.scheduledEvent;
+      if (!scheduledEvents.some((e) => e.eventId === sched.eventId)) {
+        scheduledEvents = [...scheduledEvents, sched].sort((a, b) => a.startMinutes - b.startMinutes);
+      }
+
+      const existingIdx = remaining.findIndex((s) => s.stopId === linkedStop.id);
+      if (existingIdx !== -1) {
+        remaining[existingIdx] = {
+          ...remaining[existingIdx],
+          estimatedMinutes: sched.durationMinutes,
+          scheduledEvent: sched,
+          whyRecommended: `Scheduled Experience (${sched.startTime}–${sched.endTime}): ${sched.titleEn} — added to your itinerary (not a live booking).`,
+        };
+      } else {
+        const eventStop: JourneyStopData = {
+          ...makeJourneyStop(
+            linkedStop,
+            "match",
+            `Scheduled Experience (${sched.startTime}–${sched.endTime}): ${sched.titleEn} — added to your itinerary (not a live booking).`
+          ),
+          estimatedMinutes: sched.durationMinutes,
+          scheduledEvent: sched,
+        };
+        // Insert after current stop (or at start if empty) to keep walking order natural
+        const insertAt = remaining.length > 0 ? 1 : 0;
+        remaining.splice(insertAt, 0, eventStop);
+      }
+      reason = `Added ${sched.titleEn} (${sched.startTime}–${sched.endTime}) to your itinerary (not a live reservation) and reserved ${sched.durationMinutes} min.`;
+    }
+  } else if (input.trigger === "event_unavailable" && input.eventId) {
+    const removedEvt = scheduledEvents.find((e) => e.eventId === input.eventId);
+    const catalogEvt = GEM_DAILY_EVENTS.find((e) => e.id === input.eventId);
+    scheduledEvents = scheduledEvents.filter((e) => e.eventId !== input.eventId);
+    remaining = remaining.filter((s) => s.scheduledEvent?.eventId !== input.eventId);
+
+    const altCatalog = catalogEvt?.alternativeEventId
+      ? GEM_DAILY_EVENTS.find((e) => e.id === catalogEvt.alternativeEventId && e.availability !== "full")
+      : GEM_DAILY_EVENTS.find((e) => e.id !== input.eventId && e.availability !== "full");
+    const altStop = altCatalog ? MUSEUM_STOPS.find((s) => s.id === altCatalog.linkedStopId) : undefined;
+
+    if (altCatalog && altStop && eligibleIdSet.has(altStop.id)) {
+      const altSched = toScheduledJourneyEvent(altCatalog);
+      scheduledEvents = [...scheduledEvents, altSched].sort((a, b) => a.startMinutes - b.startMinutes);
+      remaining.splice(0, 0, {
+        ...makeJourneyStop(
+          altStop,
+          "match",
+          `Alternative Scheduled Experience (${altSched.startTime}–${altSched.endTime}): replaced unavailable ${removedEvt?.titleEn ?? "session"}.`
+        ),
+        estimatedMinutes: altSched.durationMinutes,
+        scheduledEvent: altSched,
+      });
+      reason = `${removedEvt?.titleEn ?? "Your scheduled event"} became unavailable — switched to ${altSched.titleEn} (${altSched.startTime}–${altSched.endTime}).`;
+    } else {
+      reason = `${removedEvt?.titleEn ?? "Your scheduled event"} became unavailable and was removed while preserving your remaining route.`;
+    }
+  } else if (input.trigger === "spent_longer") {
+    const extra = Math.max(5, Math.min(60, input.extraMinutes ?? 15));
+    // Add extra time to current stop (if present) or tighten remaining budget cleanly
+    if (remaining.length > 0) {
+      remaining[0] = {
+        ...remaining[0],
+        estimatedMinutes: remaining[0].estimatedMinutes + extra,
+      };
+    }
+    reason = `Accounted for +${extra} extra minutes here and adjusted remaining stops to protect your visit time and scheduled events.`;
+  }
+
+  // Strictly enforce visit time budget + exit walk buffer while protecting completed & scheduled event stops
+  {
+    const completedMins = completed.reduce((acc, s) => acc + s.walkingMinutesFromPrev + s.estimatedMinutes, 0);
+    const resolvedExitGate = resolveAccessGate(journey.exitGateId ?? journey.entryGateId ?? journey.entryGate);
+    const exitBuf = newAvail >= 45 ? (effectiveConstraints.stepFreeRequired ? 6 : 4) : 0;
+    const effectiveBudget = Math.max(15, newAvail - exitBuf);
+
+    const calcRemainingTotal = (list: JourneyStopData[]) => {
+      let sum = completedMins;
+      let prevStop = completed.length > 0 ? completed[completed.length - 1].stop : null;
+      for (const item of list) {
+        sum += computeWalkingMinutes(prevStop, item.stop, effectiveConstraints, journey.entryGateId ?? journey.entryGate) + item.estimatedMinutes;
+        prevStop = item.stop;
+      }
+      return sum;
+    };
+
+    // Trim lowest-priority unscheduled optional/upcoming stops first if over budget
+    while (remaining.length > 1 && calcRemainingTotal(remaining) > effectiveBudget) {
+      // Find lowest-utility removable stop (never drop a scheduled event or break just inserted unless last resort)
+      let dropIdx = -1;
+      let lowestScore = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const s = remaining[i];
+        if (s.scheduledEvent) continue;
+        if (input.trigger === "swap_stop" && input.replacementStopId && s.stopId === input.replacementStopId) continue;
+        if ((input.trigger === "hungry" || input.trigger === "want_to_eat" || input.trigger === "tired" || input.trigger === "child_tired" || input.trigger === "need_break") && s.role === "break") {
+          continue;
+        }
+        const priorityPenalty = s.stop.isHiddenGem ? -0.25 : s.stop.isSignature ? 0.25 : 0;
+        const util = (s.utilityBreakdown?.totalUtility ?? 0.5) + priorityPenalty;
+        if (util < lowestScore) {
+          lowestScore = util;
+          dropIdx = i;
+        }
+      }
+      if (dropIdx === -1) break;
+      remaining.splice(dropIdx, 1);
+    }
+
+    // If still slightly over budget with remaining stops, compress non-event dwell times modestly (min 8m)
+    if (calcRemainingTotal(remaining) > effectiveBudget) {
+      for (let i = remaining.length - 1; i >= 0 && calcRemainingTotal(remaining) > effectiveBudget; i--) {
+        if (remaining[i].scheduledEvent) continue;
+        const excess = calcRemainingTotal(remaining) - effectiveBudget;
+        const reducible = Math.max(0, remaining[i].estimatedMinutes - 8);
+        const cut = Math.min(excess, reducible);
+        if (cut > 0) {
+          remaining[i] = { ...remaining[i], estimatedMinutes: remaining[i].estimatedMinutes - cut };
+        }
+      }
+    }
   }
 
   // Re-index and recalculate walking times & current stop (completed stops stay untouched!)
@@ -1691,6 +1860,7 @@ export function previewDynamicReplan(
     availableMinutes: newAvail,
     totalPlannedMinutes,
     stops: updatedStops,
+    scheduledEvents,
     discoveryBalance,
     fairnessScores,
     fairnessHarmonyIndex,

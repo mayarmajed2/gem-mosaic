@@ -703,7 +703,7 @@ export default function JourneyPage() {
                           );
                         }}
                         onAddEventToJourney={(evt) => {
-                          doReplan('swap_stop', { swapStopId: null, replacementStopId: evt.linkedStopId });
+                          doReplan('add_event' as JourneyReplanInputTrigger, { eventId: evt.id });
                         }}
                         onOpenAccessibilityDrawer={() => setComfortOpen(true)}
                         onAcceptDetour={() => void handleAcceptDetour()}

@@ -22,8 +22,8 @@ export interface ArrivalOptionSpec {
   labelAr: string;
   noteEn: string;
   noteAr: string;
-  driverEn: string;
-  driverAr: string;
+  driverEn?: string;
+  driverAr?: string;
   /** SVG coordinates on simplified verified GEM campus diagram */
   gatePoint: { x: number; y: number };
   routePath: string;

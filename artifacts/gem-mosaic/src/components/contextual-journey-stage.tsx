@@ -33,8 +33,10 @@ import type { Journey, JourneyReplanInputTrigger, JourneyStop } from '@workspace
 import {
   classifyStopPriority,
   findNearbyAmenities,
+  recommendContextualAmenities,
   recommendDailyEvents,
   type GemDailyEvent,
+  type ScheduledJourneyEvent,
 } from '@api-lib/gemExperiences';
 import { img } from '@/lib/gem';
 import { useI18n } from '@/lib/i18n';
@@ -122,13 +124,25 @@ export function ContextualJourneyStage({
   const [speaking, setSpeaking] = useState(false);
   const [fascinatedLocal, setFascinatedLocal] = useState(false);
   const [comfortSubView, setComfortSubView] = useState<'actions' | 'restroom' | 'events'>('actions');
-  const [bookedEventIds, setBookedEventIds] = useState<string[]>([]);
+
+  const persistedScheduledEvents: ScheduledJourneyEvent[] =
+    (journey as unknown as { scheduledEvents?: ScheduledJourneyEvent[] }).scheduledEvents ?? [];
+  const bookedEventIds = persistedScheduledEvents.map((e) => e.eventId);
 
   const hasChildMember = journey.members.some((m) => m.ageGroup === 'child');
   const currentFloor = (currentStop?.stop.floorId === 'L2' ? 'L2' : 'L1') as 'L1' | 'L2';
   const remainingMins = journey.stops
     .filter((s) => s.status === 'current' || s.status === 'upcoming')
     .reduce((acc, s) => acc + s.walkingMinutesFromPrev + s.estimatedMinutes, 0);
+
+  const contextualDiningRecs = recommendContextualAmenities({
+    intent: 'hungry',
+    remainingMinutes: remainingMins,
+    currentFloor,
+    withChildren: hasChildMember,
+    wheelchairOnly: Boolean(journey.accessibility?.wheelchairFriendly || journey.accessibility?.stepFreeRequired),
+    upcomingScheduledEvent: persistedScheduledEvents[0] ?? null,
+  });
 
   const nearbyRestrooms = findNearbyAmenities({
     category: 'restroom',
@@ -385,6 +399,7 @@ export function ContextualJourneyStage({
                       { id: 'hungry', en: "I'm Hungry / Café", ar: 'جائع / مقهى أو مطعم', subEn: 'Route toward Giza dining or Atrium Café', subAr: 'التوجيه نحو المطاعم أو مقهى البهو' },
                       { id: 'less_time', en: 'I Have Less Time', ar: 'وقتي أصبح أقل', subEn: 'Trim to must-see stops within time', subAr: 'التركيز على المحطات الأساسية فقط' },
                       { id: 'more_time', en: 'I Have More Time', ar: 'لدي وقت إضافي', subEn: 'Add a hidden gem or garden stop', subAr: 'إضافة محطة مميزة لمسارك' },
+                      { id: 'spent_longer', en: 'Spent Longer Here (+15m)', ar: 'أطلتُ الوقوف هنا (+١٥ د)', subEn: 'Rebalance remaining stops & protect events', subAr: 'إعادة موازنة المحطات والفعاليات المتبقية' },
                       { id: 'avoid_crowds', en: 'Prefer Quieter Galleries', ar: 'أفضل قاعات أهدأ', subEn: 'Steer around peak queues', subAr: 'الابتعاد عن القاعات المزدحمة' },
                       ...(hasChildMember
                         ? [{ id: 'child_tired' as const, en: 'My Children Are Tired', ar: 'الأطفال متعبون', subEn: 'Switch to calm family rest & shorter walks', subAr: 'استراحة عائلية هادئة وتقليل المشي' }]
@@ -397,7 +412,7 @@ export function ContextualJourneyStage({
                       disabled={busy}
                       onClick={() => {
                         onCloseComfort();
-                        onReplanTrigger(opt.id);
+                        onReplanTrigger(opt.id as JourneyReplanInputTrigger);
                       }}
                       data-testid={`comfort-trigger-${opt.id}`}
                       className="rounded-2xl bg-white/[0.04] hover:bg-[#C8A25A]/15 border border-white/12 hover:border-[#C8A25A]/55 p-3.5 text-start transition-all"
@@ -407,6 +422,35 @@ export function ContextualJourneyStage({
                     </button>
                   ))}
                 </div>
+
+                {contextualDiningRecs.length > 0 && (
+                  <div className="rounded-2xl bg-white/[0.03] border border-[#C8A25A]/25 p-3.5 space-y-2">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-[#C8A25A]">
+                      {isAr ? 'توصية استراحة / طعام مناسبة لوقتك (بيانات تجريبية)' : 'Contextual Break Match (Demo Hours)'}
+                    </div>
+                    {contextualDiningRecs.slice(0, 2).map((rec) => (
+                      <div key={rec.amenity.id} className="flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#F6F1E7] truncate">
+                            {isAr ? rec.labelAr : rec.labelEn} · {isAr ? rec.amenity.nameAr : rec.amenity.nameEn}
+                          </div>
+                          <div className="text-[11px] text-[#B8AC99]">{isAr ? rec.reasonAr : rec.reasonEn}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            onCloseComfort();
+                            onReplanTrigger(rec.replanTrigger ?? 'hungry');
+                          }}
+                          className="shrink-0 rounded-full border border-[#C8A25A]/50 bg-[#C8A25A]/15 px-3 py-1 text-[11px] font-semibold text-[#F5DC9B] hover:bg-[#C8A25A]/25"
+                        >
+                          {isAr ? 'أضف للمسار' : 'Route Here'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -477,14 +521,13 @@ export function ContextualJourneyStage({
                             type="button"
                             disabled={busy || isAdded}
                             onClick={() => {
-                              setBookedEventIds((prev) => [...prev, event.id]);
                               onCloseComfort();
                               onAddEventToJourney(event);
                             }}
                             data-testid={`button-add-event-${event.id}`}
                             className="shrink-0 rounded-full bg-[#C8A25A] text-[#0B0D12] px-3 py-1.5 text-[11px] font-bold hover:bg-[#D8B46C]"
                           >
-                            {isAdded ? (isAr ? 'مضاف ✓' : 'Added ✓') : (isAr ? '+ أضف لمساري' : '+ Add')}
+                            {isAdded ? (isAr ? 'في خطتك ✓ (تجريبي)' : 'In Itinerary ✓') : (isAr ? '+ أضف لخطتي' : '+ Add to Plan')}
                           </button>
                         ) : null}
                       </div>
@@ -498,7 +541,6 @@ export function ContextualJourneyStage({
                             <button
                               type="button"
                               onClick={() => {
-                                setBookedEventIds((prev) => [...prev, alternativeEvent.id]);
                                 onCloseComfort();
                                 onAddEventToJourney(alternativeEvent);
                               }}

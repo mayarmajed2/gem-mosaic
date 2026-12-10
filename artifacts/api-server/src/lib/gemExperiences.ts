@@ -464,3 +464,309 @@ export function classifyStopPriority(stop: { isSignature?: boolean; isHiddenGem?
   if (stop.isHiddenGem) return "optional";
   return "recommended";
 }
+
+export function formatMinutesToClock(totalMinutes: number): string {
+  const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(normalized / 60);
+  const m = normalized % 60;
+  const suffix = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
+}
+
+export interface ScheduledJourneyEvent {
+  eventId: string;
+  titleEn: string;
+  titleAr: string;
+  category: DailyEventCategory;
+  startTime: string;
+  endTime: string;
+  startMinutes: number;
+  endMinutes: number;
+  durationMinutes: number;
+  locationEn: string;
+  locationAr: string;
+  zone: string;
+  floorId: FloorId;
+  linkedStopId: string;
+  wheelchairAccessible: boolean;
+  additionalCostEn: string;
+  additionalCostAr: string;
+  /** Explicitly false: adding to a personal itinerary is NOT a live GEM ticket reservation. */
+  isLiveReservation: false;
+  statusNoteEn: string;
+  statusNoteAr: string;
+  dataStatus: "demonstration";
+}
+
+export interface EventScheduleEvaluation {
+  canSchedule: boolean;
+  conflictReason: string | null;
+  scheduledEvent: ScheduledJourneyEvent | null;
+  alternativeEvent: GemDailyEvent | null;
+  walkingMinutesRequired: number;
+}
+
+export function toScheduledJourneyEvent(evt: GemDailyEvent): ScheduledJourneyEvent {
+  const endMinutes = evt.startMinutes + evt.durationMinutes;
+  return {
+    eventId: evt.id,
+    titleEn: evt.titleEn,
+    titleAr: evt.titleAr,
+    category: evt.category,
+    startTime: evt.startTime,
+    endTime: formatMinutesToClock(endMinutes),
+    startMinutes: evt.startMinutes,
+    endMinutes,
+    durationMinutes: evt.durationMinutes,
+    locationEn: evt.locationEn,
+    locationAr: evt.locationAr,
+    zone: evt.zone,
+    floorId: evt.floorId,
+    linkedStopId: evt.linkedStopId,
+    wheelchairAccessible: evt.wheelchairAccessible,
+    additionalCostEn: evt.additionalCostEn,
+    additionalCostAr: evt.additionalCostAr,
+    isLiveReservation: false,
+    statusNoteEn: "Added to your personal itinerary (demo schedule — not an official GEM ticket reservation).",
+    statusNoteAr: "مضاف لخطتك الشخصية (جدول تجريبي — وليس حجزاً رسمياً لتذكرة المتحف).",
+    dataStatus: "demonstration",
+  };
+}
+
+/**
+ * Evaluates whether a visitor can realistically reach and attend a scheduled event
+ * without violating availability, accessibility, arrival timing, time budget, or
+ * overlap with already scheduled events.
+ */
+export function evaluateEventScheduleFit(params: {
+  eventId: string;
+  currentMinutesFromMidnight?: number;
+  walkingMinutesToEvent: number;
+  remainingVisitMinutes: number;
+  alreadyScheduled?: ScheduledJourneyEvent[];
+  wheelchairOnly?: boolean;
+}): EventScheduleEvaluation {
+  const {
+    eventId,
+    currentMinutesFromMidnight = 630, // 10:30 AM demo clock
+    walkingMinutesToEvent,
+    remainingVisitMinutes,
+    alreadyScheduled = [],
+    wheelchairOnly = false,
+  } = params;
+
+  const evt = GEM_DAILY_EVENTS.find((e) => e.id === eventId);
+  if (!evt) {
+    return {
+      canSchedule: false,
+      conflictReason: "Requested event was not found in today's schedule.",
+      scheduledEvent: null,
+      alternativeEvent: GEM_DAILY_EVENTS.find((e) => e.availability !== "full") ?? null,
+      walkingMinutesRequired: walkingMinutesToEvent,
+    };
+  }
+
+  const pickAlternative = (): GemDailyEvent | null => {
+    const direct = evt.alternativeEventId
+      ? GEM_DAILY_EVENTS.find(
+          (e) =>
+            e.id === evt.alternativeEventId &&
+            e.availability !== "full" &&
+            (!wheelchairOnly || e.wheelchairAccessible) &&
+            e.startMinutes >= currentMinutesFromMidnight + 4,
+        )
+      : null;
+    if (direct) return direct;
+    return (
+      GEM_DAILY_EVENTS.find(
+        (e) =>
+          e.id !== evt.id &&
+          e.availability !== "full" &&
+          (!wheelchairOnly || e.wheelchairAccessible) &&
+          e.startMinutes >= currentMinutesFromMidnight + 4 &&
+          e.durationMinutes + 8 <= remainingVisitMinutes,
+      ) ?? null
+    );
+  };
+
+  if (evt.availability === "full") {
+    return {
+      canSchedule: false,
+      conflictReason: `${evt.titleEn} (${evt.startTime}) is currently full.`,
+      scheduledEvent: null,
+      alternativeEvent: pickAlternative(),
+      walkingMinutesRequired: walkingMinutesToEvent,
+    };
+  }
+
+  if (wheelchairOnly && !evt.wheelchairAccessible) {
+    return {
+      canSchedule: false,
+      conflictReason: `${evt.titleEn} does not meet your wheelchair-accessible route requirement.`,
+      scheduledEvent: null,
+      alternativeEvent: pickAlternative(),
+      walkingMinutesRequired: walkingMinutesToEvent,
+    };
+  }
+
+  if (currentMinutesFromMidnight + walkingMinutesToEvent > evt.startMinutes) {
+    return {
+      canSchedule: false,
+      conflictReason: `Not enough time to reach ${evt.titleEn} before ${evt.startTime} (needs ~${walkingMinutesToEvent} min walk).`,
+      scheduledEvent: null,
+      alternativeEvent: pickAlternative(),
+      walkingMinutesRequired: walkingMinutesToEvent,
+    };
+  }
+
+  if (walkingMinutesToEvent + evt.durationMinutes + 4 > remainingVisitMinutes) {
+    return {
+      canSchedule: false,
+      conflictReason: `${evt.titleEn} (${evt.durationMinutes} min + ${walkingMinutesToEvent} min walk) exceeds your ${remainingVisitMinutes}-minute remaining visit budget.`,
+      scheduledEvent: null,
+      alternativeEvent: pickAlternative(),
+      walkingMinutesRequired: walkingMinutesToEvent,
+    };
+  }
+
+  const evtEnd = evt.startMinutes + evt.durationMinutes;
+  const overlap = alreadyScheduled.find(
+    (s) =>
+      s.eventId !== evt.id &&
+      evt.startMinutes < s.endMinutes + 5 &&
+      s.startMinutes < evtEnd + 5,
+  );
+  if (overlap) {
+    return {
+      canSchedule: false,
+      conflictReason: `${evt.titleEn} (${evt.startTime}) conflicts with your scheduled ${overlap.titleEn} (${overlap.startTime}–${overlap.endTime}).`,
+      scheduledEvent: null,
+      alternativeEvent: pickAlternative(),
+      walkingMinutesRequired: walkingMinutesToEvent,
+    };
+  }
+
+  return {
+    canSchedule: true,
+    conflictReason: null,
+    scheduledEvent: toScheduledJourneyEvent(evt),
+    alternativeEvent: null,
+    walkingMinutesRequired: walkingMinutesToEvent,
+  };
+}
+
+export interface ContextualAmenityRecommendation {
+  amenity: GemAmenity;
+  labelEn: string;
+  labelAr: string;
+  reasonEn: string;
+  reasonAr: string;
+  walkingMinutes: number;
+  fitsBeforeNextEvent: boolean;
+  replanTrigger: "hungry" | "tired" | null;
+}
+
+/**
+ * Contextually ranks dining, cafés, rest areas, and restrooms based on remaining time,
+ * current floor, group composition, accessibility, and upcoming scheduled events.
+ */
+export function recommendContextualAmenities(params: {
+  intent: "hungry" | "break" | "restroom";
+  remainingMinutes: number;
+  currentFloor?: FloorId;
+  withChildren?: boolean;
+  wheelchairOnly?: boolean;
+  upcomingScheduledEvent?: ScheduledJourneyEvent | null;
+  currentMinutesFromMidnight?: number;
+}): ContextualAmenityRecommendation[] {
+  const {
+    intent,
+    remainingMinutes,
+    currentFloor = "L1",
+    withChildren = false,
+    wheelchairOnly = false,
+    upcomingScheduledEvent = null,
+    currentMinutesFromMidnight = 630,
+  } = params;
+
+  const allowedCategories: AmenityCategory[] =
+    intent === "restroom"
+      ? ["restroom"]
+      : intent === "hungry"
+        ? ["cafe", "restaurant"]
+        : ["rest_area", "cafe"];
+
+  const minutesUntilEvent = upcomingScheduledEvent
+    ? Math.max(0, upcomingScheduledEvent.startMinutes - currentMinutesFromMidnight)
+    : null;
+
+  return GEM_AMENITIES.filter((a) => {
+    if (!allowedCategories.includes(a.category)) return false;
+    if (wheelchairOnly && !a.wheelchairAccessible) return false;
+    return true;
+  })
+    .map((amenity) => {
+      const sameFloor = amenity.floorId === currentFloor;
+      const walkingMinutes = sameFloor ? 2 : wheelchairOnly ? 6 : 4;
+      const totalNeeded = walkingMinutes + amenity.estimatedMinutes;
+      const fitsBeforeNextEvent =
+        minutesUntilEvent === null ? true : totalNeeded + 4 <= minutesUntilEvent;
+
+      let labelEn = "Nearby Facility";
+      let labelAr = "مرفق قريب";
+      if (amenity.category === "restroom") {
+        labelEn = sameFloor ? "Nearest Accessible Restroom (Same Floor)" : "Accessible Restroom (Elevator)";
+        labelAr = sameFloor ? "أقرب دورة مياه ميسّرة (نفس الطابق)" : "دورة مياه ميسّرة (بالمصعد)";
+      } else if (amenity.category === "cafe") {
+        labelEn = remainingMinutes <= 60 ? "Quick Coffee Break" : "Café & Light Bites";
+        labelAr = remainingMinutes <= 60 ? "استراحة قهوة سريعة" : "مقهى ووجبات خفيفة";
+      } else if (amenity.category === "restaurant") {
+        labelEn = withChildren ? "Family Lunch" : "Giza-View Dining";
+        labelAr = withChildren ? "غداء عائلي" : "مطعم بإطلالة الأهرامات";
+      } else if (amenity.category === "rest_area") {
+        labelEn = wheelchairOnly ? "Accessible Shaded Seating" : "Short Shaded Rest";
+        labelAr = wheelchairOnly ? "مقاعد ميسّرة ومظللة" : "استراحة هادئة قصيرة";
+      }
+
+      const reasonPartsEn: string[] = [];
+      const reasonPartsAr: string[] = [];
+      reasonPartsEn.push(`~${walkingMinutes} min walk · ~${amenity.estimatedMinutes} min`);
+      reasonPartsAr.push(`~${walkingMinutes} د مشي · ~${amenity.estimatedMinutes} د`);
+      if (sameFloor) {
+        reasonPartsEn.push("same floor");
+        reasonPartsAr.push("نفس الطابق");
+      }
+      if (!fitsBeforeNextEvent && upcomingScheduledEvent) {
+        reasonPartsEn.push(`tight before ${upcomingScheduledEvent.startTime} event`);
+        reasonPartsAr.push(`وقت ضيق قبل فعالية ${upcomingScheduledEvent.startTime}`);
+      } else if (withChildren && amenity.familyFriendly) {
+        reasonPartsEn.push("family-friendly");
+        reasonPartsAr.push("مناسب للعائلات");
+      }
+
+      const score =
+        (sameFloor ? 20 : 0) +
+        (fitsBeforeNextEvent ? 25 : -25) +
+        (totalNeeded <= remainingMinutes ? 15 : -20) +
+        (intent === "hungry" && remainingMinutes <= 60 && amenity.category === "cafe" ? 18 : 0) +
+        (intent === "hungry" && remainingMinutes > 60 && withChildren && amenity.category === "restaurant" ? 12 : 0) +
+        (withChildren && amenity.familyFriendly ? 8 : 0);
+
+      return {
+        score,
+        rec: {
+          amenity,
+          labelEn,
+          labelAr,
+          reasonEn: reasonPartsEn.join(" · "),
+          reasonAr: reasonPartsAr.join(" · "),
+          walkingMinutes,
+          fitsBeforeNextEvent,
+          replanTrigger: intent === "hungry" ? "hungry" : intent === "break" ? "tired" : null,
+        } as ContextualAmenityRecommendation,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.rec);
+}
