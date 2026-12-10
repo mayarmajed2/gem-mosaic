@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import {
+  Accessibility,
+  AlertTriangle,
   ArrowRight,
   CalendarClock,
   CheckCircle2,
@@ -10,7 +12,6 @@ import {
   ShieldCheck,
   Sparkles,
   Users,
-  Accessibility,
 } from 'lucide-react';
 import {
   generateJourneyPlan,
@@ -24,6 +25,7 @@ import {
   recommendContextualAmenities,
 } from '@api-lib/gemExperiences';
 import { compareWithStandardTour } from '@api-lib/personalizationProof';
+import { computeEmergencySafeRoute } from '@/lib/museumGraph3D';
 import { cacheJourney, setSession } from '@/lib/gem';
 import { useI18n } from '@/lib/i18n';
 import { useComfort } from '@/lib/comfort';
@@ -148,6 +150,8 @@ export function FeatureShowcaseTour() {
   const [nadiaDemo, setNadiaDemo] = useState<{
     journey: JourneyData;
     restroomName: string;
+    exitSummary: string;
+    medicalSummary: string;
   } | null>(null);
 
   const openJourneyLive = (j: JourneyData) => {
@@ -229,9 +233,13 @@ export function FeatureShowcaseTour() {
       walkingPace: 'gentle',
     });
     const restroom = findNearbyAmenities({ category: 'restroom', currentFloor: 'L1', wheelchairOnly: true })[0];
+    const exitR = computeEmergencySafeRoute('tutankhamun-galleries', 'exit', { avoidStairs: true });
+    const medR = computeEmergencySafeRoute('tutankhamun-galleries', 'medical', { avoidStairs: true });
     setNadiaDemo({
       journey: j,
       restroomName: restroom ? `${restroom.nameEn} (${restroom.locationEn})` : 'Accessible Restroom (L1)',
+      exitSummary: `~${exitR.estimatedMinutes}m (${Math.round(exitR.totalMeters)}m, step-free)`,
+      medicalSummary: `~${medR.estimatedMinutes}m (${Math.round(medR.totalMeters)}m, step-free)`,
     });
   };
 
@@ -449,15 +457,15 @@ export function FeatureShowcaseTour() {
           )}
         </div>
 
-        {/* 6. Accessibility & Restrooms */}
+        {/* 6. Accessibility, Restrooms & Emergency Safe-Exit */}
         <div className="rounded-2xl bg-[#1C2024] border border-white/10 p-4 flex flex-col justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-[#C9A45C] text-xs font-mono uppercase tracking-wider">
-              <Accessibility className="h-4 w-4" /> 06 · Accessibility & Campus
+              <Accessibility className="h-4 w-4" /> 06 · Access & Emergency
             </div>
-            <h3 className="font-display text-lg text-[#F3ECE1]">Nadia · 100% Step-Free & Restrooms</h3>
+            <h3 className="font-display text-lg text-[#F3ECE1]">Step-Free, Restrooms & Safe Exit</h3>
             <p className="text-xs text-[#B49A76] leading-relaxed">
-              Enforces hard wheelchair & step-free constraints in routing, adds gentle pace & shaded rest, and locates same-floor accessible restrooms.
+              Enforces hard wheelchair constraints, locates same-floor accessible restrooms, and computes step-free Emergency Safe Exit & First-Aid GIS routes.
             </p>
           </div>
           {nadiaDemo ? (
@@ -466,14 +474,30 @@ export function FeatureShowcaseTour() {
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 {nadiaDemo.journey.stops.length}/{nadiaDemo.journey.stops.length} stops verified wheelchair & step-free
               </div>
-              <div className="text-[#E8DDC8]">Nearest Restroom: {nadiaDemo.restroomName}</div>
-              <button
-                type="button"
-                onClick={() => openJourneyLive(nadiaDemo.journey)}
-                className="w-full rounded-full bg-[#C9A45C] text-[#141719] py-1.5 text-[11px] font-bold"
-              >
-                Open Nadia’s Step-Free Route ↗
-              </button>
+              <div className="text-[#E8DDC8]">Restroom: {nadiaDemo.restroomName}</div>
+              <div className="text-red-300 flex items-center gap-1">
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                Safe Exit: {nadiaDemo.exitSummary} · First-Aid: {nadiaDemo.medicalSummary}
+              </div>
+              <div className="flex gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => openJourneyLive(nadiaDemo.journey)}
+                  className="flex-1 rounded-full bg-[#C9A45C] text-[#141719] py-1.5 text-[11px] font-bold"
+                >
+                  Open Nadia ↗
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    cacheJourney(nadiaDemo.journey as unknown as Parameters<typeof cacheJourney>[0]);
+                    nav(`/journey/${nadiaDemo.journey.id}?tab=map`);
+                  }}
+                  className="flex-1 rounded-full bg-red-600 text-white py-1.5 text-[11px] font-bold hover:bg-red-500"
+                >
+                  Emergency Map ↗
+                </button>
+              </div>
             </div>
           ) : (
             <button
@@ -482,7 +506,7 @@ export function FeatureShowcaseTour() {
               data-testid="tour-run-nadia"
               className="w-full rounded-full bg-[#C9A45C] text-[#141719] px-3 py-2 text-xs font-bold hover:bg-[#D8B46C] inline-flex items-center justify-center gap-1.5"
             >
-              Verify Step-Free Route Live <ArrowRight className="h-3.5 w-3.5" />
+              Test Step-Free & Emergency Live <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
