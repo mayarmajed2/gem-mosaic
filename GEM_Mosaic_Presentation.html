@@ -234,6 +234,10 @@
       font-family: 'JetBrains Mono', monospace; font-size: 9.5px;
       letter-spacing: 0.10em; text-transform: uppercase; color: var(--gold);
     }
+    #card-counter, #dock-counter {
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
     .chapter-tag { padding: 2.5px 8px; border-radius: 999px; background: var(--gold-faint); border: 1px solid var(--gold-soft); font-size: 9px; }
     .card-title {
       font-family: 'Cormorant Garamond', Georgia, serif;
@@ -1621,11 +1625,11 @@
 
         // 1. Live amber crowding pulse & real-time Family floor ribbon bend
         const targetBlend = slide.crowdPulse ? 1 : 0;
-        rerouteBlend += (targetBlend - rerouteBlend) * 0.035;
-        const pulseGlow = rerouteBlend * (0.35 + Math.sin(t * 3.4) * 0.18);
-        tutFloorMat.emissiveIntensity = 0.04 + pulseGlow * 0.65;
-        crowdRingMat.opacity = pulseGlow * 0.72;
-        crowdRing.scale.setScalar(1 + Math.sin(t * 2.5) * 0.06 * rerouteBlend);
+        rerouteBlend += (targetBlend - rerouteBlend) * 0.045;
+        const pulseGlow = rerouteBlend * (0.55 + Math.sin(t * 3.4) * 0.25);
+        tutFloorMat.emissiveIntensity = 0.06 + pulseGlow * 1.15;
+        crowdRingMat.opacity = Math.min(0.95, pulseGlow * 1.1);
+        crowdRing.scale.setScalar(1 + Math.sin(t * 2.5) * 0.08 * rerouteBlend);
 
         const tutPin = ARCH_PINS.find((p) => p.isCrowdPin);
         if (tutPin) {
@@ -1718,13 +1722,17 @@
             p.el.style.top = `${Math.max(76, Math.min(h - 92, s.y))}px`;
           }
         });
+        const cardsHidden = document.body.classList.contains('cards-hidden');
+        const isRtl = document.documentElement.dir === 'rtl';
+        const minBadgeX = cardsHidden ? 100 : (isRtl ? 110 : 455);
+        const maxBadgeX = cardsHidden ? w - 100 : (isRtl ? w - 455 : w - 110);
         Object.values(VISITORS).forEach((v) => {
           const headPos = v.mesh.position.clone().add(new THREE.Vector3(0, 2.7, 0));
           const s = projectToScreen(headPos);
           v.badgeEl.style.opacity = s.visible ? '1' : '0';
           v.badgeEl.style.pointerEvents = s.visible ? 'auto' : 'none';
           if (s.visible) {
-            v.badgeEl.style.left = `${Math.max(100, Math.min(w - 100, s.x))}px`;
+            v.badgeEl.style.left = `${Math.max(minBadgeX, Math.min(maxBadgeX, s.x))}px`;
             v.badgeEl.style.top = `${Math.max(80, Math.min(h - 96, s.y))}px`;
           }
         });
