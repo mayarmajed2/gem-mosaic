@@ -32,6 +32,16 @@ import { ContextualJourneyStage } from '@/components/contextual-journey-stage';
 import { buildLivingDnaWhisper, parseStopCheckInParam, resolveVisitorPhase } from '@/lib/journey-state';
 import { compareWithStandardTour } from '@api-lib/personalizationProof';
 import { JuryDemoModal } from '@/components/jury-demo-panel';
+import { CrowdRedistributionCard } from '@/components/crowd-redistribution-card';
+import { GemRewardsDrawer } from '@/components/gem-rewards-drawer';
+import type {
+  CrowdAlternativeOption,
+  CrowdDemoScenarioId,
+  CrowdRedistributionAdvisory,
+  GemDemoRewardOffer,
+  JourneyRewardsWallet,
+  ReturnToGalleryPrompt,
+} from '@api-lib/crowdRewardsEngine';
 import { cn } from '@/lib/utils';
 
 /** Deduplicate consecutive identical zone names in signage breadcrumbs (e.g. A → B → B => A → B) */
@@ -129,8 +139,54 @@ export default function JourneyPage() {
   const [manualPhase, setManualPhase] = useState<'walking' | 'arrival' | 'discovery'>('walking');
   const [justCompletedStop, setJustCompletedStop] = useState<JourneyStop | null>(null);
   const [comfortActive, setComfortActive] = useState(false);
+  const [crowdAdvisory, setCrowdAdvisory] = useState<CrowdRedistributionAdvisory | null>(null);
+  const [returnPrompt, setReturnPrompt] = useState<ReturnToGalleryPrompt | null>(null);
+  const [rewardsWallet, setRewardsWallet] = useState<JourneyRewardsWallet | null>(null);
+  const [demoRewardsCatalog, setDemoRewardsCatalog] = useState<GemDemoRewardOffer[]>([]);
+  const [crowdScenario, setCrowdScenario] = useState<CrowdDemoScenarioId>('normal');
+  const [rewardsDrawerOpen, setRewardsDrawerOpen] = useState(false);
+  const [crowdBusy, setCrowdBusy] = useState(false);
   const replan = useReplanJourney();
   const quickInteract = useInteractWithStop();
+
+  const refreshCrowdStatus = async (journeyId: string) => {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journeyId)}/crowd-status`);
+      if (res.ok) {
+        const data = await res.json();
+        setCrowdScenario(data.scenario ?? 'normal');
+        setCrowdAdvisory(data.advisory ?? null);
+        setReturnPrompt(data.returnPrompt ?? null);
+        setRewardsWallet(data.wallet ?? null);
+        setDemoRewardsCatalog(data.demoRewardsCatalog ?? []);
+      }
+    } catch {
+      /* offline-safe */
+    }
+  };
+
+  const triggerCrowdScenario = async (journeyId: string, scenario: CrowdDemoScenarioId) => {
+    setCrowdBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journeyId)}/crowd-scenario`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scenario }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCrowdScenario(data.scenario ?? scenario);
+        setCrowdAdvisory(data.advisory ?? null);
+        setReturnPrompt(data.returnPrompt ?? null);
+        setRewardsWallet(data.wallet ?? null);
+        setDemoRewardsCatalog(data.demoRewardsCatalog ?? []);
+      }
+    } catch {
+      /* offline-safe */
+    } finally {
+      setCrowdBusy(false);
+    }
+  };
 
   const refreshLivingMosaic = async (journeyId: string) => {
     try {
@@ -146,6 +202,12 @@ export default function JourneyPage() {
   useEffect(() => {
     if (id && online) {
       void refreshLivingMosaic(id);
+      const urlCrowd = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('crowd') : null;
+      if (urlCrowd === 'tutankhamun_surge' || urlCrowd === 'tutankhamun_cleared' || urlCrowd === 'cafe_full_displacement_test') {
+        void triggerCrowdScenario(id, urlCrowd);
+      } else {
+        void refreshCrowdStatus(id);
+      }
     }
   }, [id, online]);
 
@@ -270,6 +332,103 @@ export default function JourneyPage() {
     .filter((s) => s.status === 'current' || s.status === 'upcoming')
     .reduce((acc, s) => acc + s.walkingMinutesFromPrev + s.estimatedMinutes, 0);
   const estFinishTime = new Date(Date.now() + remainingMinutes * 60_000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  const handleAcceptCrowdOption = async (opt: CrowdAlternativeOption) => {
+    if (!opt.stopId) return;
+    setCrowdBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/crowd-redistribution/accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chosenStopId: opt.stopId,
+          targetStopId: crowdAdvisory?.targetStopId ?? 'tutankhamun-galleries',
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.journey) {
+          qc.setQueryData(getGetJourneyQueryKey(journey.id), data.journey);
+          cacheJourney(data.journey);
+        }
+        if (data.wallet) setRewardsWallet(data.wallet);
+        setCrowdAdvisory(null);
+        setNote(lang === 'ar' ? data.explanationAr : data.explanationEn);
+        setManualPhase('walking');
+      }
+    } finally {
+      setCrowdBusy(false);
+    }
+  };
+
+  const handleDeclineCrowdOption = async () => {
+    setCrowdBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/crowd-redistribution/decline`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetStopId: crowdAdvisory?.targetStopId ?? 'tutankhamun-galleries' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.wallet) setRewardsWallet(data.wallet);
+        setCrowdAdvisory(null);
+      }
+    } finally {
+      setCrowdBusy(false);
+    }
+  };
+
+  const handleVerifyRewardCheckin = async (stopId: string) => {
+    setCrowdBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/rewards/verify-checkin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stopId, bypassCooldownForDemo: true }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.journey) {
+          qc.setQueryData(getGetJourneyQueryKey(journey.id), data.journey);
+          cacheJourney(data.journey);
+        }
+        if (data.wallet) setRewardsWallet(data.wallet);
+        setNote(lang === 'ar' ? data.messageAr : data.messageEn);
+        // After completing the break in a demo surge, transition simulated crowd to cleared so return prompt appears
+        if (crowdScenario === 'tutankhamun_surge' || crowdScenario === 'cafe_full_displacement_test') {
+          await triggerCrowdScenario(journey.id, 'tutankhamun_cleared');
+        } else if (data.returnPrompt) {
+          setReturnPrompt(data.returnPrompt);
+        }
+      }
+    } finally {
+      setCrowdBusy(false);
+    }
+  };
+
+  const handleRedeemDemoReward = async (rewardOfferId: string) => {
+    setCrowdBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/rewards/redeem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rewardOfferId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.wallet) {
+        setRewardsWallet(data.wallet);
+      }
+      return data;
+    } finally {
+      setCrowdBusy(false);
+    }
+  };
+
+  const activePendingRewardForCurrentStop =
+    rewardsWallet?.pendingCommitments.find(
+      (c) => c.status === 'pending_checkin' && currentStop && c.stopId === currentStop.stopId
+    ) ?? null;
 
   const completeCurrentAndAdvance = () => {
     if (!currentStop) return;
@@ -595,17 +754,53 @@ export default function JourneyPage() {
               {journey.narrativeThread.title}
             </h1>
           </div>
-          {isGroup && (
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setHarmonySheetOpen(true)}
-              data-testid="button-group-harmony-pill"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#C8A25A]/15 hover:bg-[#C8A25A]/25 border border-[#C8A25A]/45 px-3 py-1.5 text-xs font-semibold text-[#E7D4B0] transition-colors"
+              onClick={() => setRewardsDrawerOpen(true)}
+              data-testid="button-gem-rewards-pill"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#C8A25A]/15 hover:bg-[#C8A25A]/25 border border-[#C8A25A]/45 px-2.5 py-1.5 text-xs font-semibold text-[#E8C97E] transition-colors"
+              title={lang === 'ar' ? 'نقاط GEM والمكافآت التجريبية' : 'GEM Points & Proposed Rewards'}
             >
-              <Users2 className="h-3.5 w-3.5 text-[#C8A25A]" />
-              <span>{lang === 'ar' ? `العائلة (${journey.members.length})` : `Group (${journey.members.length})`}</span>
+              <Sparkles className="h-3.5 w-3.5 text-[#C8A25A]" />
+              <span>{rewardsWallet?.balance ?? 0} GEM</span>
             </button>
-          )}
+            <button
+              type="button"
+              disabled={crowdBusy}
+              onClick={() =>
+                void triggerCrowdScenario(
+                  journey.id,
+                  crowdScenario === 'tutankhamun_surge' ? 'tutankhamun_cleared' : 'tutankhamun_surge'
+                )
+              }
+              data-testid="button-toggle-crowd-sim"
+              className="hidden sm:inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] px-2.5 py-1.5 text-[11px] font-medium text-[#CFC5B4] transition-colors"
+              title={lang === 'ar' ? 'محاكاة ازدحام قاعة توت عنخ آمون' : 'Simulate Tutankhamun Crowd Surge (Demo)'}
+            >
+              <Activity className="h-3 w-3 text-[#C8A25A]" />
+              <span>
+                {crowdScenario === 'tutankhamun_surge'
+                  ? lang === 'ar'
+                    ? 'هدوء الزحام'
+                    : 'Clear Crowd'
+                  : lang === 'ar'
+                    ? 'محاكاة زحام'
+                    : 'Crowd Sim'}
+              </span>
+            </button>
+            {isGroup && (
+              <button
+                type="button"
+                onClick={() => setHarmonySheetOpen(true)}
+                data-testid="button-group-harmony-pill"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#C8A25A]/15 hover:bg-[#C8A25A]/25 border border-[#C8A25A]/45 px-3 py-1.5 text-xs font-semibold text-[#E7D4B0] transition-colors"
+              >
+                <Users2 className="h-3.5 w-3.5 text-[#C8A25A]" />
+                <span>{lang === 'ar' ? `العائلة (${journey.members.length})` : `Group (${journey.members.length})`}</span>
+              </button>
+            )}
+          </div>
         </div>
         <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
           <div
@@ -675,7 +870,22 @@ export default function JourneyPage() {
                   : null;
                 return (
                   <div className="grid lg:grid-cols-12 gap-6 items-start">
-                    <div className="lg:col-span-8">
+                    <div className="lg:col-span-8 space-y-4">
+                      <CrowdRedistributionCard
+                        advisory={crowdAdvisory}
+                        activePendingForCurrentStop={activePendingRewardForCurrentStop}
+                        returnPrompt={returnPrompt}
+                        busy={crowdBusy}
+                        onAcceptOption={(opt) => void handleAcceptCrowdOption(opt)}
+                        onDecline={() => void handleDeclineCrowdOption()}
+                        onVerifyCheckin={(stopId) => void handleVerifyRewardCheckin(stopId)}
+                        onReturnToGallery={() => {
+                          setReturnPrompt(null);
+                          setView('map');
+                          setAutoStartMapNav(true);
+                        }}
+                        onOpenRewards={() => setRewardsDrawerOpen(true)}
+                      />
                       <ContextualJourneyStage
                         phase={resolvedPhase}
                         journey={journey}
@@ -905,6 +1115,15 @@ export default function JourneyPage() {
         {active && <StopDrawer key={active.stopId + (selectedMember ?? '')} js={active} journey={journey} initialMember={selectedMember} onClose={() => { setOpenStop(null); setSelectedMember(null); }} onUpdate={setJourney} onSwapTo={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })} />}
         {swapFor && <SwapSheet journey={journey} stopId={swapFor} onClose={() => setSwapFor(null)} onPick={(rid) => doReplan('swap_stop', { swapStopId: swapFor, replacementStopId: rid })} pending={replan.isPending} />}
       </AnimatePresence>
+
+      <GemRewardsDrawer
+        open={rewardsDrawerOpen}
+        wallet={rewardsWallet}
+        catalog={demoRewardsCatalog}
+        busy={crowdBusy}
+        onClose={() => setRewardsDrawerOpen(false)}
+        onRedeem={handleRedeemDemoReward}
+      />
 
       <JuryDemoModal
         open={juryModalOpen}

@@ -39,6 +39,19 @@ import {
   buildSmartDetourDeal,
   applySmartDetourDeal,
 } from '@api-lib/livingMosaicEngine';
+import {
+  SimulatedCrowdProvider,
+  createEmptyRewardsWallet,
+  evaluateCrowdRedistribution,
+  applyCrowdAlternativeToJourney,
+  registerPendingReward,
+  verifyAndAwardReward,
+  redeemDemoReward,
+  evaluateReturnToGalleryPrompt,
+  GEM_DEMO_REWARDS,
+  type CrowdDemoScenarioId,
+  type JourneyRewardsWallet,
+} from '@api-lib/crowdRewardsEngine';
 
 interface StoredDnaProfile {
   id: string;
@@ -83,6 +96,8 @@ interface PersistedState {
   profiles: Record<string, StoredDnaProfile>;
   journeys: Record<string, StoredJourneyRecord>;
   livingMosaic: Record<string, LivingMosaicJourneyState>;
+  rewardsWallets: Record<string, JourneyRewardsWallet>;
+  crowdScenarios: Record<string, CrowdDemoScenarioId>;
   ops: LivingMosaicOperationalMetrics;
 }
 
@@ -109,6 +124,8 @@ function loadState(): PersistedState {
         profiles: parsed.profiles ?? {},
         journeys: parsed.journeys ?? {},
         livingMosaic: parsed.livingMosaic ?? {},
+        rewardsWallets: parsed.rewardsWallets ?? {},
+        crowdScenarios: parsed.crowdScenarios ?? {},
         ops: { ...DEFAULT_OPS, ...(parsed.ops ?? {}) },
       };
     }
@@ -119,6 +136,8 @@ function loadState(): PersistedState {
     profiles: {},
     journeys: {},
     livingMosaic: {},
+    rewardsWallets: {},
+    crowdScenarios: {},
     ops: { ...DEFAULT_OPS },
   };
 }
@@ -151,6 +170,35 @@ function randomHex(byteLength: number): string {
     }
   }
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const staticCrowdProviders = new Map<string, SimulatedCrowdProvider>();
+
+function getStaticCrowdProvider(journeyId: string): SimulatedCrowdProvider {
+  let p = staticCrowdProviders.get(journeyId);
+  if (!p) {
+    const savedScenario = getState().crowdScenarios[journeyId] ?? 'normal';
+    p = new SimulatedCrowdProvider(savedScenario);
+    staticCrowdProviders.set(journeyId, p);
+  }
+  return p;
+}
+
+function getStaticRewardsWallet(journeyId: string, mode: 'solo' | 'group' = 'solo'): JourneyRewardsWallet {
+  const s = getState();
+  let w = s.rewardsWallets[journeyId];
+  if (!w) {
+    w = createEmptyRewardsWallet(journeyId, mode);
+    s.rewardsWallets[journeyId] = w;
+    saveState();
+  }
+  return w;
+}
+
+function saveStaticRewardsWallet(journeyId: string, wallet: JourneyRewardsWallet): void {
+  const s = getState();
+  s.rewardsWallets[journeyId] = wallet;
+  saveState();
 }
 
 function getLivingMosaicState(journeyId: string): LivingMosaicJourneyState {
@@ -833,6 +881,198 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
         eyesUpEngagementRate,
       },
     });
+  }
+
+  // GEM Rewards — Intelligent Crowd Redistribution static routes
+  const crowdStatusMatch = apiPath.match(/^\/journeys\/([^/]+)\/crowd-status(?:\?.*)?$/);
+  if (crowdStatusMatch && method === 'GET') {
+    const id = decodeURIComponent(crowdStatusMatch[1]);
+    const rec = getState().journeys[id];
+    if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
+    const provider = getStaticCrowdProvider(id);
+    const wallet = getStaticRewardsWallet(id, rec.journey.mode);
+    const urlObj = new URL(`https://local${apiPath}`);
+    const requestedStopId = urlObj.searchParams.get('stopId');
+    const active =
+      rec.journey.stops.find((s) => s.status === 'current') ??
+      rec.journey.stops.find((s) => s.status === 'upcoming');
+    const targetStopId = requestedStopId || active?.stop.id || 'tutankhamun-galleries';
+    const rawAdvisory = evaluateCrowdRedistribution(rec.journey, targetStopId, provider);
+    const dismissed = wallet.dismissedCongestionStopIds.includes(targetStopId);
+    const advisory =
+      dismissed && rawAdvisory.status === 'congested'
+        ? { ...rawAdvisory, status: 'clear' as const, options: [] }
+        : rawAdvisory;
+    const returnPrompt = evaluateReturnToGalleryPrompt(rec.journey, wallet, provider);
+    return jsonResponse({
+      scenario: provider.getScenario(),
+      isSimulated: provider.isSimulated,
+      targetStopId,
+      advisory,
+      returnPrompt,
+      wallet,
+      demoRewardsCatalog: GEM_DEMO_REWARDS,
+      snapshots: provider.getAllSnapshots(),
+    });
+  }
+
+  const crowdScenarioMatch = apiPath.match(/^\/journeys\/([^/]+)\/crowd-scenario$/);
+  if (crowdScenarioMatch && method === 'POST') {
+    const id = decodeURIComponent(crowdScenarioMatch[1]);
+    const rec = getState().journeys[id];
+    if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
+    const validScenarios: CrowdDemoScenarioId[] = [
+      'normal',
+      'tutankhamun_surge',
+      'tutankhamun_cleared',
+      'cafe_full_displacement_test',
+      'stale_data',
+    ];
+    const scenario = validScenarios.includes(body.scenario as CrowdDemoScenarioId)
+      ? (body.scenario as CrowdDemoScenarioId)
+      : 'tutankhamun_surge';
+    const provider = getStaticCrowdProvider(id);
+    provider.setScenario(scenario);
+    getState().crowdScenarios[id] = scenario;
+    const wallet = getStaticRewardsWallet(id, rec.journey.mode);
+    if (scenario === 'tutankhamun_surge' || scenario === 'cafe_full_displacement_test') {
+      saveStaticRewardsWallet(id, {
+        ...wallet,
+        dismissedCongestionStopIds: wallet.dismissedCongestionStopIds.filter(
+          (sid) => sid !== 'tutankhamun-galleries'
+        ),
+      });
+    } else {
+      saveState();
+    }
+    const active =
+      rec.journey.stops.find((s) => s.status === 'current') ??
+      rec.journey.stops.find((s) => s.status === 'upcoming');
+    const targetStopId =
+      typeof body.stopId === 'string'
+        ? body.stopId
+        : scenario === 'tutankhamun_surge' || scenario === 'cafe_full_displacement_test'
+          ? 'tutankhamun-galleries'
+          : active?.stop.id || 'tutankhamun-galleries';
+    const updatedWallet = getStaticRewardsWallet(id, rec.journey.mode);
+    const advisory = evaluateCrowdRedistribution(rec.journey, targetStopId, provider);
+    const returnPrompt = evaluateReturnToGalleryPrompt(rec.journey, updatedWallet, provider);
+    return jsonResponse({
+      scenario: provider.getScenario(),
+      isSimulated: provider.isSimulated,
+      targetStopId,
+      advisory,
+      returnPrompt,
+      wallet: updatedWallet,
+      demoRewardsCatalog: GEM_DEMO_REWARDS,
+      snapshots: provider.getAllSnapshots(),
+    });
+  }
+
+  const crowdAcceptMatch = apiPath.match(/^\/journeys\/([^/]+)\/crowd-redistribution\/accept$/);
+  if (crowdAcceptMatch && method === 'POST') {
+    const id = decodeURIComponent(crowdAcceptMatch[1]);
+    const rec = getState().journeys[id];
+    if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
+    const chosenStopId = typeof body.chosenStopId === 'string' ? body.chosenStopId : '';
+    const active =
+      rec.journey.stops.find((s) => s.status === 'current') ??
+      rec.journey.stops.find((s) => s.status === 'upcoming');
+    const targetStopId =
+      typeof body.targetStopId === 'string' ? body.targetStopId : active?.stop.id || 'tutankhamun-galleries';
+    const provider = getStaticCrowdProvider(id);
+    const advisory = evaluateCrowdRedistribution(rec.journey, targetStopId, provider);
+    const result = applyCrowdAlternativeToJourney(rec.journey, chosenStopId, advisory, provider);
+    if (!result.ok || !result.commitment) {
+      return jsonResponse({ error: result.error ?? 'Unable to apply alternative' }, 400);
+    }
+    let wallet = getStaticRewardsWallet(id, rec.journey.mode);
+    wallet = registerPendingReward(wallet, result.commitment);
+    saveStaticRewardsWallet(id, wallet);
+    rec.journey = result.updatedJourney;
+    rec.replanTriggers = [...rec.replanTriggers, 'crowd_redistribution_accepted'];
+    getState().ops.detoursOffered += 1;
+    getState().ops.detoursAccepted += 1;
+    getState().ops.minutesSavedTotal += advisory.crowd?.estimatedWaitMinutes ?? 15;
+    if (result.commitment.rewardType === 'cafe_break') {
+      getState().ops.commercialRedirections += 1;
+    }
+    saveState();
+    return jsonResponse({
+      ok: true,
+      journey: result.updatedJourney,
+      commitment: result.commitment,
+      wallet,
+      explanationEn: result.explanationEn,
+      explanationAr: result.explanationAr,
+      revisitRescheduled: result.revisitRescheduled,
+    });
+  }
+
+  const crowdDeclineMatch = apiPath.match(/^\/journeys\/([^/]+)\/crowd-redistribution\/decline$/);
+  if (crowdDeclineMatch && method === 'POST') {
+    const id = decodeURIComponent(crowdDeclineMatch[1]);
+    const rec = getState().journeys[id];
+    if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
+    const active =
+      rec.journey.stops.find((s) => s.status === 'current') ??
+      rec.journey.stops.find((s) => s.status === 'upcoming');
+    const targetStopId =
+      typeof body.targetStopId === 'string' ? body.targetStopId : active?.stop.id || 'tutankhamun-galleries';
+    const wallet = getStaticRewardsWallet(id, rec.journey.mode);
+    const nextWallet = wallet.dismissedCongestionStopIds.includes(targetStopId)
+      ? wallet
+      : {
+          ...wallet,
+          dismissedCongestionStopIds: [...wallet.dismissedCongestionStopIds, targetStopId],
+        };
+    saveStaticRewardsWallet(id, nextWallet);
+    return jsonResponse({ ok: true, wallet: nextWallet });
+  }
+
+  const rewardVerifyMatch = apiPath.match(/^\/journeys\/([^/]+)\/rewards\/verify-checkin$/);
+  if (rewardVerifyMatch && method === 'POST') {
+    const id = decodeURIComponent(rewardVerifyMatch[1]);
+    const rec = getState().journeys[id];
+    if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
+    const stopId = typeof body.stopId === 'string' ? body.stopId : '';
+    const bypassCooldownForDemo = body.bypassCooldownForDemo === true;
+    const wallet = getStaticRewardsWallet(id, rec.journey.mode);
+    const result = verifyAndAwardReward(wallet, stopId, { bypassCooldownForDemo });
+    if (!result.ok) {
+      return jsonResponse(result, 400);
+    }
+    saveStaticRewardsWallet(id, result.wallet);
+    const provider = getStaticCrowdProvider(id);
+    provider.releaseRedirectSlot(stopId);
+    rec.journey = applyStopInteraction(rec.journey, stopId, 'complete').journey;
+    saveState();
+    const returnPrompt = evaluateReturnToGalleryPrompt(rec.journey, result.wallet, provider);
+    return jsonResponse({
+      ok: true,
+      awarded: result.awarded,
+      pointsAwarded: result.pointsAwarded,
+      wallet: result.wallet,
+      journey: rec.journey,
+      returnPrompt,
+      messageEn: result.messageEn,
+      messageAr: result.messageAr,
+    });
+  }
+
+  const rewardRedeemMatch = apiPath.match(/^\/journeys\/([^/]+)\/rewards\/redeem$/);
+  if (rewardRedeemMatch && method === 'POST') {
+    const id = decodeURIComponent(rewardRedeemMatch[1]);
+    const rec = getState().journeys[id];
+    if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
+    const rewardOfferId = typeof body.rewardOfferId === 'string' ? body.rewardOfferId : '';
+    const wallet = getStaticRewardsWallet(id, rec.journey.mode);
+    const result = redeemDemoReward(wallet, rewardOfferId);
+    if (!result.ok) {
+      return jsonResponse(result, 400);
+    }
+    saveStaticRewardsWallet(id, result.wallet);
+    return jsonResponse(result);
   }
 
   return jsonResponse({ error: `Not found: ${method} ${apiPath}` }, 404);

@@ -25,6 +25,18 @@ import {
   recommendContextualAmenities,
 } from '@api-lib/gemExperiences';
 import { compareWithStandardTour } from '@api-lib/personalizationProof';
+import {
+  SimulatedCrowdProvider,
+  createEmptyRewardsWallet,
+  evaluateCrowdRedistribution,
+  applyCrowdAlternativeToJourney,
+  registerPendingReward,
+  verifyAndAwardReward,
+  evaluateReturnToGalleryPrompt,
+  type CrowdRedistributionAdvisory,
+  type JourneyRewardsWallet,
+  type ReturnToGalleryPrompt,
+} from '@api-lib/crowdRewardsEngine';
 import { computeEmergencySafeRoute } from '@/lib/museumGraph3D';
 import { cacheJourney, setSession } from '@/lib/gem';
 import { useI18n } from '@/lib/i18n';
@@ -153,6 +165,16 @@ export function FeatureShowcaseTour() {
     exitSummary: string;
     medicalSummary: string;
   } | null>(null);
+  const [crowdDemo, setCrowdDemo] = useState<{
+    johnJourney: JourneyData;
+    samehJourney: JourneyData;
+    johnAdvisory: CrowdRedistributionAdvisory;
+    samehAdvisory: CrowdRedistributionAdvisory;
+    johnWallet: JourneyRewardsWallet;
+    johnAfterJourney: JourneyData | null;
+    johnReturnPrompt: ReturnToGalleryPrompt | null;
+    step: 'surge' | 'completed_and_cleared';
+  } | null>(null);
 
   const openJourneyLive = (j: JourneyData) => {
     cacheJourney(j as unknown as Parameters<typeof cacheJourney>[0]);
@@ -240,6 +262,52 @@ export function FeatureShowcaseTour() {
       restroomName: restroom ? `${restroom.nameEn} (${restroom.locationEn})` : 'Accessible Restroom (L1)',
       exitSummary: `~${exitR.estimatedMinutes}m (${Math.round(exitR.totalMeters)}m, step-free)`,
       medicalSummary: `~${medR.estimatedMinutes}m (${Math.round(medR.totalMeters)}m, step-free)`,
+    });
+  };
+
+  const runCrowdRewardsDemo = () => {
+    const johnJourney = makeJohnFamilyJourney();
+    const samehJourney = makeSamehJourney();
+    const provider = new SimulatedCrowdProvider('tutankhamun_surge');
+    const johnAdvisory = evaluateCrowdRedistribution(johnJourney, 'tutankhamun-galleries', provider);
+    const samehAdvisory = evaluateCrowdRedistribution(samehJourney, 'tutankhamun-galleries', provider);
+    const johnWallet = createEmptyRewardsWallet(johnJourney.id, 'group');
+    setCrowdDemo({
+      johnJourney,
+      samehJourney,
+      johnAdvisory,
+      samehAdvisory,
+      johnWallet,
+      johnAfterJourney: null,
+      johnReturnPrompt: null,
+      step: 'surge',
+    });
+  };
+
+  const completeJohnCafeBreakDemo = () => {
+    if (!crowdDemo) return;
+    const provider = new SimulatedCrowdProvider('tutankhamun_surge');
+    const cafeOpt = crowdDemo.johnAdvisory.options.find((o) => o.kind === 'cafe_break');
+    if (!cafeOpt?.stopId) return;
+    const applied = applyCrowdAlternativeToJourney(
+      crowdDemo.johnJourney,
+      cafeOpt.stopId,
+      crowdDemo.johnAdvisory,
+      provider
+    );
+    if (!applied.ok || !applied.commitment) return;
+    let wallet = registerPendingReward(crowdDemo.johnWallet, applied.commitment);
+    const verified = verifyAndAwardReward(wallet, cafeOpt.stopId, { bypassCooldownForDemo: true });
+    wallet = verified.wallet;
+    const afterCompleted = applyStopInteraction(applied.updatedJourney, cafeOpt.stopId, 'complete').journey;
+    provider.setScenario('tutankhamun_cleared');
+    const returnPrompt = evaluateReturnToGalleryPrompt(afterCompleted, wallet, provider);
+    setCrowdDemo({
+      ...crowdDemo,
+      johnWallet: wallet,
+      johnAfterJourney: afterCompleted,
+      johnReturnPrompt: returnPrompt,
+      step: 'completed_and_cleared',
     });
   };
 
@@ -510,6 +578,122 @@ export function FeatureShowcaseTour() {
             </button>
           )}
         </div>
+      </div>
+
+      {/* 7. GEM Rewards — Intelligent Crowd Redistribution (John & Family vs Sameh 90m) */}
+      <div className="mt-4 rounded-2xl bg-[#1C2024] border border-[#C9A45C]/35 p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[#C9A45C] text-xs font-mono uppercase tracking-wider">
+              <Sparkles className="h-4 w-4" /> 07 · GEM Rewards — Intelligent Crowd Redistribution
+            </div>
+            <h3 className="font-display text-xl text-[#F3ECE1]">
+              Turn Waiting Time Into Discovery Time (John &amp; Family vs. Sameh 90m)
+            </h3>
+            <p className="text-xs text-[#B49A76] max-w-3xl leading-relaxed">
+              Live engine comparison using a simulated Tutankhamun crowd surge (93% full, ~26m wait): John&apos;s family receives a capacity-checked café break (+50 GEM Points on verified check-in), while Sameh (90 min solo) skips the long café break to protect his schedule and receives a nearby low-crowd gallery (+30 pts).
+            </p>
+          </div>
+          {!crowdDemo && (
+            <button
+              type="button"
+              onClick={runCrowdRewardsDemo}
+              data-testid="tour-run-crowd-rewards"
+              className="rounded-full bg-[#C9A45C] text-[#141719] px-4 py-2 text-xs font-bold hover:bg-[#D8B46C] inline-flex items-center gap-1.5"
+            >
+              Simulate Tutankhamun Crowd Surge <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {crowdDemo && (
+          <div className="grid md:grid-cols-2 gap-4" data-testid="tour-crowd-rewards-result">
+            {/* John & Family */}
+            <div className="rounded-xl bg-[#141719] border border-[#C9A45C]/30 p-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#F3ECE1]">John &amp; Family (Group · 120m)</span>
+                <span className="rounded-full bg-[#C9A45C]/20 border border-[#C9A45C]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#E8C97E]">
+                  Shared Balance: {crowdDemo.johnWallet.balance} GEM pts
+                </span>
+              </div>
+              <div className="text-[#CFC5B4]">
+                Options offered: {crowdDemo.johnAdvisory.options.map((o) => `${o.optionCode}: ${o.titleEn}${o.pointsReward ? ` (+${o.pointsReward})` : ''}`).join(' · ')}
+              </div>
+              {crowdDemo.step === 'surge' ? (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={completeJohnCafeBreakDemo}
+                    data-testid="tour-complete-john-cafe"
+                    className="rounded-full bg-[#C9A45C] text-[#141719] px-3.5 py-1.5 text-[11px] font-bold hover:bg-[#D8B46C]"
+                  >
+                    Accept Café Break → Verify Check-In (+50 pts)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cacheJourney(crowdDemo.johnJourney as unknown as Parameters<typeof cacheJourney>[0]);
+                      nav(`/journey/${crowdDemo.johnJourney.id}?crowd=tutankhamun_surge`);
+                    }}
+                    className="rounded-full border border-[#C9A45C]/45 text-[#E8DDC8] px-3.5 py-1.5 text-[11px] font-semibold hover:bg-[#C9A45C]/15"
+                  >
+                    Open Live Surge in App ↗
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5 rounded-lg bg-emerald-500/10 border border-emerald-400/30 p-2.5 text-[11px]">
+                  <div className="text-emerald-300 font-semibold">
+                    ✓ Break verified · +50 GEM Points awarded (Shared Family Balance)
+                  </div>
+                  {crowdDemo.johnReturnPrompt && (
+                    <div className="text-[#E8DDC8]">
+                      Crowd cleared: {crowdDemo.johnReturnPrompt.messageEn}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (crowdDemo.johnAfterJourney) {
+                        openJourneyLive(crowdDemo.johnAfterJourney);
+                      }
+                    }}
+                    className="mt-1 rounded-full bg-emerald-400/90 text-[#0C1713] px-3 py-1 text-[11px] font-bold"
+                  >
+                    Continue Family Journey ↗
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Sameh (Solo 90m) */}
+            <div className="rounded-xl bg-[#141719] border border-white/15 p-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#F3ECE1]">Sameh (Solo · 90m Tight Schedule)</span>
+                <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-[#CFC5B4]">
+                  Time-Budget Guard Active
+                </span>
+              </div>
+              {crowdDemo.samehAdvisory.timeBudgetNoteEn && (
+                <div className="rounded-lg bg-[#C9A45C]/10 border border-[#C9A45C]/25 px-2.5 py-1.5 text-[11px] text-[#E8D5AE]">
+                  {crowdDemo.samehAdvisory.timeBudgetNoteEn}
+                </div>
+              )}
+              <div className="text-[#CFC5B4]">
+                Options offered: {crowdDemo.samehAdvisory.options.map((o) => `${o.optionCode}: ${o.titleEn}${o.pointsReward ? ` (+${o.pointsReward})` : ''}`).join(' · ')}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  cacheJourney(crowdDemo.samehJourney as unknown as Parameters<typeof cacheJourney>[0]);
+                  nav(`/journey/${crowdDemo.samehJourney.id}?crowd=tutankhamun_surge`);
+                }}
+                className="rounded-full border border-[#C9A45C]/45 text-[#E8DDC8] px-3.5 py-1.5 text-[11px] font-semibold hover:bg-[#C9A45C]/15"
+              >
+                Open Sameh&apos;s Live Surge in App ↗
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -2,6 +2,11 @@ import { eq } from "drizzle-orm";
 import { db, hasDatabase, dnaProfilesTable, journeysTable } from "@workspace/db";
 import type { DnaVector } from "./gemData";
 import type { JourneyData } from "./journeyEngine";
+import {
+  SimulatedCrowdProvider,
+  createEmptyRewardsWallet,
+  type JourneyRewardsWallet,
+} from "./crowdRewardsEngine";
 
 export interface StoredDnaProfile {
   id: string;
@@ -46,6 +51,37 @@ export interface LivingMosaicOperationalMetrics {
 }
 
 const livingMosaicStateByJourney = new Map<string, LivingMosaicJourneyState>();
+const rewardsWalletByJourney = new Map<string, JourneyRewardsWallet>();
+const crowdProviderByJourney = new Map<string, SimulatedCrowdProvider>();
+
+export function getRewardsWallet(
+  journeyId: string,
+  mode: "solo" | "group" = "solo"
+): JourneyRewardsWallet {
+  let wallet = rewardsWalletByJourney.get(journeyId);
+  if (!wallet) {
+    wallet = createEmptyRewardsWallet(journeyId, mode);
+    rewardsWalletByJourney.set(journeyId, wallet);
+  }
+  return wallet;
+}
+
+export function saveRewardsWallet(
+  journeyId: string,
+  wallet: JourneyRewardsWallet
+): JourneyRewardsWallet {
+  rewardsWalletByJourney.set(journeyId, wallet);
+  return wallet;
+}
+
+export function getCrowdProvider(journeyId: string): SimulatedCrowdProvider {
+  let provider = crowdProviderByJourney.get(journeyId);
+  if (!provider) {
+    provider = new SimulatedCrowdProvider("normal");
+    crowdProviderByJourney.set(journeyId, provider);
+  }
+  return provider;
+}
 const operationalMetrics: LivingMosaicOperationalMetrics = {
   detoursOffered: 14,
   detoursAccepted: 11,

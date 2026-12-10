@@ -55,7 +55,20 @@ import {
   updateJourneyRecord,
   getLivingMosaicState,
   recordOperationalMetric,
+  getRewardsWallet,
+  saveRewardsWallet,
+  getCrowdProvider,
 } from "../lib/store";
+import {
+  evaluateCrowdRedistribution,
+  applyCrowdAlternativeToJourney,
+  registerPendingReward,
+  verifyAndAwardReward,
+  redeemDemoReward,
+  evaluateReturnToGalleryPrompt,
+  GEM_DEMO_REWARDS,
+  type CrowdDemoScenarioId,
+} from "../lib/crowdRewardsEngine";
 import { resolveEffectiveConstraints } from "../lib/scoringEngine";
 import {
   MUSEUM_STOPS,
@@ -651,6 +664,232 @@ router.post("/journeys/:id/living-mosaic/detour-deal", async (req, res): Promise
   await updateJourneyRecord(ctx.journey.id, updated, [...ctx.replanTriggers, "smart_detour_accepted"]);
 
   res.json({ deal, accepted: true, journey: updated });
+});
+
+// ---------------------------------------------------------------------------
+// GEM Rewards — Intelligent Crowd Redistribution Routes
+// ---------------------------------------------------------------------------
+
+function resolveNextCongestionTarget(journey: JourneyData, explicitStopId?: string | null): string {
+  if (explicitStopId) return explicitStopId;
+  const active =
+    journey.stops.find((s) => s.status === "current") ??
+    journey.stops.find((s) => s.status === "upcoming");
+  return active?.stop.id ?? "tutankhamun-galleries";
+}
+
+router.get("/journeys/:id/crowd-status", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const provider = getCrowdProvider(ctx.journey.id);
+  const wallet = getRewardsWallet(ctx.journey.id, ctx.journey.mode);
+  const requestedStopId =
+    typeof req.query.stopId === "string" ? req.query.stopId : null;
+  const targetStopId = resolveNextCongestionTarget(ctx.journey, requestedStopId);
+  const rawAdvisory = evaluateCrowdRedistribution(ctx.journey, targetStopId, provider);
+  const dismissed = wallet.dismissedCongestionStopIds.includes(targetStopId);
+  const advisory = dismissed && rawAdvisory.status === "congested"
+    ? { ...rawAdvisory, status: "clear" as const, options: [] }
+    : rawAdvisory;
+  const returnPrompt = evaluateReturnToGalleryPrompt(ctx.journey, wallet, provider);
+
+  res.json({
+    scenario: provider.getScenario(),
+    isSimulated: provider.isSimulated,
+    targetStopId,
+    advisory,
+    returnPrompt,
+    wallet,
+    demoRewardsCatalog: GEM_DEMO_REWARDS,
+    snapshots: provider.getAllSnapshots(),
+  });
+});
+
+router.post("/journeys/:id/crowd-scenario", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const validScenarios: CrowdDemoScenarioId[] = [
+    "normal",
+    "tutankhamun_surge",
+    "tutankhamun_cleared",
+    "cafe_full_displacement_test",
+    "stale_data",
+  ];
+  const scenario = validScenarios.includes(req.body?.scenario)
+    ? (req.body.scenario as CrowdDemoScenarioId)
+    : "tutankhamun_surge";
+
+  const provider = getCrowdProvider(ctx.journey.id);
+  provider.setScenario(scenario);
+
+  // If a surge scenario is triggered, clear prior dismissal for Tutankhamun so the jury sees it cleanly
+  const wallet = getRewardsWallet(ctx.journey.id, ctx.journey.mode);
+  if (scenario === "tutankhamun_surge" || scenario === "cafe_full_displacement_test") {
+    const cleaned = {
+      ...wallet,
+      dismissedCongestionStopIds: wallet.dismissedCongestionStopIds.filter(
+        (id) => id !== "tutankhamun-galleries"
+      ),
+    };
+    saveRewardsWallet(ctx.journey.id, cleaned);
+  }
+
+  const targetStopId =
+    typeof req.body?.stopId === "string"
+      ? req.body.stopId
+      : scenario === "tutankhamun_surge" || scenario === "cafe_full_displacement_test"
+        ? "tutankhamun-galleries"
+        : resolveNextCongestionTarget(ctx.journey);
+
+  const updatedWallet = getRewardsWallet(ctx.journey.id, ctx.journey.mode);
+  const advisory = evaluateCrowdRedistribution(ctx.journey, targetStopId, provider);
+  const returnPrompt = evaluateReturnToGalleryPrompt(ctx.journey, updatedWallet, provider);
+
+  res.json({
+    scenario: provider.getScenario(),
+    isSimulated: provider.isSimulated,
+    targetStopId,
+    advisory,
+    returnPrompt,
+    wallet: updatedWallet,
+    demoRewardsCatalog: GEM_DEMO_REWARDS,
+    snapshots: provider.getAllSnapshots(),
+  });
+});
+
+router.post("/journeys/:id/crowd-redistribution/accept", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const chosenStopId = typeof req.body?.chosenStopId === "string" ? req.body.chosenStopId : "";
+  const targetStopId = resolveNextCongestionTarget(
+    ctx.journey,
+    typeof req.body?.targetStopId === "string" ? req.body.targetStopId : null
+  );
+  const provider = getCrowdProvider(ctx.journey.id);
+  const advisory = evaluateCrowdRedistribution(ctx.journey, targetStopId, provider);
+  const result = applyCrowdAlternativeToJourney(ctx.journey, chosenStopId, advisory, provider);
+
+  if (!result.ok || !result.commitment) {
+    res.status(400).json({ error: result.error ?? "Unable to apply alternative" });
+    return;
+  }
+
+  let wallet = getRewardsWallet(ctx.journey.id, ctx.journey.mode);
+  wallet = registerPendingReward(wallet, result.commitment);
+  saveRewardsWallet(ctx.journey.id, wallet);
+
+  await updateJourneyRecord(
+    ctx.journey.id,
+    result.updatedJourney,
+    [...ctx.replanTriggers, "crowd_redistribution_accepted"]
+  );
+  recordOperationalMetric({
+    detoursOffered: 1,
+    detoursAccepted: 1,
+    minutesSavedTotal: advisory.crowd?.estimatedWaitMinutes ?? 15,
+    commercialRedirections: result.commitment.rewardType === "cafe_break" ? 1 : 0,
+  });
+
+  res.json({
+    ok: true,
+    journey: result.updatedJourney,
+    commitment: result.commitment,
+    wallet,
+    explanationEn: result.explanationEn,
+    explanationAr: result.explanationAr,
+    revisitRescheduled: result.revisitRescheduled,
+  });
+});
+
+router.post("/journeys/:id/crowd-redistribution/decline", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const targetStopId = resolveNextCongestionTarget(
+    ctx.journey,
+    typeof req.body?.targetStopId === "string" ? req.body.targetStopId : null
+  );
+  const wallet = getRewardsWallet(ctx.journey.id, ctx.journey.mode);
+  const nextWallet = wallet.dismissedCongestionStopIds.includes(targetStopId)
+    ? wallet
+    : {
+        ...wallet,
+        dismissedCongestionStopIds: [...wallet.dismissedCongestionStopIds, targetStopId],
+      };
+  saveRewardsWallet(ctx.journey.id, nextWallet);
+  res.json({ ok: true, wallet: nextWallet });
+});
+
+router.post("/journeys/:id/rewards/verify-checkin", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const stopId = typeof req.body?.stopId === "string" ? req.body.stopId : "";
+  const bypassCooldownForDemo = req.body?.bypassCooldownForDemo === true;
+  const wallet = getRewardsWallet(ctx.journey.id, ctx.journey.mode);
+  const result = verifyAndAwardReward(wallet, stopId, { bypassCooldownForDemo });
+
+  if (!result.ok) {
+    res.status(400).json({
+      ok: false,
+      awarded: false,
+      pointsAwarded: 0,
+      wallet: result.wallet,
+      messageEn: result.messageEn,
+      messageAr: result.messageAr,
+    });
+    return;
+  }
+
+  saveRewardsWallet(ctx.journey.id, result.wallet);
+  const provider = getCrowdProvider(ctx.journey.id);
+  provider.releaseRedirectSlot(stopId);
+
+  // Also mark the alternative stop completed in the journey if not already completed
+  const updatedJourney = applyStopInteraction(ctx.journey, stopId, "complete").journey;
+  await updateJourneyRecord(ctx.journey.id, updatedJourney);
+
+  const returnPrompt = evaluateReturnToGalleryPrompt(updatedJourney, result.wallet, provider);
+  res.json({
+    ok: true,
+    awarded: result.awarded,
+    pointsAwarded: result.pointsAwarded,
+    wallet: result.wallet,
+    journey: updatedJourney,
+    returnPrompt,
+    messageEn: result.messageEn,
+    messageAr: result.messageAr,
+  });
+});
+
+router.post("/journeys/:id/rewards/redeem", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const rewardOfferId = typeof req.body?.rewardOfferId === "string" ? req.body.rewardOfferId : "";
+  const wallet = getRewardsWallet(ctx.journey.id, ctx.journey.mode);
+  const result = redeemDemoReward(wallet, rewardOfferId);
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
+  saveRewardsWallet(ctx.journey.id, result.wallet);
+  res.json(result);
 });
 
 router.get("/journeys/:id/keepsake", async (req, res): Promise<void> => {
