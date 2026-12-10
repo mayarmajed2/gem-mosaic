@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
-import { db, journeysTable } from "@workspace/db";
+import { journeysTable } from "@workspace/db";
 import {
   GenerateJourneyBody,
   GenerateJourneyResponse,
@@ -34,6 +33,27 @@ import {
   type EffectiveConstraints,
   type FeasibilityNotice,
 } from "../lib/journeyEngine";
+import { computeElasticRipple, type ElasticPulseInput } from "../lib/elasticEngine";
+import {
+  getAsymmetricTilesForStop,
+  getBestCuratedEchoForStop,
+  CURATED_MOOD_TAGS,
+} from "../lib/livingMosaicData";
+import {
+  buildElasticSplitOffer,
+  applyLiveDnaMutation,
+  buildSmartDetourDeal,
+  applySmartDetourDeal,
+} from "../lib/livingMosaicEngine";
+import type { LiveDnaInteractionType } from "../lib/dnaEngine";
+import { topDimensionOf } from "../lib/journeyEngine";
+import {
+  getJourneyRowOrRecord,
+  insertJourneyRecord,
+  updateJourneyRecord,
+  getLivingMosaicState,
+  recordOperationalMetric,
+} from "../lib/store";
 import { resolveEffectiveConstraints } from "../lib/scoringEngine";
 import {
   MUSEUM_STOPS,
@@ -44,6 +64,45 @@ import {
 } from "../lib/gemData";
 
 const router: IRouter = Router();
+
+const VALID_DIMS = new Set([
+  "monumentality",
+  "artisticDetail",
+  "mystery",
+  "humanStories",
+  "powerRoyalty",
+  "engineeringInnovation",
+]);
+
+function parseElasticPulseBody(raw: unknown): { ok: true; data: ElasticPulseInput } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "Invalid elastic pulse payload" };
+  }
+  const obj = raw as Record<string, unknown>;
+  const data: ElasticPulseInput = {};
+  if (typeof obj.remainingMinutesTarget === "number" && Number.isFinite(obj.remainingMinutesTarget)) {
+    data.remainingMinutesTarget = Math.max(15, Math.min(360, obj.remainingMinutesTarget));
+  }
+  if (typeof obj.lingeredMinutes === "number" && Number.isFinite(obj.lingeredMinutes)) {
+    data.lingeredMinutes = Math.max(0, Math.min(180, obj.lingeredMinutes));
+  }
+  if (typeof obj.energyLevel === "number" && Number.isFinite(obj.energyLevel)) {
+    data.energyLevel = Math.max(10, Math.min(100, obj.energyLevel));
+  }
+  if (obj.crowdSensitivity === "normal" || obj.crowdSensitivity === "avoid_crowds") {
+    data.crowdSensitivity = obj.crowdSensitivity;
+  }
+  if (typeof obj.curiosityBoostDimension === "string" && VALID_DIMS.has(obj.curiosityBoostDimension)) {
+    data.curiosityBoostDimension = obj.curiosityBoostDimension as ElasticPulseInput["curiosityBoostDimension"];
+  }
+  if (obj.paceOverride === "gentle" || obj.paceOverride === "moderate" || obj.paceOverride === "brisk") {
+    data.paceOverride = obj.paceOverride;
+  }
+  if (typeof obj.preview === "boolean") {
+    data.preview = obj.preview;
+  }
+  return { ok: true, data };
+}
 
 const CATALOG_FLOOR_BY_ID = new Map<string, FloorId>(
   MUSEUM_STOPS.map((stop) => [stop.id, stop.floorId])
@@ -120,6 +179,27 @@ function rowToJourney(row: typeof journeysTable.$inferSelect): JourneyData {
   };
 }
 
+async function loadJourneyContext(id: string): Promise<{
+  journey: JourneyData;
+  replanTriggers: string[];
+  chapterTwoCode: string;
+} | null> {
+  const found = await getJourneyRowOrRecord(id);
+  if (!found) return null;
+  if (found.kind === "db") {
+    return {
+      journey: rowToJourney(found.row),
+      replanTriggers: found.row.replanTriggers ?? [],
+      chapterTwoCode: found.row.chapterTwoCode,
+    };
+  }
+  return {
+    journey: found.record.journey,
+    replanTriggers: found.record.replanTriggers,
+    chapterTwoCode: found.record.chapterTwoCode,
+  };
+}
+
 router.post("/journeys/generate", async (req, res): Promise<void> => {
   const parsed = GenerateJourneyBody.safeParse(req.body);
   if (!parsed.success) {
@@ -147,33 +227,7 @@ router.post("/journeys/generate", async (req, res): Promise<void> => {
     completedStopIds: parsed.data.completedStopIds ?? [],
   });
 
-  await db.insert(journeysTable).values({
-    id: journey.id,
-    mode: journey.mode,
-    visitMode: journey.visitMode,
-    visitorContext: journey.visitorContext as Record<string, unknown>,
-    preferredContentDepth: journey.preferredContentDepth,
-    effectiveConstraints: journey.effectiveConstraints as unknown as Record<string, unknown>,
-    completedHistoryStopIds: journey.completedHistoryStopIds,
-    feasibilityNotices: journey.feasibilityNotices,
-    entryGate: journey.entryGate,
-    availableMinutes: journey.availableMinutes,
-    totalPlannedMinutes: journey.totalPlannedMinutes,
-    previousVisits: journey.previousVisits,
-    accessibility: journey.accessibility as unknown as Record<string, unknown>,
-    narrativeThread: journey.narrativeThread,
-    members: journey.members,
-    initialVector: journey.initialVector,
-    evolvedVector: journey.evolvedVector,
-    stops: journey.stops,
-    discoveryBalance: journey.discoveryBalance,
-    fairnessScores: journey.fairnessScores,
-    fairnessHarmonyIndex: journey.fairnessHarmonyIndex,
-    replanCount: journey.replanCount,
-    lastReplanReason: journey.lastReplanReason,
-    replanTriggers: [],
-    chapterTwoCode,
-  });
+  await insertJourneyRecord({ journey, chapterTwoCode, replanTriggers: [] });
 
   res.status(201).json(GenerateJourneyResponse.parse(journey));
 });
@@ -185,13 +239,51 @@ router.get("/journeys/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const [row] = await db.select().from(journeysTable).where(eq(journeysTable.id, params.data.id));
-  if (!row) {
+  const ctx = await loadJourneyContext(params.data.id);
+  if (!ctx) {
     res.status(404).json({ error: "Journey not found" });
     return;
   }
 
-  res.json(GetJourneyResponse.parse(rowToJourney(row)));
+  res.json(GetJourneyResponse.parse(ctx.journey));
+});
+
+router.post("/journeys/:id/elastic", async (req, res): Promise<void> => {
+  const params = GetJourneyParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const body = parseElasticPulseBody(req.body);
+  if (!body.ok) {
+    res.status(400).json({ error: body.error });
+    return;
+  }
+
+  const ctx = await loadJourneyContext(params.data.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+
+  const result = computeElasticRipple(ctx.journey, body.data);
+
+  if (!body.data.preview) {
+    const triggerLabel =
+      body.data.crowdSensitivity === "avoid_crowds"
+        ? "elastic_avoid_crowds"
+        : (body.data.energyLevel ?? 100) <= 45
+          ? "elastic_low_energy"
+          : body.data.curiosityBoostDimension
+            ? `elastic_curiosity_${body.data.curiosityBoostDimension}`
+            : "elastic_time_ripple";
+    await updateJourneyRecord(params.data.id, result.proposedJourney, [
+      ...ctx.replanTriggers,
+      triggerLabel,
+    ]);
+  }
+
+  res.json(result);
 });
 
 router.post("/journeys/:id/replan/preview", async (req, res): Promise<void> => {
@@ -206,14 +298,13 @@ router.post("/journeys/:id/replan/preview", async (req, res): Promise<void> => {
     return;
   }
 
-  const [row] = await db.select().from(journeysTable).where(eq(journeysTable.id, params.data.id));
-  if (!row) {
+  const ctx = await loadJourneyContext(params.data.id);
+  if (!ctx) {
     res.status(404).json({ error: "Journey not found" });
     return;
   }
 
-  const current = rowToJourney(row);
-  const { proposedJourney, preview } = previewDynamicReplan(current, body.data);
+  const { proposedJourney, preview } = previewDynamicReplan(ctx.journey, body.data);
 
   res.json(PreviewReplanJourneyResponse.parse({ proposedJourney, preview }));
 });
@@ -230,42 +321,21 @@ router.post("/journeys/:id/replan", async (req, res): Promise<void> => {
     return;
   }
 
-  const [row] = await db.select().from(journeysTable).where(eq(journeysTable.id, params.data.id));
-  if (!row) {
+  const ctx = await loadJourneyContext(params.data.id);
+  if (!ctx) {
     res.status(404).json({ error: "Journey not found" });
     return;
   }
 
-  const current = rowToJourney(row);
-  const { proposedJourney: updated, preview } = previewDynamicReplan(current, body.data);
+  const { proposedJourney: updated, preview } = previewDynamicReplan(ctx.journey, body.data);
 
-  // If preview=true, return proposed journey + preview diff without mutating DB
   if (body.data.preview) {
     res.json(ReplanJourneyResponse.parse({ ...updated, replanPreview: preview }));
     return;
   }
 
-  const triggers = [...(row.replanTriggers ?? []), body.data.trigger];
-
-  await db
-    .update(journeysTable)
-    .set({
-      visitMode: updated.visitMode,
-      preferredContentDepth: updated.preferredContentDepth,
-      accessibility: updated.accessibility as unknown as Record<string, unknown>,
-      effectiveConstraints: updated.effectiveConstraints as unknown as Record<string, unknown>,
-      feasibilityNotices: updated.feasibilityNotices,
-      availableMinutes: updated.availableMinutes,
-      totalPlannedMinutes: updated.totalPlannedMinutes,
-      stops: updated.stops,
-      discoveryBalance: updated.discoveryBalance,
-      fairnessScores: updated.fairnessScores,
-      fairnessHarmonyIndex: updated.fairnessHarmonyIndex,
-      replanCount: updated.replanCount,
-      lastReplanReason: updated.lastReplanReason,
-      replanTriggers: triggers,
-    })
-    .where(eq(journeysTable.id, params.data.id));
+  const triggers = [...ctx.replanTriggers, body.data.trigger];
+  await updateJourneyRecord(params.data.id, updated, triggers);
 
   res.json(ReplanJourneyResponse.parse(updated));
 });
@@ -282,31 +352,186 @@ router.post("/journeys/:id/stops/:stopId/interact", async (req, res): Promise<vo
     return;
   }
 
-  const [row] = await db.select().from(journeysTable).where(eq(journeysTable.id, params.data.id));
-  if (!row) {
+  const ctx = await loadJourneyContext(params.data.id);
+  if (!ctx) {
     res.status(404).json({ error: "Journey not found" });
     return;
   }
 
-  const current = rowToJourney(row);
-  const exists = current.stops.some((s) => s.stopId === params.data.stopId);
+  const exists = ctx.journey.stops.some((s) => s.stopId === params.data.stopId);
   if (!exists) {
     res.status(404).json({ error: "Stop not found in this journey" });
     return;
   }
 
-  const result = applyStopInteraction(current, params.data.stopId, body.data.action);
-
-  await db
-    .update(journeysTable)
-    .set({
-      evolvedVector: result.journey.evolvedVector,
-      stops: result.journey.stops,
-      discoveryBalance: result.journey.discoveryBalance,
-    })
-    .where(eq(journeysTable.id, params.data.id));
+  const result = applyStopInteraction(ctx.journey, params.data.stopId, body.data.action);
+  await updateJourneyRecord(params.data.id, result.journey);
 
   res.json(InteractWithStopResponse.parse(result));
+});
+
+router.get("/journeys/:id/living-mosaic", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+
+  const state = getLivingMosaicState(ctx.journey.id);
+  const topDim = topDimensionOf(ctx.journey.evolvedVector);
+
+  const tilesByStop: Record<string, ReturnType<typeof getAsymmetricTilesForStop>> = {};
+  const echoesByStop: Record<string, ReturnType<typeof getBestCuratedEchoForStop>> = {};
+
+  for (const js of ctx.journey.stops) {
+    tilesByStop[js.stopId] = getAsymmetricTilesForStop(js.stopId, js.stop.name, js.stop.arabicName);
+    echoesByStop[js.stopId] = getBestCuratedEchoForStop(js.stopId, js.stop.name, js.stop.arabicName, topDim);
+  }
+
+  const elasticSplitOffer = buildElasticSplitOffer(ctx.journey);
+
+  res.json({
+    journeyId: ctx.journey.id,
+    tilesByStop,
+    echoesByStop,
+    moodTags: CURATED_MOOD_TAGS,
+    elasticSplitOffer,
+    lockedTileStopIds: state.lockedTileStopIds,
+    passedEchoes: state.passedEchoes,
+    canUndoDnaShift: Boolean(state.lastPreMutationJourney),
+  });
+});
+
+router.post("/journeys/:id/living-mosaic/lock-tile", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const stopId = typeof req.body?.stopId === "string" ? req.body.stopId : "";
+  if (!stopId) {
+    res.status(400).json({ error: "stopId is required" });
+    return;
+  }
+
+  const state = getLivingMosaicState(ctx.journey.id);
+  if (!state.lockedTileStopIds.includes(stopId)) {
+    state.lockedTileStopIds.push(stopId);
+    recordOperationalMetric({ tilesLocked: 1 });
+  }
+
+  // Also stamp lookUpDone on the stop so keepsake and progress reflect it
+  const result = applyStopInteraction(ctx.journey, stopId, "lookup_done");
+  await updateJourneyRecord(ctx.journey.id, result.journey);
+
+  res.json({
+    lockedTileStopIds: state.lockedTileStopIds,
+    journey: result.journey,
+  });
+});
+
+router.post("/journeys/:id/living-mosaic/pass-echo", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const stopId = typeof req.body?.stopId === "string" ? req.body.stopId : "";
+  const echoId = typeof req.body?.echoId === "string" ? req.body.echoId : "";
+  const moodTag = typeof req.body?.moodTag === "string" ? req.body.moodTag : "awestruck";
+  if (!stopId || !echoId) {
+    res.status(400).json({ error: "stopId and echoId are required" });
+    return;
+  }
+
+  const state = getLivingMosaicState(ctx.journey.id);
+  if (!state.passedEchoes.some((e) => e.stopId === stopId)) {
+    state.passedEchoes.push({
+      stopId,
+      echoId,
+      moodTag,
+      passedAt: new Date().toISOString(),
+    });
+    recordOperationalMetric({ echoesPassed: 1 });
+  }
+  if (!state.lockedTileStopIds.includes(stopId)) {
+    state.lockedTileStopIds.push(stopId);
+  }
+
+  const result = applyStopInteraction(ctx.journey, stopId, "lookup_done");
+  await updateJourneyRecord(ctx.journey.id, result.journey);
+
+  res.json({
+    passedEchoes: state.passedEchoes,
+    lockedTileStopIds: state.lockedTileStopIds,
+    journey: result.journey,
+  });
+});
+
+router.post("/journeys/:id/living-mosaic/mutate-dna", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+
+  const state = getLivingMosaicState(ctx.journey.id);
+
+  if (req.body?.undo === true && state.lastPreMutationJourney) {
+    const restored = state.lastPreMutationJourney;
+    state.lastPreMutationJourney = null;
+    await updateJourneyRecord(ctx.journey.id, restored);
+    res.json({
+      undone: true,
+      journey: restored,
+      dnaShiftSummary: null,
+    });
+    return;
+  }
+
+  const stopId = typeof req.body?.stopId === "string" ? req.body.stopId : ctx.journey.stops[0]?.stopId ?? "";
+  const rawType = req.body?.interactionType;
+  const validTypes = new Set(["amazed", "deep_dive_opened", "extended_dwell", "skipped", "too_crowded"]);
+  const interactionType: LiveDnaInteractionType = validTypes.has(rawType) ? rawType : "amazed";
+
+  state.lastPreMutationJourney = ctx.journey;
+  const { updatedJourney, dnaShiftSummary } = applyLiveDnaMutation(ctx.journey, stopId, interactionType);
+  recordOperationalMetric({ dnaMutationsTriggered: 1 });
+  await updateJourneyRecord(ctx.journey.id, updatedJourney);
+
+  res.json({
+    undone: false,
+    journey: updatedJourney,
+    dnaShiftSummary,
+  });
+});
+
+router.post("/journeys/:id/living-mosaic/detour-deal", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+
+  const congestedStopId = typeof req.body?.congestedStopId === "string" ? req.body.congestedStopId : null;
+  const action = req.body?.action === "accept" ? "accept" : "preview";
+  const deal = buildSmartDetourDeal(ctx.journey, congestedStopId);
+
+  if (action === "preview") {
+    recordOperationalMetric({ detoursOffered: 1 });
+    res.json({ deal, accepted: false, journey: ctx.journey });
+    return;
+  }
+
+  const updated = applySmartDetourDeal(ctx.journey, deal);
+  recordOperationalMetric({
+    detoursAccepted: 1,
+    minutesSavedTotal: deal.minutesSaved,
+    commercialRedirections: deal.isCommercialOrAmenity ? 1 : 0,
+  });
+  await updateJourneyRecord(ctx.journey.id, updated, [...ctx.replanTriggers, "smart_detour_accepted"]);
+
+  res.json({ deal, accepted: true, journey: updated });
 });
 
 router.get("/journeys/:id/keepsake", async (req, res): Promise<void> => {
@@ -316,13 +541,13 @@ router.get("/journeys/:id/keepsake", async (req, res): Promise<void> => {
     return;
   }
 
-  const [row] = await db.select().from(journeysTable).where(eq(journeysTable.id, params.data.id));
-  if (!row) {
+  const ctx = await loadJourneyContext(params.data.id);
+  if (!ctx) {
     res.status(404).json({ error: "Journey not found" });
     return;
   }
 
-  const keepsake = buildMosaicKeepsake(rowToJourney(row), row.chapterTwoCode);
+  const keepsake = buildMosaicKeepsake(ctx.journey, ctx.chapterTwoCode);
   res.json(GetJourneyKeepsakeResponse.parse(keepsake));
 });
 

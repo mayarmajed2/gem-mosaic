@@ -72,35 +72,35 @@ export default function Home() {
     ? [
         {
           icon: Sparkles,
-          title: 'بصمة بصرية في ٣ نقرات',
-          desc: 'تختار الصور اللي بتشدك بدون استبيانات طويلة، ونبني لك مسارك فوراً.',
+          title: 'رحلة مرنة تتكيّف لحظياً',
+          desc: 'تأخرت عند توت عنخ آمون أو انخفضت طاقتك؟ مسارك يتكيّف فوراً بوضوح تام دون أن يفوتك وقت الخروج.',
         },
         {
           icon: Users,
           title: 'تناغم عادل للعائلة والأصدقاء',
-          desc: 'جهاز واحد يوازن اهتمامات الجميع ومحطات مشتركة بدون ما حد يطغى على التاني.',
+          desc: 'جهاز واحد يوازن اهتمامات الجميع ويحفظ حق كل فرد مع ضمان مسارات بدون سلالم عند الحاجة.',
         },
         {
           icon: Eye,
-          title: 'ارفع عينك · خريطة ٣D بدون سلالم',
-          desc: 'صور معالم حقيقية على مخطط المتحف، مع إرشاد صوتي وتحديات تخلي عينك على الأثر.',
+          title: 'بصمة بصرية سريعة بدون تسجيل',
+          desc: '٤ اختيارات بصرية سريعة تصمم مسارك الخاص مع خريطة واضحة وإرشاد صوتي يبقي عينك على الأثر.',
         },
       ]
     : [
         {
           icon: Sparkles,
-          title: '3-Tap Visual DNA',
-          desc: 'Pick what catches your eye in 15 seconds—no long surveys, no account needed.',
+          title: 'Living Elastic Journey',
+          desc: 'Lingered +20m at Tutankhamun, hit a crowd, or feeling tired? Your remaining route reflows live with transparent trade-offs.',
         },
         {
           icon: Users,
-          title: 'Fair Group Harmony',
-          desc: 'One shared phone balances every age and curiosity across one unified route.',
+          title: 'Fair Group & Step-Free Guarantees',
+          desc: 'One shared phone balances every age and locks verified step-free elevator access across every ripple.',
         },
         {
           icon: Eye,
-          title: 'Look Up · Step-Free 3D Map',
-          desc: 'Real GEM monuments on the floorplan with audio stories that keep your eyes on the art.',
+          title: '15-Second Visual DNA · Zero Login',
+          desc: 'Pick what catches your eye in 4 taps—get an offline-resilient GEM plan with audio stories and a real Chapter 2 QR.',
         },
       ];
 

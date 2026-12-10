@@ -12,7 +12,22 @@ export default function Insights() {
   const q = useGetAnalyticsSummary();
   if (q.isLoading) return <div className="mx-auto max-w-6xl px-5 py-10 grid md:grid-cols-4 gap-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton h-32" />)}</div>;
   if (q.isError || !q.data) return <ErrorPanel title={t('ins.unavailable')} onRetry={() => q.refetch()} />;
-  const a = q.data;
+  const a = q.data as typeof q.data & {
+    livingMosaicOps?: {
+      peakQueueDeflectionPercent: number;
+      detoursOffered: number;
+      detoursAccepted: number;
+      detourAcceptanceRate: number;
+      avgMinutesSavedPerDetour: number;
+      minutesSavedTotal: number;
+      commercialRedirections: number;
+      tilesLocked: number;
+      echoesPassed: number;
+      dnaMutationsTriggered: number;
+      eyesUpEngagementRate: number;
+    };
+  };
+  const ops = a.livingMosaicOps;
   const harmony = a.avgFairnessHarmony <= 1 ? a.avgFairnessHarmony * 100 : a.avgFairnessHarmony;
   const soloPct = a.totalJourneys ? (a.soloCount / a.totalJourneys) * 100 : 0;
   const stats = [
@@ -27,6 +42,34 @@ export default function Insights() {
     <div className="mx-auto max-w-6xl px-5 py-10">
       <SectionTitle eyebrow={t('ins.eyebrow')} title={t('ins.title')} sub={t('ins.sub')} />
       <div className="rounded-2xl bg-gold/10 border border-gold/40 p-4 flex gap-3 text-sm mb-8" data-testid="text-data-disclaimer"><Info className="h-4 w-4 text-gold shrink-0 mt-0.5" />{a.dataDisclaimer}</div>
+
+      {ops && (
+        <section className="mb-8 rounded-3xl lapis-panel p-6 space-y-4 border border-[hsl(39_80%_60%/0.35)]" data-testid="panel-living-mosaic-ops">
+          <div className="eyebrow text-[hsl(39_85%_72%)]">{t('lm.opsTitle')}</div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-white/10 border border-white/15 p-4">
+              <div className="text-[11px] text-white/75">Peak Queue Deflection</div>
+              <div className="font-display text-3xl text-[hsl(39_85%_72%)] mt-1">{ops.peakQueueDeflectionPercent}%</div>
+              <div className="text-[10px] text-white/65 mt-0.5">{ops.detoursAccepted}/{ops.detoursOffered} detours accepted</div>
+            </div>
+            <div className="rounded-2xl bg-white/10 border border-white/15 p-4">
+              <div className="text-[11px] text-white/75">Detour Acceptance & Saved</div>
+              <div className="font-display text-3xl text-white mt-1">{ops.detourAcceptanceRate}%</div>
+              <div className="text-[10px] text-white/65 mt-0.5">Avg {ops.avgMinutesSavedPerDetour} min saved/visitor</div>
+            </div>
+            <div className="rounded-2xl bg-white/10 border border-white/15 p-4">
+              <div className="text-[11px] text-white/75">Commercial & Amenity Uplift</div>
+              <div className="font-display text-3xl text-white mt-1">+{ops.commercialRedirections}</div>
+              <div className="text-[10px] text-white/65 mt-0.5">Cafés, Giza dining & HoloLens</div>
+            </div>
+            <div className="rounded-2xl bg-white/10 border border-white/15 p-4">
+              <div className="text-[11px] text-white/75">Eyes-Up Engagement</div>
+              <div className="font-display text-3xl text-[hsl(39_85%_72%)] mt-1">{ops.eyesUpEngagementRate}%</div>
+              <div className="text-[10px] text-white/65 mt-0.5">{ops.tilesLocked} tiles · {ops.echoesPassed} echoes</div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {stats.map(([l, v], i) => (

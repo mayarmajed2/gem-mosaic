@@ -399,3 +399,94 @@ export function deriveArchetype(vector: DnaVector, skipped = false): {
     topDimensions: [primary, secondary],
   };
 }
+
+export type LiveDnaInteractionType =
+  | "amazed"
+  | "deep_dive_opened"
+  | "extended_dwell"
+  | "skipped"
+  | "too_crowded";
+
+export interface DnaMutationResult {
+  updatedVector: DnaVector;
+  dimensionChanged: DnaDimensionKey;
+  dimensionLabelEn: string;
+  dimensionLabelAr: string;
+  deltaPercent: number;
+  previousArchetype: string;
+  newArchetype: string;
+  crossedThreshold: boolean;
+}
+
+/**
+ * Pure, deterministic Live DNA Mutation engine:
+ * Smoothly shifts the visitor's 6D Visual DNA vector by ~8%-15% toward (or away from)
+ * a stop's dominant dimensions based on real implicit behavioral signals.
+ */
+export function mutateDnaVector(
+  currentVector: DnaVector,
+  stopVector: DnaVector,
+  interactionType: LiveDnaInteractionType
+): DnaMutationResult {
+  const prevArchetype = deriveArchetype(currentVector).title;
+  const updatedVector: DnaVector = { ...currentVector };
+
+  // Determine direction and base magnitude (8% - 15% smooth shift)
+  const magnitudeMap: Record<LiveDnaInteractionType, number> = {
+    amazed: 0.14,
+    extended_dwell: 0.12,
+    deep_dive_opened: 0.11,
+    skipped: -0.09,
+    too_crowded: -0.08,
+  };
+  const baseDelta = magnitudeMap[interactionType];
+
+  // Rank stop's top 2 dominant dimensions
+  const stopRanked = [...DNA_DIMENSIONS].sort((a, b) => (stopVector[b] ?? 0.5) - (stopVector[a] ?? 0.5));
+  const primaryDim = stopRanked[0];
+  const secondaryDim = stopRanked[1];
+
+  let biggestDim: DnaDimensionKey = primaryDim;
+  let biggestAbsChange = 0;
+  let signedDelta = 0;
+
+  for (const dim of DNA_DIMENSIONS) {
+    const cur = typeof currentVector[dim] === "number" && Number.isFinite(currentVector[dim]) ? currentVector[dim] : 0.5;
+    const stopVal = typeof stopVector[dim] === "number" && Number.isFinite(stopVector[dim]) ? stopVector[dim] : 0.5;
+
+    let shift = 0;
+    if (dim === primaryDim) {
+      shift = baseDelta * (0.85 + 0.25 * stopVal);
+    } else if (dim === secondaryDim) {
+      shift = baseDelta * 0.55 * (0.8 + 0.2 * stopVal);
+    } else {
+      // Gentle counter-normalization so vector stays sharp and balanced
+      shift = -baseDelta * 0.18;
+    }
+
+    const next = Math.max(0.08, Math.min(0.98, Number((cur + shift).toFixed(3))));
+    const actualChange = next - cur;
+    updatedVector[dim] = next;
+
+    if (Math.abs(actualChange) > biggestAbsChange) {
+      biggestAbsChange = Math.abs(actualChange);
+      biggestDim = dim;
+      signedDelta = actualChange;
+    }
+  }
+
+  const newArchetype = deriveArchetype(updatedVector).title;
+  const deltaPercent = Math.round(signedDelta * 100);
+  const crossedThreshold = Math.abs(deltaPercent) >= 8 || newArchetype !== prevArchetype;
+
+  return {
+    updatedVector,
+    dimensionChanged: biggestDim,
+    dimensionLabelEn: DIMENSION_LABELS[biggestDim].en,
+    dimensionLabelAr: DIMENSION_LABELS[biggestDim].ar,
+    deltaPercent,
+    previousArchetype: prevArchetype,
+    newArchetype,
+    crossedThreshold,
+  };
+}

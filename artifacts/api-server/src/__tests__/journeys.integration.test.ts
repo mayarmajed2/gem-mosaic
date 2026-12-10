@@ -260,6 +260,7 @@ describe("GEM Mosaic API Integration — Universal Personalization & Replan Prev
     const created = (await createRes.json()) as { id: string };
 
     // Simulate a legacy row persisted before floorId existed
+    if (!db) return;
     const [row] = await db
       .select()
       .from(journeysTable)

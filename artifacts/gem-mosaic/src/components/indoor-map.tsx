@@ -55,6 +55,8 @@ interface IndoorMapProps {
   onAddStop?: (stopId: string) => void;
   autoStartNav?: boolean;
   isOffline?: boolean;
+  highlightedStopId?: string | null;
+  deferredStopId?: string | null;
 }
 
 export function IndoorMap({
@@ -65,6 +67,8 @@ export function IndoorMap({
   onAddStop,
   autoStartNav = false,
   isOffline,
+  highlightedStopId = null,
+  deferredStopId = null,
 }: IndoorMapProps) {
   const { lang, t, meta: langMeta } = useI18n();
   const { prefs } = useComfort();
@@ -79,7 +83,7 @@ export function IndoorMap({
   const currentIdx = Math.max(0, stops.findIndex((s) => s.stopId === currentStop?.stopId));
   const prevStop = currentIdx > 0 ? stops[currentIdx - 1] : null;
 
-  // Navigation & View state
+  // Navigation & View state: spotlight 3D Scene for route updates, tuck 2D behind explicit toggle
   const [viewMode, setViewMode] = useState<MapViewMode>('3d');
   const [webglFailed, setWebglFailed] = useState(false);
   const [floorFilter, setFloorFilter] = useState<FloorFilter>('all');
@@ -395,6 +399,8 @@ export function IndoorMap({
             cameraCommand={cameraCommand}
             isEmergencyRoute={Boolean(emergencyMode)}
             showTraffic={showTraffic}
+            highlightedStopId={highlightedStopId}
+            deferredStopId={deferredStopId}
             onSelectArtifact={(sid) => setSelectedStopId(sid)}
             onWebGLError={() => {
               setWebglFailed(true);
@@ -574,20 +580,19 @@ export function IndoorMap({
                   : 'bg-card/90 hover:bg-card border-border/80 text-foreground'
               )}
             >
-              <Activity className="h-3 w-3" /> {isAr ? 'كثافة الزحام' : 'City Traffic'}
+              <Activity className="h-3 w-3" /> {isAr ? 'كثافة الزحام (محاكاة)' : 'Simulated Crowds'}
             </button>
-            <button
-              onClick={() => setShowEmergencyMenu((v) => !v)}
-              data-testid="button-emergency-protocol"
-              className={cn(
-                'inline-flex items-center gap-1 rounded-full backdrop-blur-md border px-2.5 py-1 text-[10px] font-semibold shadow-sm transition-colors',
-                emergencyMode
-                  ? 'bg-red-600 text-white border-red-700 animate-pulse'
-                  : 'bg-red-50/95 hover:bg-red-100 border-red-300 text-red-700'
-              )}
-            >
-              <ShieldAlert className="h-3 w-3" /> {isAr ? 'مخرج طوارئ' : 'Safe Exit'}
-            </button>
+            {!webglFailed && (
+              <button
+                type="button"
+                onClick={() => setViewMode((v) => (v === '2d' ? '3d' : '2d'))}
+                data-testid="button-toggle-2d-map"
+                className="inline-flex items-center gap-1 rounded-full bg-card/90 hover:bg-card backdrop-blur-md border border-border/80 px-2.5 py-1 text-[10px] font-medium shadow-sm text-foreground"
+              >
+                {viewMode === '2d' ? <Box className="h-3 w-3 text-primary" /> : <MapIcon className="h-3 w-3 text-primary" />}
+                {viewMode === '2d' ? t('lm.show3dMap') : t('lm.show2dMap')}
+              </button>
+            )}
           </div>
 
           {showTraffic && (

@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import { Router, type IRouter } from "express";
-import { db, dnaProfilesTable } from "@workspace/db";
 import {
   GetNextDnaPairBody,
   GetNextDnaPairResponse,
@@ -8,6 +7,7 @@ import {
   ComputeDnaProfileResponse,
 } from "@workspace/api-zod";
 import { estimatePosterior, selectNextPair, deriveArchetype } from "../lib/dnaEngine";
+import { insertDnaProfile } from "../lib/store";
 import type { DnaVector } from "../lib/gemData";
 
 const router: IRouter = Router();
@@ -54,7 +54,7 @@ router.post("/dna/profile", async (req, res): Promise<void> => {
   const archetype = deriveArchetype(vector, skipped);
   const id = `dna_${crypto.randomBytes(6).toString("hex")}`;
 
-  await db.insert(dnaProfilesTable).values({
+  await insertDnaProfile({
     id,
     visitorName,
     title: archetype.title,

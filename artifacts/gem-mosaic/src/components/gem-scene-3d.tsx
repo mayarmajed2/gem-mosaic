@@ -31,6 +31,8 @@ interface GemScene3DProps {
   cameraCommand?: CameraCommand | null;
   isEmergencyRoute?: boolean;
   showTraffic?: boolean;
+  highlightedStopId?: string | null;
+  deferredStopId?: string | null;
   onSelectArtifact: (stopId: string) => void;
   onWebGLError?: () => void;
 }
@@ -273,6 +275,8 @@ export function GemScene3D({
   cameraCommand,
   isEmergencyRoute = false,
   showTraffic = false,
+  highlightedStopId = null,
+  deferredStopId = null,
   onSelectArtifact,
   onWebGLError,
 }: GemScene3DProps) {
@@ -552,12 +556,13 @@ export function GemScene3D({
     const casingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
     routeGroup.add(new THREE.Mesh(casingGeo, casingMat));
 
-    // Inner navigation tube (Blue normal route OR Safety Crimson in Emergency Safe-Exit Mode)
+    // Inner navigation tube (Emerald for Smart Detour / DNA Upgrade, Blue normal, Crimson emergency)
+    const isDetourHighlight = Boolean(highlightedStopId);
     const tubeGeo = new THREE.TubeGeometry(curve, segments, 0.26, 8, false);
     const tubeMat = new THREE.MeshStandardMaterial({
-      color: isEmergencyRoute ? 0xdc2626 : 0x2563eb,
-      emissive: isEmergencyRoute ? 0x991b1b : 0x1d4ed8,
-      emissiveIntensity: isEmergencyRoute ? 0.55 : 0.35,
+      color: isEmergencyRoute ? 0xdc2626 : isDetourHighlight ? 0x059669 : 0x2563eb,
+      emissive: isEmergencyRoute ? 0x991b1b : isDetourHighlight ? 0x047857 : 0x1d4ed8,
+      emissiveIntensity: isEmergencyRoute ? 0.55 : isDetourHighlight ? 0.5 : 0.35,
       roughness: 0.3,
     });
     routeGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
@@ -565,7 +570,9 @@ export function GemScene3D({
     // Directional 3D chevrons positioned along the route
     const chevronGeo = new THREE.ConeGeometry(0.42, 0.9, 4);
     chevronGeo.rotateX(Math.PI / 2);
-    const chevronMat = new THREE.MeshBasicMaterial({ color: isEmergencyRoute ? 0xfca5a5 : 0x93c5fd });
+    const chevronMat = new THREE.MeshBasicMaterial({
+      color: isEmergencyRoute ? 0xfca5a5 : isDetourHighlight ? 0x6ee7b7 : 0x93c5fd,
+    });
     const count = Math.min(10, Math.max(3, Math.floor(route.totalMeters / 16)));
     for (let i = 1; i <= count; i++) {
       const t = i / (count + 1);
@@ -577,20 +584,34 @@ export function GemScene3D({
       routeGroup.add(arrow);
     }
 
+    // Highlight active detour / DNA-upgraded node vs deferred queued node
+    objs.haloMap.forEach((halo, stopId) => {
+      const mat = halo.material as THREE.MeshBasicMaterial;
+      if (highlightedStopId && stopId === highlightedStopId) {
+        mat.color.setHex(0x10b981);
+        mat.opacity = 0.92;
+        halo.scale.set(1.38, 1.38, 1.38);
+      } else if (deferredStopId && stopId === deferredStopId) {
+        mat.color.setHex(0xf59e0b);
+        mat.opacity = 0.78;
+        halo.scale.set(1.18, 1.18, 1.18);
+      }
+    });
+
     // Prominent destination beacon pin at final point
     const dest = curvePts[curvePts.length - 1];
     const pinMesh = new THREE.Mesh(
       new THREE.ConeGeometry(0.65, 1.8, 12),
       new THREE.MeshStandardMaterial({
-        color: isEmergencyRoute ? 0xdc2626 : 0x2563eb,
-        emissive: isEmergencyRoute ? 0x991b1b : 0x1e40af,
-        emissiveIntensity: 0.35,
+        color: isEmergencyRoute ? 0xdc2626 : isDetourHighlight ? 0x059669 : 0x2563eb,
+        emissive: isEmergencyRoute ? 0x991b1b : isDetourHighlight ? 0x047857 : 0x1e40af,
+        emissiveIntensity: 0.4,
       })
     );
     pinMesh.rotation.x = Math.PI;
     pinMesh.position.set(dest.x, dest.y + 1.6, dest.z);
     routeGroup.add(pinMesh);
-  }, [route, isEmergencyRoute]);
+  }, [route, isEmergencyRoute, highlightedStopId, deferredStopId]);
 
   // Update Floor visibility filter (All / L1 / L2)
   useEffect(() => {

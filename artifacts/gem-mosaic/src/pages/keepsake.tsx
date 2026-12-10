@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'wouter';
 import { motion } from 'framer-motion';
 import { Copy, Check, Printer, Heart, ArrowLeft } from 'lucide-react';
+import QRCode from 'qrcode';
 import { useGetJourneyKeepsake, getGetJourneyKeepsakeQueryKey } from '@workspace/api-client-react';
 import { DnaRadar, StopImage, ErrorPanel } from '@/components/gem-ui';
 import { DIMS } from '@/lib/gem';
@@ -9,24 +10,37 @@ import { recordCompletedStops } from '@/lib/returning-visitor';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-function QR({ text, size = 29 }: { text: string; size?: number }) {
-  const cells = useMemo(() => {
-    let h = 2166136261;
-    const out: boolean[] = [];
-    for (let i = 0; i < size * size; i++) {
-      h ^= text.charCodeAt(i % Math.max(1, text.length)) + i; h = Math.imul(h, 16777619);
-      out.push(((h >>> 13) & 1) === 1);
+function QR({ text }: { text: string }) {
+  const { size, modules } = useMemo(() => {
+    const payload =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${import.meta.env.BASE_URL}discover?chapter2=${encodeURIComponent(text)}`
+        : text;
+    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+    const count = qr.modules.size;
+    const bits: boolean[] = [];
+    for (let y = 0; y < count; y++) {
+      for (let x = 0; x < count; x++) {
+        bits.push(Boolean(qr.modules.get(x, y)));
+      }
     }
-    return out;
-  }, [text, size]);
-  const finder = (x: number, y: number) => {
-    const f = (ox: number, oy: number) => { const dx = x - ox, dy = y - oy; if (dx < 0 || dy < 0 || dx > 6 || dy > 6) return null; return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4); };
-    return f(0, 0) ?? f(size - 7, 0) ?? f(0, size - 7);
-  };
+    return { size: count, modules: bits };
+  }, [text]);
+
   return (
-    <svg viewBox={`-2 -2 ${size + 4} ${size + 4}`} className="w-full h-auto" role="img" aria-label={`Continuation code ${text}`}>
-      <rect x="-2" y="-2" width={size + 4} height={size + 4} fill="hsl(42 60% 97%)" />
-      {cells.map((on, i) => { const x = i % size, y = Math.floor(i / size); const f = finder(x, y); const fill = f ?? (on && !( (x < 8 && y < 8) || (x > size - 9 && y < 8) || (x < 8 && y > size - 9))); return fill ? <rect key={i} x={x} y={y} width="1.02" height="1.02" fill="hsl(226 60% 16%)" /> : null; })}
+    <svg
+      viewBox={`-3 -3 ${size + 6} ${size + 6}`}
+      className="w-full h-auto rounded-xl border border-card-border bg-[hsl(42_60%_97%)]"
+      role="img"
+      aria-label={`Scannable QR code for continuation code ${text}`}
+    >
+      <rect x="-3" y="-3" width={size + 6} height={size + 6} fill="hsl(42 60% 97%)" />
+      {modules.map((on, i) => {
+        if (!on) return null;
+        const x = i % size;
+        const y = Math.floor(i / size);
+        return <rect key={i} x={x} y={y} width="1.02" height="1.02" fill="hsl(226 60% 16%)" />;
+      })}
     </svg>
   );
 }
@@ -36,6 +50,17 @@ export default function Keepsake() {
   const { t, dimLabel } = useI18n();
   const q = useGetJourneyKeepsake(id, { query: { enabled: !!id, queryKey: getGetJourneyKeepsakeQueryKey(id) } });
   const [copied, setCopied] = useState(false);
+  const [livingMeta, setLivingMeta] = useState<{ lockedTileStopIds: string[]; passedEchoes: { stopId: string; moodTag: string }[] } | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(id)}/living-mosaic`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setLivingMeta({ lockedTileStopIds: d.lockedTileStopIds ?? [], passedEchoes: d.passedEchoes ?? [] });
+      })
+      .catch(() => {});
+  }, [id]);
 
   useEffect(() => {
     if (!q.data) return;
@@ -69,7 +94,12 @@ export default function Keepsake() {
             <div className="eyebrow text-[hsl(39_80%_68%)]">{t('keep.eyebrow')}</div>
             <h1 className="text-4xl md:text-6xl font-display mt-3" data-testid="text-visitor-title">{k.visitorTitle}</h1>
             <p className="mt-2 font-display italic text-xl opacity-85">{k.narrativeTitle}</p>
-            <p className="mt-4 font-mono text-xs opacity-70">{t('keep.stopsDiscovered', { c: k.completionCount, t: k.totalStops })} · {new Date(k.generatedAt).toLocaleDateString()}</p>
+            <p className="mt-4 font-mono text-xs opacity-70">
+              {t('keep.stopsDiscovered', { c: k.completionCount, t: k.totalStops })} · {new Date(k.generatedAt).toLocaleDateString()}
+              {livingMeta && (livingMeta.lockedTileStopIds.length > 0 || livingMeta.passedEchoes.length > 0)
+                ? ` · ✨ ${livingMeta.lockedTileStopIds.length} Tiles Locked · 🔥 ${livingMeta.passedEchoes.length} Echoes Passed`
+                : ''}
+            </p>
           </div>
         </header>
 
@@ -78,18 +108,30 @@ export default function Keepsake() {
             <div className="text-center py-14 text-muted-foreground"><p className="font-display text-2xl text-foreground">{t('keep.openMosaicTitle')}</p><p className="text-sm mt-1">{t('keep.openMosaicSub')}</p></div>
           ) : (
             <div className="grid grid-cols-3 md:grid-cols-4 auto-rows-[110px] md:auto-rows-[140px] gap-2">
-              {tiles.map((tl, i) => (
+              {tiles.map((tl, i) => {
+                const isIlluminated = Boolean(livingMeta?.lockedTileStopIds.includes(tl.stopId));
+                return (
                 <motion.div key={tl.stopId} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.06 }}
-                  className={cn('relative rounded-xl overflow-hidden', (i % 5 === 0) && 'col-span-2 row-span-2')} data-testid={`tile-stop-${tl.stopId}`}>
+                  className={cn(
+                    'relative rounded-xl overflow-hidden',
+                    (i % 5 === 0) && 'col-span-2 row-span-2',
+                    isIlluminated && 'ring-2 ring-[hsl(39_85%_60%)] shadow-[0_0_24px_hsl(39_85%_60%/0.35)]'
+                  )} data-testid={`tile-stop-${tl.stopId}`}>
                   <StopImage src={tl.imageUrl} alt={tl.name} className="absolute inset-0" />
                   <div className="absolute inset-0 bg-gradient-to-t from-[hsl(226_60%_10%/0.8)] to-transparent" />
                   <div className="absolute bottom-0 p-2.5 text-[hsl(42_60%_96%)]">
                     <div className="text-sm font-display leading-tight">{tl.name}</div>
                     <div className="text-[10px] opacity-75">{tl.zone}</div>
                   </div>
+                  {isIlluminated && (
+                    <span className="absolute top-2 start-2 rounded-full bg-[hsl(39_85%_60%)] text-[hsl(226_55%_12%)] px-2 py-0.5 text-[9px] font-mono font-bold">
+                      ✨ LOCKED
+                    </span>
+                  )}
                   {tl.fascinated && <Heart className="absolute top-2 end-2 h-4 w-4 text-[hsl(39_80%_65%)] fill-current" />}
                 </motion.div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

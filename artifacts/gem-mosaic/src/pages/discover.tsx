@@ -45,7 +45,18 @@ export default function Discover() {
   const isAr = lang === 'ar';
   const { prefs, accessibilityPayload } = useComfort();
 
-  const [session, setSess] = useState(getSession);
+  const [session, setSess] = useState(() => {
+    const base = getSession();
+    if (typeof window !== 'undefined') {
+      const ch2 = new URLSearchParams(window.location.search).get('chapter2');
+      if (ch2 && ch2.trim()) {
+        const merged = { ...base, chapterCode: ch2.trim().toUpperCase(), previousVisits: Math.max(1, base.previousVisits ?? 0) };
+        setSession(merged);
+        return merged;
+      }
+    }
+    return base;
+  });
   const isGroup = session.mode === 'group';
 
   const [step, setStep] = useState<StepId>('dna');
@@ -109,7 +120,7 @@ export default function Discover() {
   const fetchNext = useCallback(
     (h: DnaComparisonAnswer[]) => {
       nextRef.current(
-        { data: { history: h, maxRounds: 3 } },
+        { data: { history: h, maxRounds: 4 } },
         {
           onSuccess: (res) => {
             setPair(res);

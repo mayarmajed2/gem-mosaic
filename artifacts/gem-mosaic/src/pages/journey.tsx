@@ -19,8 +19,48 @@ import { DnaRadar, StopImage, ErrorPanel, Pill } from '@/components/gem-ui';
 import { IndoorMap } from '@/components/indoor-map';
 import { ContentDepthViewer } from '@/components/content-depth-viewer';
 import { LivingContextMenu } from '@/components/living-context-menu';
+import { ElasticPulseBar } from '@/components/elastic-pulse-bar';
+import { LivingMosaicCard, type LivingMosaicPayload } from '@/components/living-mosaic-card';
 import { JuryDemoModal } from '@/components/jury-demo-panel';
 import { cn } from '@/lib/utils';
+
+interface DnaShiftBannerData {
+  dimensionLabelEn: string;
+  dimensionLabelAr: string;
+  deltaPercent: number;
+  previousArchetype: string;
+  newArchetype: string;
+  upgradedStopCandidate: {
+    replacedStopName: string;
+    replacedStopArabicName: string;
+    newStopId: string;
+    newStopName: string;
+    newStopArabicName: string;
+  } | null;
+}
+
+interface SmartDetourDealData {
+  id: string;
+  congestedStopId: string;
+  congestedStopName: string;
+  congestedStopArabicName: string;
+  currentWaitMinutes: number;
+  projectedClearInMinutes: number;
+  detourStop: {
+    stopId: string;
+    name: string;
+    arabicName: string;
+    zone: string;
+    category: string;
+    estimatedMinutes: number;
+    walkMinutes: number;
+    imageUrl: string;
+  };
+  dnaMatchPercent: number;
+  bonusHookEn: string;
+  bonusHookAr: string;
+  minutesSaved: number;
+}
 
 export default function JourneyPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -47,8 +87,35 @@ export default function JourneyPage() {
   const [swapFor, setSwapFor] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [juryModalOpen, setJuryModalOpen] = useState(false);
+  const [livingData, setLivingData] = useState<LivingMosaicPayload | null>(null);
+  const [livingBusy, setLivingBusy] = useState(false);
+  const [dnaShift, setDnaShift] = useState<DnaShiftBannerData | null>(null);
+  const [detourDeal, setDetourDeal] = useState<SmartDetourDealData | null>(null);
+  const [highlightedStopId, setHighlightedStopId] = useState<string | null>(null);
+  const [deferredStopId, setDeferredStopId] = useState<string | null>(null);
+  const [elasticDrawerOpen, setElasticDrawerOpen] = useState(false);
+  const [elasticPillDismissed, setElasticPillDismissed] = useState(false);
+  const [aiExplainOpen, setAiExplainOpen] = useState(false);
+  const [demoStepConsumed, setDemoStepConsumed] = useState(false);
   const replan = useReplanJourney();
   const quickInteract = useInteractWithStop();
+
+  const refreshLivingMosaic = async (journeyId: string) => {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journeyId)}/living-mosaic`);
+      if (res.ok) {
+        setLivingData((await res.json()) as LivingMosaicPayload);
+      }
+    } catch {
+      /* offline-safe */
+    }
+  };
+
+  useEffect(() => {
+    if (id && online) {
+      void refreshLivingMosaic(id);
+    }
+  }, [id, online]);
 
   useEffect(() => {
     const on = () => {
@@ -153,6 +220,164 @@ export default function JourneyPage() {
     );
   };
 
+  const handleLockTile = async (stopId: string) => {
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/lock-tile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stopId }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { journey: Journey; lockedTileStopIds: string[] };
+        setJourney(data.journey);
+        setLivingData((prev) => (prev ? { ...prev, lockedTileStopIds: data.lockedTileStopIds } : prev));
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
+
+  const handlePassEcho = async (stopId: string, echoId: string, moodTag: string) => {
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/pass-echo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stopId, echoId, moodTag }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          journey: Journey;
+          passedEchoes: LivingMosaicPayload['passedEchoes'];
+          lockedTileStopIds: string[];
+        };
+        setJourney(data.journey);
+        setLivingData((prev) =>
+          prev ? { ...prev, passedEchoes: data.passedEchoes, lockedTileStopIds: data.lockedTileStopIds } : prev
+        );
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
+
+  const handleMutateDna = async (stopId: string, interactionType: 'amazed' | 'deep_dive_opened' | 'extended_dwell' | 'skipped' | 'too_crowded') => {
+    if (!online) return;
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/mutate-dna`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stopId, interactionType }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { journey: Journey; dnaShiftSummary: DnaShiftBannerData | null };
+        setJourney(data.journey);
+        if (data.dnaShiftSummary) {
+          setDnaShift(data.dnaShiftSummary);
+          if (data.dnaShiftSummary.upgradedStopCandidate?.newStopId) {
+            setHighlightedStopId(data.dnaShiftSummary.upgradedStopCandidate.newStopId);
+          }
+        }
+        void refreshLivingMosaic(journey.id);
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
+
+  const handleUndoDnaShift = async () => {
+    if (!online) return;
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/mutate-dna`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ undo: true }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { journey: Journey };
+        setJourney(data.journey);
+        setDnaShift(null);
+        void refreshLivingMosaic(journey.id);
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
+
+  const handlePreviewDetour = async (congestedStopId?: string | null) => {
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/detour-deal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'preview', congestedStopId: congestedStopId ?? null }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { deal: SmartDetourDealData };
+        setDetourDeal(data.deal);
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
+
+  const handleAcceptDetour = async () => {
+    if (!detourDeal || !online) return;
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/detour-deal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'accept', congestedStopId: detourDeal.congestedStopId }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { journey: Journey; deal: SmartDetourDealData };
+        setJourney(data.journey);
+        setHighlightedStopId(data.deal.detourStop.stopId);
+        setDeferredStopId(data.deal.congestedStopId);
+        setDetourDeal(null);
+        setNote(
+          lang === 'ar'
+            ? `تم تفعيل المسار البديل إلى ${data.deal.detourStop.arabicName} — وفّرت ~${data.deal.minutesSaved} دقيقة!`
+            : `Smart Detour active → ${data.deal.detourStop.name} (${data.deal.dnaMatchPercent}% DNA match, saved ~${data.deal.minutesSaved}m).`
+        );
+        setView('map');
+        setAutoStartMapNav(true);
+        void refreshLivingMosaic(journey.id);
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
+
+  // Support 1-click Jury 60-Second Showcase deep-links (?demoStep=mutate|detour)
+  useEffect(() => {
+    if (demoStepConsumed || !journey || !currentStop || typeof window === 'undefined') return;
+    const step = new URLSearchParams(window.location.search).get('demoStep');
+    if (step === 'mutate') {
+      setDemoStepConsumed(true);
+      void handleMutateDna(currentStop.stopId, 'deep_dive_opened');
+    } else if (step === 'detour') {
+      setDemoStepConsumed(true);
+      void handlePreviewDetour('tutankhamun-galleries');
+    }
+  }, [demoStepConsumed, journey, currentStop]);
+
   return (
     <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-24">
       {/* Offline Mode Banner when browsing cached journey without signal */}
@@ -235,6 +460,16 @@ export default function JourneyPage() {
           </div>
           <LivingContextMenu
             journey={journey}
+            onCrowdDetourRequested={() => void handlePreviewDetour()}
+            onWanderedHere={(stopId, stopName) => {
+              doReplan('swap_stop', { swapStopId: currentStop?.stopId ?? null, replacementStopId: stopId });
+              setHighlightedStopId(stopId);
+              setNote(
+                lang === 'ar'
+                  ? `تم إعادة تثبيت مسارك الحي عند ${stopName} دون الحاجة إلى GPS.`
+                  : `Re-anchored your Living Mosaic right here at ${stopName} (zero GPS needed).`
+              );
+            }}
             onJourneyUpdated={(updated, reason) => {
               setJourney(updated);
               setNote(reason);
@@ -247,6 +482,195 @@ export default function JourneyPage() {
           <div className="h-full bg-gold transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
         </div>
       </div>
+
+      {/* STRICT CHILD-SAFETY & SOLO CONTAINMENT:
+          Hide ElasticPulseBar for Solo visits or ANY group with children.
+          Only show as a slim, dismissible contextual pill for adult-only divergent groups. */}
+      {(() => {
+        const hasChild =
+          journey.members.some((m) => m.ageGroup === 'child' || m.preferredContentDepth === 'young_explorer') ||
+          Boolean(journey.accessibility?.childFriendly) ||
+          Boolean(journey.visitorContext?.withChildren) ||
+          journey.visitMode === 'family_kids';
+        const showAdultElastic =
+          Boolean(currentStop) &&
+          isGroup &&
+          !hasChild &&
+          Boolean(livingData?.elasticSplitOffer) &&
+          !elasticPillDismissed;
+
+        if (!showAdultElastic || !currentStop) return null;
+
+        return (
+          <div className="mt-3" data-testid="contextual-adult-elastic-container">
+            {!elasticDrawerOpen ? (
+              <div className="rounded-full bg-card border border-gold/45 px-3.5 py-2 flex items-center justify-between gap-2 text-xs shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setElasticDrawerOpen(true)}
+                  data-testid="button-expand-adult-elastic"
+                  className="inline-flex items-center gap-2 font-medium text-foreground hover:text-primary transition-colors text-start"
+                >
+                  <Activity className="h-3.5 w-3.5 text-gold shrink-0" />
+                  <span>{t('lm.adultElasticPill')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setElasticPillDismissed(true)}
+                  aria-label="Dismiss elastic pill"
+                  className="p-1 rounded-full hover:bg-secondary text-muted-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <ElasticPulseBar
+                  journey={journey}
+                  currentStop={currentStop}
+                  remainingMinutes={remainingMinutes}
+                  isOffline={isOfflineView}
+                  onCrowdDetourRequested={() => void handlePreviewDetour()}
+                  onJourneyUpdated={(updated, headline) => {
+                    setJourney(updated);
+                    setNote(headline);
+                    setSwapFor(null);
+                    void refreshLivingMosaic(updated.id);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Non-Blocking LIVE DNA SHIFT Banner ([Keep] [Undo]) */}
+      <AnimatePresence>
+        {dnaShift && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            data-testid="banner-live-dna-shift"
+            className="mt-3 rounded-2xl bg-primary/10 border border-primary/35 p-3.5 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <Sparkles className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+              <div className="text-xs leading-snug">
+                <div className="font-semibold text-foreground">{t('lm.dnaShiftTitle')}</div>
+                <p className="text-foreground/90 mt-0.5">
+                  {lang === 'ar'
+                    ? `تحوّلت بصمتك ${dnaShift.deltaPercent > 0 ? '+' : ''}${dnaShift.deltaPercent}٪ نحو ${dnaShift.dimensionLabelAr}${dnaShift.upgradedStopCandidate ? ` ← تم ترقية محطة قادمة إلى ${dnaShift.upgradedStopCandidate.newStopArabicName}` : ''}`
+                    : `Your Mosaic DNA shifted ${dnaShift.deltaPercent > 0 ? '+' : ''}${dnaShift.deltaPercent}% toward ${dnaShift.dimensionLabelEn}${dnaShift.upgradedStopCandidate ? ` → Upgraded upcoming stop to ${dnaShift.upgradedStopCandidate.newStopName}` : ''}`}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setDnaShift(null)}
+                data-testid="button-keep-dna-shift"
+                className="rounded-full bg-primary text-primary-foreground px-3 py-1 text-xs font-semibold"
+              >
+                {t('lm.keepShift')}
+              </button>
+              <button
+                type="button"
+                disabled={livingBusy}
+                onClick={() => void handleUndoDnaShift()}
+                data-testid="button-undo-dna-shift"
+                className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium hover:bg-secondary"
+              >
+                {t('lm.undoShift')}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Scannable ANTI-QUEUE SMART DETOUR DEAL Comparison Card */}
+      <AnimatePresence>
+        {detourDeal && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            data-testid="card-smart-detour-deal"
+            className="mt-3 rounded-2xl bg-card border-2 border-terracotta/50 shadow-md p-4 space-y-3"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="eyebrow text-terracotta">{t('lm.detourTitle')}</div>
+                <h3 className="font-display text-lg leading-snug mt-0.5">
+                  {lang === 'ar'
+                    ? `ازدحام حالي عند ${detourDeal.congestedStopArabicName}`
+                    : `Peak Queue Alert at ${detourDeal.congestedStopName}`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetourDeal(null)}
+                aria-label="Close detour offer"
+                className="p-1 rounded-full hover:bg-secondary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-xl bg-terracotta/10 border border-terracotta/30 p-3">
+                <div className="font-semibold text-terracotta">
+                  {lang === 'ar' ? `الانتظار في الطابور` : `Wait in Queue`}
+                </div>
+                <div className="font-display text-2xl mt-1 text-foreground">
+                  {detourDeal.currentWaitMinutes} {lang === 'ar' ? 'دقيقة' : 'min'}
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  {lang === 'ar'
+                    ? `تخف الزحمة خلال ~${detourDeal.projectedClearInMinutes} دقيقة.`
+                    : `Projected to clear in ~${detourDeal.projectedClearInMinutes} min.`}
+                </p>
+              </div>
+              <div className="rounded-xl bg-nile/10 border border-nile/40 p-3">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-nile">
+                    {lang === 'ar' ? 'مسار بديل هادئ' : 'Calm Hidden Gem Detour'}
+                  </span>
+                  <span className="rounded-full bg-nile text-white px-2 py-0.5 text-[10px] font-mono font-bold">
+                    {detourDeal.dnaMatchPercent}% DNA
+                  </span>
+                </div>
+                <div className="font-display text-lg mt-1 text-foreground leading-tight">
+                  {lang === 'ar' ? detourDeal.detourStop.arabicName : detourDeal.detourStop.name}
+                </div>
+                <p className="text-[11px] text-foreground/85 mt-1">
+                  {lang === 'ar' ? detourDeal.bonusHookAr : detourDeal.bonusHookEn}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={livingBusy}
+                onClick={() => void handleAcceptDetour()}
+                data-testid="button-accept-smart-detour"
+                className="inline-flex items-center gap-1.5 rounded-full bg-nile text-white px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all"
+              >
+                <Check className="h-3.5 w-3.5" /> {t('lm.acceptDetour')} ({lang === 'ar' ? `وفّر ${detourDeal.minutesSaved} د` : `Save ~${detourDeal.minutesSaved}m`})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetourDeal(null)}
+                data-testid="button-stay-in-queue"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium hover:bg-secondary"
+              >
+                {t('lm.stayQueue')}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {note && (
@@ -302,11 +726,16 @@ export default function JourneyPage() {
                   totalStops={stops.length}
                   estFinishTime={estFinishTime}
                   journey={journey}
+                  livingData={livingData}
+                  onLockTile={(sid) => void handleLockTile(sid)}
+                  onPassEcho={(sid, eid, mood) => void handlePassEcho(sid, eid, mood)}
+                  onGoDeeperSignal={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
+                  onAmazedSignal={(sid) => void handleMutateDna(sid, 'amazed')}
                   onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
                   onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
                   onCompleteNext={completeCurrentAndAdvance}
                   onStampLookUp={stampCurrentLookUp}
-                  busy={quickInteract.isPending || replan.isPending}
+                  busy={quickInteract.isPending || replan.isPending || livingBusy}
                 />
               ) : (
                 <div className="rounded-2xl bg-nile/10 border border-nile/30 p-6 flex flex-wrap items-center justify-between gap-4">
@@ -335,6 +764,8 @@ export default function JourneyPage() {
                 onAddStop={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })}
                 autoStartNav={autoStartMapNav}
                 isOffline={isOfflineView}
+                highlightedStopId={highlightedStopId}
+                deferredStopId={deferredStopId}
               />
             </motion.div>
           )}
@@ -354,9 +785,45 @@ export default function JourneyPage() {
                 ))}
               </ol>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <Balance j={journey} />
-                {isGroup && <Harmony j={journey} />}
+              {/* Collapsed Technical Transparency Disclosure ("How AI Picked This") */}
+              <div className="rounded-2xl bg-card border border-card-border overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setAiExplainOpen((v) => !v)}
+                  data-testid="button-how-ai-picked"
+                  className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-foreground hover:bg-secondary/50 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-primary" />
+                    {t('lm.howAiPicked')}
+                  </span>
+                  {aiExplainOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+                </button>
+                <AnimatePresence>
+                  {aiExplainOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="overflow-hidden border-t border-border p-4 space-y-4"
+                    >
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <Balance j={journey} />
+                        {isGroup && <Harmony j={journey} />}
+                      </div>
+                      {journey.feasibilityNotices && journey.feasibilityNotices.length > 0 && (
+                        <div className="space-y-1.5 text-xs text-muted-foreground">
+                          {journey.feasibilityNotices.map((n) => (
+                            <div key={n.code} className="rounded-xl bg-secondary/50 px-3 py-2">
+                              <strong className="text-foreground">{n.message}</strong>
+                              <span className="block text-[11px] mt-0.5">{n.practicalAlternative}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               <Link
@@ -395,10 +862,14 @@ function LiveCompanionCard({
   totalStops,
   estFinishTime,
   journey,
+  livingData,
+  onLockTile,
+  onPassEcho,
+  onGoDeeperSignal,
+  onAmazedSignal,
   onNavigateMap,
   onOpenGuide,
   onCompleteNext,
-  onStampLookUp,
   busy,
 }: {
   stop: JourneyStop;
@@ -406,26 +877,22 @@ function LiveCompanionCard({
   totalStops: number;
   estFinishTime: string;
   journey: Journey;
+  livingData: LivingMosaicPayload | null;
+  onLockTile: (stopId: string) => void;
+  onPassEcho: (stopId: string, echoId: string, moodTag: string) => void;
+  onGoDeeperSignal: (stopId: string) => void;
+  onAmazedSignal: (stopId: string) => void;
   onNavigateMap: () => void;
   onOpenGuide: (memberName?: string) => void;
   onCompleteNext: () => void;
   onStampLookUp: () => void;
   busy: boolean;
 }) {
-  const { t, lang, roleLabel, dimLabel, meta: langMeta } = useI18n();
+  const { t, lang, roleLabel, meta: langMeta } = useI18n();
   const [speaking, setSpeaking] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
-  const [detailRevealed, setDetailRevealed] = useState(stop.lookUpDone);
-  const [activeMember, setActiveMember] = useState<string>(stop.memberPerspectives[0]?.memberName ?? '');
   const dirs = stop.directionsFromPrev;
   const roleMeta = ROLE_META[stop.role] ?? ROLE_META.match;
-  const isGroup = journey.mode === 'group' && stop.memberPerspectives.length > 1;
-  const activePerspective = stop.memberPerspectives.find((p) => p.memberName === activeMember) ?? stop.memberPerspectives[0] ?? null;
-
-  useEffect(() => {
-    setActiveMember(stop.memberPerspectives[0]?.memberName ?? '');
-    setDetailRevealed(stop.lookUpDone);
-  }, [stop.stopId, stop.memberPerspectives, stop.lookUpDone]);
 
   useEffect(() => () => { window.speechSynthesis?.cancel(); }, [stop.stopId]);
 
@@ -522,91 +989,17 @@ function LiveCompanionCard({
           </AnimatePresence>
         </div>
 
-        {/* Group Mode: Per-person personalized perspective right on the main card */}
-        {isGroup && activePerspective && (
-          <div className="rounded-xl bg-gold/10 border border-gold/35 p-3 space-y-2" data-testid="card-group-perspectives-preview">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="eyebrow text-gold me-1">{t('jrn.whoseEyes')}</span>
-              {stop.memberPerspectives.map((p, idx) => (
-                <button
-                  key={p.memberName}
-                  type="button"
-                  onClick={() => setActiveMember(p.memberName)}
-                  data-testid={`button-card-member-${idx}`}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-all',
-                    activePerspective.memberName === p.memberName
-                      ? 'text-white shadow-sm'
-                      : 'bg-card border border-card-border text-foreground hover:border-gold'
-                  )}
-                  style={activePerspective.memberName === p.memberName ? { background: MEMBER_COLORS[idx % 6] } : undefined}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ background: activePerspective.memberName === p.memberName ? 'white' : MEMBER_COLORS[idx % 6] }}
-                  />
-                  {p.memberName}
-                </button>
-              ))}
-            </div>
-            <div className="text-xs leading-relaxed">
-              <span className="font-semibold text-foreground">{activePerspective.angleTitle}</span>
-              <span className="text-muted-foreground"> ({dimLabel(activePerspective.dimension)}) — </span>
-              <span className="text-foreground/85 line-clamp-2">{activePerspective.story}</span>
-            </div>
-          </div>
-        )}
-
-        {/* 5-Level Personalized Content Depth Switcher right on the Live Companion Card */}
-        <ContentDepthViewer
-          stop={stop.stop}
+        {/* EYES-UP LIVING MOSAIC CENTERPIECE: Asymmetric Group Tiles / Solo DNA-Twin Echo + Single "Go Deeper" Toggle */}
+        <LivingMosaicCard
           journey={journey}
-          activeMemberName={isGroup ? activePerspective?.memberName : journey.members[0]?.name}
-          compact
+          stop={stop}
+          livingData={livingData}
+          onLockTile={onLockTile}
+          onPassEcho={onPassEcho}
+          onGoDeeperSignal={onGoDeeperSignal}
+          onAmazedSignal={onAmazedSignal}
+          busy={busy}
         />
-
-        {/* Front-and-center LOOK UP · SPOT THE DETAIL interactive challenge right on the main stop card */}
-        {stop.stop.lookUp && (
-          <div className="rounded-2xl lapis-panel p-4" data-testid="card-inline-lookup">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 eyebrow text-[hsl(39_80%_68%)]">
-                <Eye className="h-3.5 w-3.5" /> {t('jrn.lookUp')} · Spot the Detail
-              </div>
-              {stop.lookUpDone && (
-                <span className="rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_50%_12%)] px-2.5 py-0.5 text-[10px] font-mono font-bold">
-                  TILE STAMPED
-                </span>
-              )}
-            </div>
-            <p className="font-display text-lg leading-snug mt-1.5">
-              {isGroup ? stop.stop.lookUp.groupQuestion : stop.stop.lookUp.soloQuestion}
-            </p>
-            {detailRevealed || stop.lookUpDone ? (
-              <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="text-xs opacity-95 mt-2 rounded-xl bg-white/10 p-2.5 leading-relaxed">
-                <strong className="text-[hsl(39_80%_75%)]">{t('jrn.findIt')}</strong> {stop.stop.lookUp.visualDetailHint}
-              </motion.p>
-            ) : (
-              <p className="text-xs opacity-75 mt-1.5">
-                Look up at the real artifact first — then tap below to reveal the hidden detail and stamp your Mosaic tile.
-              </p>
-            )}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={stop.lookUpDone || busy}
-                onClick={() => {
-                  setDetailRevealed(true);
-                  onStampLookUp();
-                }}
-                data-testid="button-inline-lookup-done"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_50%_12%)] px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-70"
-              >
-                <Check className="h-3.5 w-3.5" />
-                {stop.lookUpDone ? 'Detail spotted · Tile stamped' : 'I spotted it — Reveal & stamp tile'}
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* 3 unmistakably clear actions: 1. Navigate -> 2. Full Story -> 3. Next Stop */}
         <div className="flex flex-wrap items-center gap-2">
@@ -618,7 +1011,7 @@ function LiveCompanionCard({
             <Navigation className="h-4 w-4" /> Guide me
           </button>
           <button
-            onClick={() => onOpenGuide(isGroup ? activePerspective?.memberName : undefined)}
+            onClick={() => onOpenGuide(undefined)}
             data-testid="button-companion-open"
             className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium hover:opacity-95 active:scale-[0.98] transition-all"
           >

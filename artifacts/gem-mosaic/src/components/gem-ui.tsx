@@ -99,7 +99,6 @@ function LanguageSwitcher() {
 const NAV = [
   { href: '/', key: 'nav.arrive', id: 'arrive', icon: Compass },
   { href: '/discover', key: 'nav.discover', id: 'discover', icon: Sparkles },
-  { href: '/explore', key: 'nav.explore', id: 'explore', icon: Map },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -161,8 +160,11 @@ export function Shell({ children }: { children: ReactNode }) {
       </main>
       <footer className="no-print border-t border-border/60 bg-card/40 mt-10">
         <div className="mx-auto max-w-6xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>GEM Mosaic · Grand Egyptian Museum Hackathon Prototype</span>
+          <span>GEM Mosaic · The Living Mosaic</span>
           <div className="flex items-center gap-4">
+            <Link href="/explore" data-testid="link-nav-explore" className="inline-flex items-center gap-1 hover:text-primary transition-colors">
+              <Map className="h-3.5 w-3.5" /> {t('nav.explore')}
+            </Link>
             <Link href="/jury" data-testid="link-nav-jury" className="inline-flex items-center gap-1 hover:text-primary transition-colors">
               <FlaskConical className="h-3.5 w-3.5" /> {t('jury.navLabel')}
             </Link>
@@ -175,7 +177,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <ComfortDrawer />
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg grid grid-cols-3"
+        className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg grid grid-cols-2"
       >
         {NAV.map((n) => {
           const active = n.href === '/' ? loc === '/' : loc.startsWith(n.href);

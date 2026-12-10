@@ -107,8 +107,127 @@ export function JuryDemoPanel({
     );
   };
 
+  const launchShowcaseStep = (scenarioId: string, demoStep?: 'tile' | 'mutate' | 'detour') => {
+    const scenario = JURY_SCENARIOS.find((s) => s.id === scenarioId) ?? JURY_SCENARIOS[0];
+    if (!scenario || gen.isPending) return;
+    setLaunchingId(`showcase-${demoStep ?? 'tile'}`);
+    setErrorMsg(null);
+    const payload = scenario.buildPayload(entryGate, lang);
+    setSession({
+      mode: payload.mode,
+      members: payload.members,
+      availableMinutes: payload.availableMinutes,
+      entryGate: payload.entryGate,
+      previousVisits: payload.previousVisits,
+      visitMode: payload.visitMode,
+      includeDining: payload.includeDining,
+      completedStopIds: payload.completedStopIds ?? [],
+      visitorContext: payload.visitorContext,
+    });
+    gen.mutate(
+      { data: payload },
+      {
+        onSuccess: (journey) => {
+          cacheJourney(journey);
+          setActiveJuryScenario({
+            scenarioId: scenario.id,
+            journeyId: journey.id,
+            titleEn: scenario.titleEn,
+            titleAr: scenario.titleAr,
+            launchedAt: new Date().toISOString(),
+          });
+          setLaunchingId(null);
+          const qs = demoStep && demoStep !== 'tile' ? `?demoStep=${demoStep}` : '';
+          nav(`/journey/${journey.id}${qs}`);
+        },
+        onError: () => {
+          setLaunchingId(null);
+          setErrorMsg('Could not launch showcase step. Please retry.');
+        },
+      },
+    );
+  };
+
   return (
     <div className="space-y-4" data-testid="jury-demo-panel">
+      {/* 60-Second Jury "Mic-Drop" Showcase Stepper */}
+      <div
+        className="rounded-2xl lapis-panel p-4 md:p-5 space-y-3 border border-[hsl(39_80%_60%/0.4)]"
+        data-testid="panel-jury-60s-showcase"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="eyebrow text-[hsl(39_85%_72%)]">
+              {isAr ? 'عرض لجنة التحكيم في ٦٠ ثانية' : 'Living Mosaic · 60-Second Jury Showcase'}
+            </div>
+            <h3 className="font-display text-xl text-white mt-0.5">
+              {isAr ? '٤ خطوات فورية لإثبات القيمة المبتكرة' : '4 Instant Triggers to Prove Every Innovation Live'}
+            </h3>
+          </div>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <button
+            type="button"
+            disabled={gen.isPending}
+            onClick={() => launchShowcaseStep('egyptian-family-2h', 'tile')}
+            data-testid="button-showcase-step-1-family"
+            className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 p-3 transition-colors"
+          >
+            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 1A · GROUP</div>
+            <div className="text-xs font-semibold text-white mt-0.5">
+              {isAr ? 'قفل قطعة الموزاييك (عائلة)' : 'Asymmetric Tile Lock (Family)'}
+            </div>
+          </button>
+          <button
+            type="button"
+            disabled={gen.isPending}
+            onClick={() => launchShowcaseStep('international-tourist-90m', 'tile')}
+            data-testid="button-showcase-step-1-solo"
+            className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 p-3 transition-colors"
+          >
+            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 1B · SOLO</div>
+            <div className="text-xs font-semibold text-white mt-0.5">
+              {isAr ? 'صدى توأم البصمة + تمرير الشعلة' : 'Solo DNA-Twin Echo & Torch'}
+            </div>
+          </button>
+          <button
+            type="button"
+            disabled={gen.isPending}
+            onClick={() => launchShowcaseStep('international-tourist-90m', 'mutate')}
+            data-testid="button-showcase-step-2-mutate"
+            className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 p-3 transition-colors"
+          >
+            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 2 · LIVE DNA</div>
+            <div className="text-xs font-semibold text-white mt-0.5">
+              {isAr ? 'تحوّل بصمة حي + ترقية محطة' : 'Live DNA Mutation & Upgrade'}
+            </div>
+          </button>
+          <button
+            type="button"
+            disabled={gen.isPending}
+            onClick={() => launchShowcaseStep('international-tourist-90m', 'detour')}
+            data-testid="button-showcase-step-3-detour"
+            className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 p-3 transition-colors"
+          >
+            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 3 · ANTI-QUEUE</div>
+            <div className="text-xs font-semibold text-white mt-0.5">
+              {isAr ? 'زحام توت عنخ آمون ← مسار بديل' : 'Tutankhamun Surge → Detour'}
+            </div>
+          </button>
+        </div>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => nav('/insights')}
+            data-testid="button-showcase-step-4-ops"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_55%_12%)] px-4 py-1.5 text-xs font-semibold hover:opacity-95"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {isAr ? 'الخطوة ٤: لوحة الأثر التشغيلي للمتحف →' : 'Step 4: Open GEM Operations Impact →'}
+          </button>
+        </div>
+      </div>
+
       {/* Transparent Simulation Disclaimer */}
       <div
         className="rounded-2xl bg-terracotta/10 border border-terracotta/30 px-4 py-3 flex items-start gap-2.5 text-xs"

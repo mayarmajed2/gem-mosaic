@@ -23,10 +23,13 @@ import {
   AlertCircle,
   Plus,
   Minus,
+  MapPin,
+  Waves,
 } from 'lucide-react';
 import {
   usePreviewReplanJourney,
   useReplanJourney,
+  useListStops,
 } from '@workspace/api-client-react';
 import type {
   Journey,
@@ -44,17 +47,22 @@ interface LivingContextMenuProps {
   journey: Journey;
   onJourneyUpdated: (journey: Journey, reason: string) => void;
   onImmediateNote: (message: string) => void;
+  onCrowdDetourRequested?: () => void;
+  onWanderedHere?: (stopId: string, stopName: string) => void;
 }
 
 export function LivingContextMenu({
   journey,
   onJourneyUpdated,
   onImmediateNote,
+  onCrowdDetourRequested,
+  onWanderedHere,
 }: LivingContextMenuProps) {
   const { t, lang, setLang } = useI18n();
   const { prefs, updatePrefs } = useComfort();
   const [open, setOpen] = useState(false);
-  const [subPicker, setSubPicker] = useState<'none' | 'pace' | 'visit_mode'>('none');
+  const [subPicker, setSubPicker] = useState<'none' | 'pace' | 'visit_mode' | 'wandered'>('none');
+  const allStopsQuery = useListStops();
   const [pendingPayload, setPendingPayload] = useState<JourneyReplanInput | null>(null);
   const [previewData, setPreviewData] = useState<ReplanPreviewResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -178,7 +186,39 @@ export function LivingContextMenu({
                 <p className="text-[11px] text-muted-foreground mt-0.5">{t('ctx.subtitle')}</p>
               </div>
 
-              {subPicker === 'pace' ? (
+              {subPicker === 'wandered' ? (
+                <div className="space-y-1.5 p-1" data-testid="subpicker-wandered-here">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="eyebrow text-gold">{t('lm.wanderedHereTitle')}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSubPicker('none')}
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground pb-1">{t('lm.wanderedHereHint')}</p>
+                  <div className="max-h-56 overflow-y-auto space-y-1">
+                    {(allStopsQuery.data ?? []).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        data-testid={`button-wandered-stop-${st.id}`}
+                        onClick={() => {
+                          setOpen(false);
+                          setSubPicker('none');
+                          onWanderedHere?.(st.id, lang === 'ar' ? st.arabicName : st.name);
+                        }}
+                        className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-start border border-border bg-background hover:bg-secondary transition-colors"
+                      >
+                        <span className="truncate">{lang === 'ar' ? st.arabicName : st.name}</span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">{st.zone}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : subPicker === 'pace' ? (
                 <div className="space-y-1.5 p-1" data-testid="subpicker-walking-pace">
                   <div className="flex items-center justify-between">
                     <span className="eyebrow text-gold">{t('ctx.pickPace')}</span>
@@ -258,6 +298,37 @@ export function LivingContextMenu({
                 </div>
               ) : (
                 <>
+                  {/* Living Mosaic Instant Triggers: I Wandered Here & Crowd Surge Smart Detour */}
+                  <div className="space-y-1 pb-1.5 border-b border-border/70">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {onWanderedHere && (
+                        <button
+                          type="button"
+                          onClick={() => setSubPicker('wandered')}
+                          data-testid="button-ctx-wandered-here"
+                          className="flex items-center gap-1.5 rounded-xl border border-gold/45 bg-gold/12 hover:bg-gold/20 px-2.5 py-2 text-xs font-semibold text-start text-foreground transition-colors"
+                        >
+                          <MapPin className="h-3.5 w-3.5 text-gold shrink-0" />
+                          <span className="leading-tight">{t('lm.wanderedHere')}</span>
+                        </button>
+                      )}
+                      {onCrowdDetourRequested && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpen(false);
+                            onCrowdDetourRequested();
+                          }}
+                          data-testid="button-ctx-smart-detour"
+                          className="flex items-center gap-1.5 rounded-xl border border-terracotta/40 bg-terracotta/10 hover:bg-terracotta/20 px-2.5 py-2 text-xs font-semibold text-start text-foreground transition-colors"
+                        >
+                          <Waves className="h-3.5 w-3.5 text-terracotta shrink-0" />
+                          <span className="leading-tight">{t('lm.detourTitle')}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
                   {/* Immediate UI & Language Actions */}
                   <div className="space-y-1">
                     <div className="px-2 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
