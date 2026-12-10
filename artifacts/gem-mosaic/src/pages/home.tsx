@@ -617,11 +617,11 @@ export default function Home() {
                 {/* STEP 3: PICK WHAT CATCHES YOUR EYE (4 FAST VISUAL TAPS -> AUTO-LAUNCH) */}
                 {wizardStep === 3 && (
                   <div className="space-y-5">
-                    <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-baseline justify-between gap-3">
                       <h2 className="font-display text-2xl sm:text-3xl text-[#F6F1E7]">
                         {t('ux.pickWhatCatchesEye')}
                       </h2>
-                      <span className="font-mono text-xs text-[#F2D06B]">
+                      <span className="font-mono text-xs text-[#F2D06B] shrink-0 whitespace-nowrap">
                         {pairIdx + 1} / {QUICK_VISUAL_PAIRS.length}
                       </span>
                     </div>

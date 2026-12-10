@@ -1095,32 +1095,32 @@ function LiveCompanionCard({
       data-testid="card-live-companion"
       className="mt-4 rounded-2xl bg-card border border-gold/50 shadow-sm overflow-hidden"
     >
-      {/* Full-Bleed Architectural Hero Banner with Triangular Prism Accent + LEGACY 3-Ring Badge */}
-      <div className="relative h-40 sm:h-48 w-full overflow-hidden border-b border-[#D4AF37]/25">
-        <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="h-full w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/45 to-[#0B0D12]/25" />
-        <div className="absolute top-3 inset-x-4 flex flex-wrap items-center justify-between gap-2">
+      {/* Full-Bleed Architectural Hero Banner — Flex Layout Guarantees Zero Overlap in EN & AR */}
+      <div className="relative min-h-[200px] sm:min-h-[220px] w-full overflow-hidden border-b border-[#D4AF37]/25 flex flex-col justify-between p-3.5 sm:p-4 gap-4">
+        <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/50 to-[#0B0D12]/35" />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
           <span className={cn('rounded-full px-2.5 py-0.5 text-[10px] font-mono font-semibold backdrop-blur-md', LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].badgeClass)}>
             {lang === 'ar'
               ? LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].shortAr
               : LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].shortEn}
           </span>
-          <div className="flex items-center gap-2 font-mono text-[10px] text-[#F6F1E7] bg-[#0B0D12]/75 backdrop-blur-md border border-[#D4AF37]/30 rounded-full px-2.5 py-1">
-            <span className="inline-flex items-center gap-1"><Footprints className="h-3 w-3 text-[#E87722]" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}</span>
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#F6F1E7] bg-[#0B0D12]/80 backdrop-blur-md border border-[#D4AF37]/30 rounded-full px-2.5 py-1">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap"><Footprints className="h-3 w-3 text-[#E87722]" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}</span>
             <span>·</span>
-            <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-[#F2D06B]" /> {t('jrn.estFinish', { time: estFinishTime })}</span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap"><Clock className="h-3 w-3 text-[#F2D06B]" /> {t('jrn.estFinish', { time: estFinishTime })}</span>
           </div>
         </div>
-        <div className="absolute bottom-3 inset-x-4 flex items-end justify-between gap-3">
+        <div className="relative z-10 flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 mb-1">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#E87722] text-[#0B0D12] px-2 py-0.5 text-[10px] font-mono font-bold">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#E87722] text-[#0B0D12] px-2.5 py-0.5 text-[10px] font-mono font-bold whitespace-nowrap">
                 {t('jrn.upNow', { n: stop.order, t: totalStops })}
               </span>
               <Pill className={roleMeta.color}>{roleLabel(stop.role)}</Pill>
               <Pill className="bg-[#0B0D12]/80 text-[#F6F1E7] border border-white/15">{stop.stop.floorLevel}</Pill>
             </div>
-            <h2 className="font-display text-2xl sm:text-3xl leading-tight text-[#F6F1E7] truncate">
+            <h2 className="font-display text-2xl sm:text-3xl leading-tight text-[#F6F1E7] break-words">
               {lang === 'ar' ? stop.stop.arabicName : stop.stop.name}
             </h2>
             <p className="text-xs text-[#F6F1E7]/75 mt-0.5 truncate">{stop.stop.zone} · ~{stop.estimatedMinutes} min</p>
