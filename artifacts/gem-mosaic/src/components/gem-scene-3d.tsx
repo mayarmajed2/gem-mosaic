@@ -1,19 +1,14 @@
-import { useEffect, useRef } from 'react';
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { DnaVector } from '@workspace/api-client-react';
+import { useMemo, useState } from 'react';
+import type { DnaVector, JourneyStop } from '@workspace/api-client-react';
 import {
-  ASSET_REGISTRY_3D,
   NODE_TRAFFIC,
-  computeArtifactDnaMatch,
-  sampleRoute3D,
-  type ArtifactAsset3D,
   type ComputedSpatialRoute,
   type FloorFilter,
-  type Vec3,
 } from '@/lib/museumGraph3D';
+import { useI18n } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
-export type SceneCameraMode = '3d' | 'walk';
+export type SceneCameraMode = '3d' | 'walk' | '2d';
 
 export interface CameraCommand {
   kind: 'recenter' | 'fitRoute' | 'northUp';
@@ -27,6 +22,7 @@ interface GemScene3DProps {
   cameraMode: SceneCameraMode;
   selectedStopId: string | null;
   journeyStopIds: string[];
+  journeyStops?: JourneyStop[];
   dnaVector?: DnaVector | null;
   cameraCommand?: CameraCommand | null;
   isEmergencyRoute?: boolean;
@@ -56,649 +52,415 @@ export const STOP_PHOTO_MAP: Record<string, string> = {
   'fine-dining-terrace': 'images/stop-fine-dining.png',
 };
 
-/** Build a sleek museum-grade freestanding 3D photographic monument plinth (real GEM photography, zero cartoon shapes) */
-function createPhotographicMonument(
-  asset: ArtifactAsset3D,
-  loader: THREE.TextureLoader,
-  baseUrl: string
-): { root: THREE.Group; panel: THREE.Group } {
-  const root = new THREE.Group();
-  const isSignature =
-    asset.archetype === 'colossus' ||
-    asset.archetype === 'obelisk' ||
-    asset.archetype === 'solar_boat' ||
-    asset.archetype === 'golden_shrine' ||
-    asset.archetype === 'staircase_statues';
+/**
+ * Curated, generously spaced architectural coordinates (0..100) within GEM's iconic zones
+ * so no two pins ever overlap on mobile (390px) or desktop (1280px).
+ */
+export const CONSTELLATION_COORDS: Record<
+  string,
+  { x: number; y: number; floor: 'L1' | 'L2'; zoneEn: string; zoneAr: string }
+> = {
+  // Top-Left Giza Horizon & Main Galleries (L2)
+  'giza-panoramic-window': { x: 24, y: 24, floor: 'L2', zoneEn: 'Giza Panorama', zoneAr: 'إطلالة الجيزة' },
+  'tutankhamun-galleries': { x: 42, y: 28, floor: 'L2', zoneEn: 'Tutankhamun Wing', zoneAr: 'قاعات توت عنخ آمون' },
+  'royal-regalia-treasury': { x: 58, y: 24, floor: 'L2', zoneEn: 'Main Galleries', zoneAr: 'القاعات الرئيسية' },
+  'senet-afterlife-mysteries': { x: 30, y: 40, floor: 'L2', zoneEn: 'Main Galleries', zoneAr: 'القاعات الرئيسية' },
+  'daily-life-ostraca': { x: 46, y: 44, floor: 'L2', zoneEn: 'Main Galleries', zoneAr: 'القاعات الرئيسية' },
+  'conservation-center-overlook': { x: 18, y: 48, floor: 'L2', zoneEn: 'Conservation', zoneAr: 'مركز الترميم' },
+  'khufu-boats-museum': { x: 22, y: 66, floor: 'L1', zoneEn: 'Khufu Pavilion', zoneAr: 'متحف مراكب خوفو' },
 
-  const w = isSignature ? 4.4 : 3.4;
-  const h = isSignature ? 3.2 : 2.5;
+  // Diagonal Grand Staircase Spine
+  'grand-staircase': { x: 56, y: 46, floor: 'L2', zoneEn: 'Grand Staircase', zoneAr: 'الدرج العظيم' },
 
-  // Refined museum limestone & brushed-bronze base plinth
-  const plinthMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc9, roughness: 0.75, metalness: 0.08 });
-  const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xc59a45, roughness: 0.32, metalness: 0.65 });
-  const darkSlateMat = new THREE.MeshStandardMaterial({ color: 0x1a2744, roughness: 0.45, metalness: 0.25 });
+  // Grand Hall Atrium & Commercial Wing (L1)
+  'grand-hall-ramses': { x: 66, y: 62, floor: 'L1', zoneEn: 'Grand Hall', zoneAr: 'البهو العظيم' },
+  'hololens-immersion': { x: 76, y: 42, floor: 'L1', zoneEn: 'Immersion Zone', zoneAr: 'منطقة الواقع المختلط' },
+  'glass-court-bazaar': { x: 80, y: 58, floor: 'L1', zoneEn: 'Glass Court', zoneAr: 'الساحة الزجاجية' },
+  'fine-dining-terrace': { x: 38, y: 68, floor: 'L1', zoneEn: 'Dining Terrace', zoneAr: 'شرفة المطاعم' },
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.36, w * 0.42, 0.32, 24), plinthMat);
-  base.position.y = 0.16;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  root.add(base);
-
-  const trim = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.37, w * 0.37, 0.06, 24), bronzeMat);
-  trim.position.y = 0.33;
-  root.add(trim);
-
-  // Subtle vertical stem connecting plinth to framed monument showcase
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.7, 12), bronzeMat);
-  stem.position.y = 0.68;
-  root.add(stem);
-
-  // Pivoting architectural frame holding the real monument photograph (rotates gently toward camera)
-  const panel = new THREE.Group();
-  panel.position.y = 1.05 + h / 2;
-
-  const frameBacking = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, h + 0.24, 0.16), darkSlateMat);
-  frameBacking.castShadow = true;
-  panel.add(frameBacking);
-
-  const goldBezel = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.1), bronzeMat);
-  panel.add(goldBezel);
-
-  // Load real high-resolution GEM monument photo onto both front and back faces
-  const photoRel = STOP_PHOTO_MAP[asset.stopId] ?? 'images/stop-grand-hall-ramses.png';
-  const photoMat = new THREE.MeshBasicMaterial({ color: 0x263452 });
-  const tex = loader.load(
-    `${baseUrl}${photoRel}`,
-    (loadedTex) => {
-      loadedTex.colorSpace = THREE.SRGBColorSpace;
-      loadedTex.anisotropy = 8;
-      photoMat.color.setHex(0xffffff);
-      photoMat.map = loadedTex;
-      photoMat.needsUpdate = true;
-    },
-    undefined,
-    () => {
-      // Offline/uncached texture fallback: keep clean slate backing without crashing
-    }
-  );
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  const frontPhoto = new THREE.Mesh(new THREE.PlaneGeometry(w, h), photoMat);
-  frontPhoto.position.z = 0.09;
-  panel.add(frontPhoto);
-
-  const backPhoto = new THREE.Mesh(new THREE.PlaneGeometry(w, h), photoMat);
-  backPhoto.rotation.y = Math.PI;
-  backPhoto.position.z = -0.09;
-  panel.add(backPhoto);
-
-  root.add(panel);
-
-  root.position.set(asset.pos.x, asset.pos.y, asset.pos.z);
-  root.userData.stopId = asset.stopId;
-  root.traverse((child) => {
-    child.userData.stopId = asset.stopId;
-  });
-
-  return { root, panel };
-}
-
-/** Build the warm-limestone architectural GEM campus with the real GEM masterplan on L1 */
-function buildMuseumArchitecture(
-  loader: THREE.TextureLoader,
-  baseUrl: string
-): { l1Group: THREE.Group; l2Group: THREE.Group; horizonGroup: THREE.Group } {
-  const l1Group = new THREE.Group();
-  const l2Group = new THREE.Group();
-  const horizonGroup = new THREE.Group();
-
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0xf4eee2, roughness: 0.9, metalness: 0.02 });
-  const courtyardMat = new THREE.MeshStandardMaterial({ color: 0xede3d2, roughness: 0.92 });
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xdccbb0,
-    roughness: 0.82,
-    transparent: true,
-    opacity: 0.35,
-  });
-  const upperDeckMat = new THREE.MeshStandardMaterial({
-    color: 0xf5efe3,
-    roughness: 0.85,
-    transparent: true,
-    opacity: 0.86,
-  });
-  const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xb88f46, roughness: 0.35, metalness: 0.6 });
-  const elevatorMat = new THREE.MeshStandardMaterial({
-    color: 0x2b7a78,
-    roughness: 0.2,
-    metalness: 0.25,
-    transparent: true,
-    opacity: 0.45,
-  });
-
-  // Ground Level (L1) architectural limestone slab
-  const groundSlab = new THREE.Mesh(new THREE.BoxGeometry(64, 0.4, 54), courtyardMat);
-  groundSlab.position.set(4, -0.22, 2);
-  groundSlab.receiveShadow = true;
-  l1Group.add(groundSlab);
-
-  // Official GEM Master Site Plan subtly etched onto the 3D limestone floor
-  const planMat = new THREE.MeshStandardMaterial({
-    roughness: 0.95,
-    metalness: 0.0,
-    transparent: true,
-    opacity: 0.58,
-    visible: false,
-  });
-  const planTex = loader.load(
-    `${baseUrl}images/gem-site-plan.png`,
-    (loadedTex) => {
-      loadedTex.colorSpace = THREE.SRGBColorSpace;
-      loadedTex.anisotropy = 8;
-      planMat.map = loadedTex;
-      planMat.visible = true;
-      planMat.needsUpdate = true;
-    },
-    undefined,
-    () => {
-      // Keep clean architectural limestone floor if site plan image is unavailable
-      planMat.visible = false;
-    }
-  );
-  planTex.colorSpace = THREE.SRGBColorSpace;
-  planTex.anisotropy = 8;
-  const planPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(60, 50),
-    planMat
-  );
-  planPlane.rotation.x = -Math.PI / 2;
-  planPlane.position.set(4, 0.01, 2);
-  planPlane.receiveShadow = true;
-  l1Group.add(planPlane);
-
-  // Grand Staircase Stepped Ascending Spine (from x=3,y=0 to x=-4,y=6 at z=-2)
-  const stepCount = 10;
-  for (let i = 0; i < stepCount; i++) {
-    const frac = (i + 0.5) / stepCount;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 5.0), floorMat);
-    step.position.set(3 - frac * 7, frac * 6 - 0.25, -2);
-    step.receiveShadow = true;
-    l1Group.add(step);
-  }
-  for (const rz of [-4.5, 0.5]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 0.14), bronzeMat);
-    rail.position.set(-0.5, 3.55, rz);
-    rail.rotation.z = -Math.atan2(6, 7);
-    l1Group.add(rail);
-  }
-
-  // Panoramic Step-Free Glass Elevator Shaft connecting L1 (4,0,4) <-> L2 (-3,6,4)
-  const elevShaft = new THREE.Mesh(new THREE.BoxGeometry(2.2, 7.2, 2.2), elevatorMat);
-  elevShaft.position.set(0.5, 3.6, 4);
-  l1Group.add(elevShaft);
-  const elevCap = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 2.5), bronzeMat);
-  elevCap.position.set(0.5, 7.25, 4);
-  l1Group.add(elevCap);
-
-  // Upper Gallery Level (L2, y = 6) — Museum Building [MU] elevated glass-and-limestone deck
-  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(22, 0.3, 30), upperDeckMat);
-  upperDeck.position.set(-11, 5.85, 2.5);
-  upperDeck.receiveShadow = true;
-  l2Group.add(upperDeck);
-
-  // Subtle bronze border trim around L2 deck
-  const l2Border = new THREE.Mesh(new THREE.BoxGeometry(22.3, 0.12, 30.3), bronzeMat);
-  l2Border.position.set(-11, 5.72, 2.5);
-  l2Group.add(l2Border);
-
-  // Low translucent gallery dividers on L2
-  const l2Partitions: [number, number, number, number][] = [
-    [-11, -12.3, 22, 0.22],
-    [-21.8, 2.5, 0.22, 30],
-  ];
-  for (const [px, pz, pw, pd] of l2Partitions) {
-    const w = new THREE.Mesh(new THREE.BoxGeometry(pw, 1.4, pd), wallMat);
-    w.position.set(px, 6.7, pz);
-    l2Group.add(w);
-  }
-
-  return { l1Group, l2Group, horizonGroup };
-}
+  // Outer Plaza & Family Gardens (L1)
+  'hanging-obelisk': { x: 74, y: 80, floor: 'L1', zoneEn: 'Outer Plaza', zoneAr: 'الساحة الخارجية' },
+  'children-museum': { x: 52, y: 80, floor: 'L1', zoneEn: 'Family Wing', zoneAr: 'متحف الطفل' },
+  'land-of-egypt-gardens': { x: 34, y: 82, floor: 'L1', zoneEn: 'Outdoor Gardens', zoneAr: 'حدائق أرض مصر' },
+};
 
 export function GemScene3D({
-  route,
-  progress,
   floorFilter,
   cameraMode,
   selectedStopId,
-  journeyStopIds,
-  dnaVector,
-  cameraCommand,
-  isEmergencyRoute = false,
+  journeyStops = [],
   showTraffic = false,
   highlightedStopId = null,
   deferredStopId = null,
   onSelectArtifact,
-  onWebGLError,
 }: GemScene3DProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef({
-    route,
-    progress,
-    cameraMode,
-    selectedStopId,
-    onSelectArtifact,
-    onWebGLError,
-  });
-  stateRef.current = { route, progress, cameraMode, selectedStopId, onSelectArtifact, onWebGLError };
+  const { lang } = useI18n();
+  const isAr = lang === 'ar';
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
 
-  // Refs to mutable Three.js objects updated when React props change
-  const sceneObjectsRef = useRef<{
-    camera: THREE.PerspectiveCamera;
-    controls: OrbitControls;
-    l1Group: THREE.Group;
-    l2Group: THREE.Group;
-    routeGroup: THREE.Group;
-    puckGroup: THREE.Group;
-    artifactMeshes: THREE.Object3D[];
-    haloMap: Map<string, THREE.Mesh>;
-  } | null>(null);
+  const isIsometric = cameraMode !== '2d';
 
-  // Initialize Three.js WebGL scene once
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
+  const ordered = useMemo(
+    () => [...journeyStops].sort((a, b) => a.order - b.order),
+    [journeyStops]
+  );
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
-    } catch {
-      stateRef.current.onWebGLError?.();
-      return;
-    }
+  const activeStop = ordered.find((s) => s.status === 'current') ?? ordered[0] ?? null;
+  const focusedId = hoveredId ?? selectedStopId ?? activeStop?.stopId ?? null;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth || 640, container.clientHeight || 420);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+  const points = useMemo(
+    () =>
+      ordered.map((s) => {
+        const c = CONSTELLATION_COORDS[s.stopId] ?? {
+          x: Math.max(14, Math.min(86, s.stop.mapX)),
+          y: Math.max(20, Math.min(84, s.stop.mapY)),
+          floor: s.stop.floorId,
+          zoneEn: s.stop.zone,
+          zoneAr: s.stop.zone,
+        };
+        return { stop: s, ...c };
+      }),
+    [ordered]
+  );
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf3ece0);
-    scene.fog = new THREE.Fog(0xf3ece0, 58, 128);
+  // Smooth cubic Bezier path segments connecting ordered journey stops
+  const segments = useMemo(() => {
+    const out: {
+      key: string;
+      d: string;
+      kind: 'completed' | 'upcoming' | 'detour' | 'bypassed';
+    }[] = [];
 
-    const camera = new THREE.PerspectiveCamera(
-      46,
-      (container.clientWidth || 640) / (container.clientHeight || 420),
-      0.5,
-      200
-    );
-    camera.position.set(22, 26, 28);
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const c1x = a.x + dx * 0.35 - dy * 0.12;
+      const c1y = a.y + dy * 0.35 + dx * 0.12;
+      const c2x = a.x + dx * 0.68 - dy * 0.12;
+      const c2y = a.y + dy * 0.68 + dx * 0.12;
+      const d = `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.maxPolarAngle = Math.PI / 2.22; // prevent clipping under floor
-    controls.minPolarAngle = 0.18;
-    controls.minDistance = 10;
-    controls.maxDistance = 88;
-    controls.target.set(0, 2, 0);
-    controls.update();
+      const isDetour =
+        Boolean(highlightedStopId) &&
+        (a.stop.stopId === highlightedStopId || b.stop.stopId === highlightedStopId);
+      const isBypassed =
+        Boolean(deferredStopId) &&
+        (a.stop.stopId === deferredStopId || b.stop.stopId === deferredStopId);
+      const isCompleted = a.stop.status === 'completed' && b.stop.status === 'completed';
 
-    // Soft architectural museum lighting
-    const hemi = new THREE.HemisphereLight(0xfff9ee, 0xcab89b, 0.95);
-    scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff3d8, 1.15);
-    sun.position.set(26, 38, 22);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.near = 5;
-    sun.shadow.camera.far = 110;
-    sun.shadow.camera.left = -36;
-    sun.shadow.camera.right = 36;
-    sun.shadow.camera.top = 36;
-    sun.shadow.camera.bottom = -36;
-    scene.add(sun);
-
-    const textureLoader = new THREE.TextureLoader();
-    const baseUrl = import.meta.env.BASE_URL;
-    const { l1Group, l2Group, horizonGroup } = buildMuseumArchitecture(textureLoader, baseUrl);
-    scene.add(l1Group, l2Group, horizonGroup);
-
-    // Place all real photographic 3D monument plinths in world space with Visual DNA & selection halos
-    const artifactMeshes: THREE.Object3D[] = [];
-    const billboardPanels: THREE.Group[] = [];
-    const haloMap = new Map<string, THREE.Mesh>();
-    const ringGeo = new THREE.RingGeometry(1.65, 2.1, 32);
-    ringGeo.rotateX(-Math.PI / 2);
-
-    for (const asset of ASSET_REGISTRY_3D) {
-      const { root, panel } = createPhotographicMonument(asset, textureLoader, baseUrl);
-      const parentGroup = asset.floor === 'L2' ? l2Group : l1Group;
-      parentGroup.add(root);
-      artifactMeshes.push(root);
-      billboardPanels.push(panel);
-
-      const haloMat = new THREE.MeshBasicMaterial({
-        color: 0xd4a438,
-        transparent: true,
-        opacity: 0.35,
-        side: THREE.DoubleSide,
+      out.push({
+        key: `${a.stop.stopId}-${b.stop.stopId}`,
+        d,
+        kind: isDetour ? 'detour' : isBypassed ? 'bypassed' : isCompleted ? 'completed' : 'upcoming',
       });
-      const halo = new THREE.Mesh(ringGeo, haloMat);
-      halo.position.set(asset.pos.x, asset.pos.y + 0.08, asset.pos.z);
-      parentGroup.add(halo);
-      haloMap.set(asset.stopId, halo);
     }
+    return out;
+  }, [points, highlightedStopId, deferredStopId]);
 
-    // Dynamic 3D Route Ribbon Group
-    const routeGroup = new THREE.Group();
-    scene.add(routeGroup);
-
-    // Visitor Blue Location Puck + Translucent Directional Heading Cone
-    const puckGroup = new THREE.Group();
-    const puckRim = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.95, 0.95, 0.16, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffffff })
-    );
-    puckRim.position.y = 0.24;
-    const puckCore = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.72, 0.72, 0.22, 24),
-      new THREE.MeshBasicMaterial({ color: 0x2563eb })
-    );
-    puckCore.position.y = 0.28;
-    const coneGeo = new THREE.ConeGeometry(1.35, 3.2, 16, 1, true);
-    coneGeo.rotateX(Math.PI / 2);
-    coneGeo.translate(0, 0.26, 1.85);
-    const headingCone = new THREE.Mesh(
-      coneGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0x3b82f6,
-        transparent: true,
-        opacity: 0.32,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    puckGroup.add(puckRim, puckCore, headingCone);
-    scene.add(puckGroup);
-
-    sceneObjectsRef.current = {
-      camera,
-      controls,
-      l1Group,
-      l2Group,
-      routeGroup,
-      puckGroup,
-      artifactMeshes,
-      haloMap,
-    };
-
-    // Raycasting click handler (ignores drag orbits)
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    let downX = 0;
-    let downY = 0;
-
-    const onPointerDown = (e: PointerEvent) => {
-      downX = e.clientX;
-      downY = e.clientY;
-    };
-    const onPointerUp = (e: PointerEvent) => {
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(artifactMeshes, true);
-      if (hits.length > 0) {
-        const stopId = hits[0].object.userData.stopId as string | undefined;
-        if (stopId) stateRef.current.onSelectArtifact(stopId);
-      }
-    };
-    renderer.domElement.addEventListener('pointerdown', onPointerDown);
-    renderer.domElement.addEventListener('pointerup', onPointerUp);
-
-    // Responsive ResizeObserver
-    const ro = new ResizeObserver(() => {
-      if (!container) return;
-      const w = container.clientWidth || 640;
-      const h = container.clientHeight || 420;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    });
-    ro.observe(container);
-
-    // Animation loop
-    let rafId = 0;
-    const tempTarget = new THREE.Vector3();
-    const tempCamPos = new THREE.Vector3();
-
-    const animate = () => {
-      rafId = requestAnimationFrame(animate);
-      const { route: curRoute, progress: curProgress, cameraMode: curMode } = stateRef.current;
-
-      // Update visitor puck along 3D route
-      const sampled = sampleRoute3D(curRoute.points, curProgress);
-      puckGroup.position.set(sampled.pos.x, sampled.pos.y, sampled.pos.z);
-      puckGroup.rotation.y = sampled.headingRad;
-
-      // Smooth Immersive Walk first-person / elevated corridor camera
-      if (curMode === 'walk') {
-        const lookAhead = sampleRoute3D(curRoute.points, Math.min(1, curProgress + 0.14));
-        const backDist = 6.2;
-        tempCamPos.set(
-          sampled.pos.x - Math.sin(sampled.headingRad) * backDist,
-          sampled.pos.y + 3.8,
-          sampled.pos.z - Math.cos(sampled.headingRad) * backDist
-        );
-        tempTarget.set(lookAhead.pos.x, lookAhead.pos.y + 1.4, lookAhead.pos.z);
-        camera.position.lerp(tempCamPos, 0.12);
-        controls.target.lerp(tempTarget, 0.14);
-      }
-
-      // Smoothly orient photographic monument panels toward the camera on the Y axis so photos stay crisp
-      for (const p of billboardPanels) {
-        const wp = p.parent?.position;
-        if (wp) {
-          p.rotation.y = Math.atan2(camera.position.x - wp.x, camera.position.z - wp.z);
-        }
-      }
-
-      controls.update();
-      renderer.render(scene, camera);
-    };
-    animate();
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      ro.disconnect();
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-      renderer.domElement.removeEventListener('pointerup', onPointerUp);
-      controls.dispose();
-      scene.traverse((obj) => {
-        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
-        const mat = (obj as THREE.Mesh).material;
-        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-        else if (mat) mat.dispose();
-      });
-      renderer.dispose();
-      sceneObjectsRef.current = null;
-    };
-  }, []);
-
-  // Rebuild 3D Route TubeGeometry + Chevrons whenever active route changes
-  useEffect(() => {
-    const objs = sceneObjectsRef.current;
-    if (!objs) return;
-    const { routeGroup } = objs;
-
-    // Dispose previous route meshes
-    while (routeGroup.children.length > 0) {
-      const child = routeGroup.children.pop()!;
-      if ((child as THREE.Mesh).geometry) (child as THREE.Mesh).geometry.dispose();
-      const mat = (child as THREE.Mesh).material;
-      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else if (mat) mat.dispose();
-    }
-
-    if (route.points.length < 2) return;
-
-    const curvePts = route.points.map((p: Vec3) => new THREE.Vector3(p.x, p.y + 0.22, p.z));
-    const curve = new THREE.CatmullRomCurve3(curvePts, false, 'catmullrom', 0.12);
-    const segments = Math.max(24, route.points.length * 16);
-
-    // Outer white casing ribbon for crisp Google Maps contrast
-    const casingGeo = new THREE.TubeGeometry(curve, segments, 0.36, 8, false);
-    const casingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
-    routeGroup.add(new THREE.Mesh(casingGeo, casingMat));
-
-    // Inner navigation tube (Emerald for Smart Detour / DNA Upgrade, Blue normal, Crimson emergency)
-    const isDetourHighlight = Boolean(highlightedStopId);
-    const tubeGeo = new THREE.TubeGeometry(curve, segments, 0.26, 8, false);
-    const tubeMat = new THREE.MeshStandardMaterial({
-      color: isEmergencyRoute ? 0xdc2626 : isDetourHighlight ? 0x059669 : 0x2563eb,
-      emissive: isEmergencyRoute ? 0x991b1b : isDetourHighlight ? 0x047857 : 0x1d4ed8,
-      emissiveIntensity: isEmergencyRoute ? 0.55 : isDetourHighlight ? 0.5 : 0.35,
-      roughness: 0.3,
-    });
-    routeGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
-
-    // Directional 3D chevrons positioned along the route
-    const chevronGeo = new THREE.ConeGeometry(0.42, 0.9, 4);
-    chevronGeo.rotateX(Math.PI / 2);
-    const chevronMat = new THREE.MeshBasicMaterial({
-      color: isEmergencyRoute ? 0xfca5a5 : isDetourHighlight ? 0x6ee7b7 : 0x93c5fd,
-    });
-    const count = Math.min(10, Math.max(3, Math.floor(route.totalMeters / 16)));
-    for (let i = 1; i <= count; i++) {
-      const t = i / (count + 1);
-      const pos = curve.getPointAt(t);
-      const tangent = curve.getTangentAt(t);
-      const arrow = new THREE.Mesh(chevronGeo, chevronMat);
-      arrow.position.set(pos.x, pos.y + 0.26, pos.z);
-      arrow.lookAt(pos.x + tangent.x, pos.y + 0.26 + tangent.y, pos.z + tangent.z);
-      routeGroup.add(arrow);
-    }
-
-    // Highlight active detour / DNA-upgraded node vs deferred queued node
-    objs.haloMap.forEach((halo, stopId) => {
-      const mat = halo.material as THREE.MeshBasicMaterial;
-      if (highlightedStopId && stopId === highlightedStopId) {
-        mat.color.setHex(0x10b981);
-        mat.opacity = 0.92;
-        halo.scale.set(1.38, 1.38, 1.38);
-      } else if (deferredStopId && stopId === deferredStopId) {
-        mat.color.setHex(0xf59e0b);
-        mat.opacity = 0.78;
-        halo.scale.set(1.18, 1.18, 1.18);
-      }
-    });
-
-    // Prominent destination beacon pin at final point
-    const dest = curvePts[curvePts.length - 1];
-    const pinMesh = new THREE.Mesh(
-      new THREE.ConeGeometry(0.65, 1.8, 12),
-      new THREE.MeshStandardMaterial({
-        color: isEmergencyRoute ? 0xdc2626 : isDetourHighlight ? 0x059669 : 0x2563eb,
-        emissive: isEmergencyRoute ? 0x991b1b : isDetourHighlight ? 0x047857 : 0x1e40af,
-        emissiveIntensity: 0.4,
-      })
-    );
-    pinMesh.rotation.x = Math.PI;
-    pinMesh.position.set(dest.x, dest.y + 1.6, dest.z);
-    routeGroup.add(pinMesh);
-  }, [route, isEmergencyRoute, highlightedStopId, deferredStopId]);
-
-  // Update Floor visibility filter (All / L1 / L2)
-  useEffect(() => {
-    const objs = sceneObjectsRef.current;
-    if (!objs) return;
-    objs.l1Group.visible = floorFilter === 'all' || floorFilter === 'L1';
-    objs.l2Group.visible = floorFilter === 'all' || floorFilter === 'L2';
-  }, [floorFilter]);
-
-  // Update Artifact Visual DNA, Smart-City Traffic & Selection Halos
-  useEffect(() => {
-    const objs = sceneObjectsRef.current;
-    if (!objs) return;
-    const journeySet = new Set(journeyStopIds);
-    for (const asset of ASSET_REGISTRY_3D) {
-      const halo = objs.haloMap.get(asset.stopId);
-      if (!halo) continue;
-      const mat = halo.material as THREE.MeshBasicMaterial;
-      if (showTraffic) {
-        const level = NODE_TRAFFIC[asset.nodeId] ?? 'low';
-        mat.color.setHex(level === 'high' ? 0xdc2626 : level === 'moderate' ? 0xd97706 : 0x059669);
-        mat.opacity = level === 'high' ? 0.85 : 0.65;
-        halo.scale.setScalar(level === 'high' ? 1.45 : 1.2);
-        continue;
-      }
-      const match = computeArtifactDnaMatch(asset, dnaVector);
-      if (asset.stopId === selectedStopId) {
-        mat.color.setHex(0x2563eb);
-        mat.opacity = 0.9;
-        halo.scale.setScalar(1.35);
-      } else if (journeySet.has(asset.stopId)) {
-        mat.color.setHex(0xd4a438);
-        mat.opacity = 0.7;
-        halo.scale.setScalar(1.1);
-      } else if (match >= 0.72) {
-        mat.color.setHex(0xc8963e);
-        mat.opacity = 0.45;
-        halo.scale.setScalar(1.0);
-      } else {
-        mat.color.setHex(0x94a3b8);
-        mat.opacity = 0.18;
-        halo.scale.setScalar(0.85);
-      }
-    }
-  }, [selectedStopId, journeyStopIds, dnaVector, showTraffic]);
-
-  // Handle imperative Google Maps camera commands (Recenter, Fit Route, North-Up)
-  useEffect(() => {
-    const objs = sceneObjectsRef.current;
-    if (!objs || !cameraCommand) return;
-    const { camera, controls } = objs;
-    const { route: curRoute, progress: curProgress } = stateRef.current;
-
-    if (cameraCommand.kind === 'recenter') {
-      const sampled = sampleRoute3D(curRoute.points, curProgress);
-      controls.target.set(sampled.pos.x, sampled.pos.y + 1, sampled.pos.z);
-      camera.position.set(sampled.pos.x + 14, sampled.pos.y + 18, sampled.pos.z + 18);
-      controls.update();
-    } else if (cameraCommand.kind === 'fitRoute') {
-      if (curRoute.points.length === 0) return;
-      let cx = 0;
-      let cy = 0;
-      let cz = 0;
-      for (const p of curRoute.points) {
-        cx += p.x;
-        cy += p.y;
-        cz += p.z;
-      }
-      cx /= curRoute.points.length;
-      cy /= curRoute.points.length;
-      cz /= curRoute.points.length;
-      controls.target.set(cx, cy + 1, cz);
-      camera.position.set(cx + 22, cy + 28, cz + 26);
-      controls.update();
-    } else if (cameraCommand.kind === 'northUp') {
-      const t = controls.target;
-      camera.position.set(t.x, t.y + 38, t.z + 14);
-      controls.update();
-    }
-  }, [cameraCommand]);
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isIsometric) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+    const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+    setTilt({ rx: -ny * 5, ry: nx * 6 });
+  };
 
   return (
     <div
-      ref={containerRef}
-      data-testid="gem-scene-3d-canvas"
-      className="w-full h-full touch-none cursor-grab active:cursor-grabbing"
-      aria-label="Interactive 3D Grand Egyptian Museum map"
-    />
+      data-testid="gem-spatial-constellation"
+      onPointerMove={handlePointerMove}
+      onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
+      className="relative w-full h-full bg-[#0A0D14] overflow-hidden select-none flex items-center justify-center"
+    >
+      {/* Radial Warm-Gold Center Ambient Glow */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(55% 52% at 50% 48%, rgba(212,175,55,0.13) 0%, rgba(10,13,20,0) 76%)',
+        }}
+      />
+
+      {/* Ultra-Faint Architectural Dot Grid (opacity: 0.08) */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.08]"
+        style={{
+          backgroundImage: 'radial-gradient(#D4AF37 1px, transparent 1px)',
+          backgroundSize: '22px 22px',
+        }}
+      />
+
+      {/* 2.5D Isometric Perspective Stage OR Crisp Flat 2D Blueprint */}
+      <div
+        className="relative w-full h-full max-w-[820px] transition-transform duration-500 ease-out"
+        style={{
+          transform: isIsometric
+            ? `perspective(1100px) rotateX(${(26 + tilt.rx).toFixed(1)}deg) rotateZ(${(-6 + tilt.ry * 0.4).toFixed(1)}deg) scale(0.95)`
+            : 'perspective(1100px) rotateX(0deg) rotateZ(0deg) scale(1)',
+          transformStyle: 'preserve-3d',
+        }}
+      >
+        {/* Minimalist Vector Museum Silhouette + Giza Pyramids Horizon + Animated Route Path */}
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+        >
+          <defs>
+            <filter id="constellationGoldGlow" x="-25%" y="-25%" width="150%" height="150%">
+              <feGaussianBlur stdDeviation="0.7" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <radialGradient id="heatCrimson" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#ef4444" stopOpacity="0.45" />
+              <stop offset="65%" stopColor="#f59e0b" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="heatAmber" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+
+          {/* GIZA PANORAMA EDGE: 3 Minimalist Golden Wireframe Pyramids (Top-Left Horizon) */}
+          <g opacity="0.65" filter="url(#constellationGoldGlow)">
+            {/* Great Pyramid of Khufu */}
+            <polygon points="10,14 16,4 22,14" fill="rgba(212,175,55,0.06)" stroke="#D4AF37" strokeWidth="0.32" />
+            <line x1="16" y1="4" x2="17.5" y2="14" stroke="#D4AF37" strokeOpacity="0.45" strokeWidth="0.2" />
+            {/* Pyramid of Khafre */}
+            <polygon points="21,14 26,6 31,14" fill="rgba(212,175,55,0.05)" stroke="#D4AF37" strokeWidth="0.28" />
+            <line x1="26" y1="6" x2="27.2" y2="14" stroke="#D4AF37" strokeOpacity="0.4" strokeWidth="0.18" />
+            {/* Pyramid of Menkaure */}
+            <polygon points="31,14 34.5,9 38,14" fill="rgba(212,175,55,0.04)" stroke="#D4AF37" strokeWidth="0.24" />
+            <line x1="6" y1="14.5" x2="46" y2="14.5" stroke="#D4AF37" strokeOpacity="0.22" strokeWidth="0.2" strokeDasharray="1.2 1.2" />
+          </g>
+
+          {/* MAIN GALLERIES WING (Upper L2 Architectural Polygon) */}
+          <polygon
+            points="12,19 66,17 62,54 14,56"
+            fill="rgba(255,255,255,0.028)"
+            stroke="rgba(212,175,55,0.24)"
+            strokeWidth="0.35"
+          />
+
+          {/* GRAND STAIRCASE SPINE (Clean Stepped Diagonal Architectural Lines) */}
+          <g stroke="rgba(212,175,55,0.34)" strokeWidth="0.28">
+            <polygon points="48,38 64,38 68,54 52,54" fill="rgba(212,175,55,0.05)" />
+            <line x1="50" y1="41" x2="64.5" y2="41" />
+            <line x1="51" y1="44" x2="65.5" y2="44" />
+            <line x1="52" y1="47" x2="66.5" y2="47" />
+            <line x1="53" y1="50" x2="67.5" y2="50" />
+          </g>
+
+          {/* GRAND HALL / ATRIUM (Iconic Triangular GEM Entrance Hall) */}
+          <polygon
+            points="54,55 86,52 78,74 52,72"
+            fill="rgba(255,255,255,0.032)"
+            stroke="rgba(212,175,55,0.28)"
+            strokeWidth="0.38"
+          />
+
+          {/* KHUFU PAVILION & DINING TERRACE */}
+          <rect
+            x="14"
+            y="59"
+            width="32"
+            height="14"
+            rx="2"
+            fill="rgba(255,255,255,0.024)"
+            stroke="rgba(212,175,55,0.2)"
+            strokeWidth="0.3"
+          />
+
+          {/* OUTER PLAZA & GARDENS */}
+          <polygon
+            points="24,75 86,75 82,90 22,90"
+            fill="rgba(255,255,255,0.02)"
+            stroke="rgba(212,175,55,0.2)"
+            strokeWidth="0.3"
+            strokeDasharray="1.5 1.2"
+          />
+
+          {/* Soft Organic Crowd Heat Halos (ONLY when Simulated Crowds is enabled) */}
+          {showTraffic &&
+            points.map((pt) => {
+              const crowd = pt.stop.stop.simulatedCrowdLevel;
+              const nodeTraffic = NODE_TRAFFIC[pt.stop.stopId];
+              const isBusy = crowd === 'busy' || nodeTraffic === 'high';
+              const isMod = crowd === 'moderate' || nodeTraffic === 'moderate';
+              if (!isBusy && !isMod) return null;
+              return (
+                <circle
+                  key={`heat-${pt.stop.stopId}`}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isBusy ? 9.5 : 7}
+                  fill={isBusy ? 'url(#heatCrimson)' : 'url(#heatAmber)'}
+                />
+              );
+            })}
+
+          {/* Glowing Animated Journey Path & Live Detour Arcs */}
+          {segments.map((seg) => {
+            const stroke =
+              seg.kind === 'detour'
+                ? '#10B981'
+                : seg.kind === 'bypassed'
+                  ? '#EF4444'
+                  : '#D4AF37';
+            return (
+              <g key={seg.key}>
+                <path
+                  d={seg.d}
+                  fill="none"
+                  stroke={stroke}
+                  strokeOpacity={seg.kind === 'bypassed' ? 0.38 : seg.kind === 'completed' ? 0.92 : 0.95}
+                  strokeWidth={seg.kind === 'detour' ? 0.95 : 0.68}
+                  strokeDasharray={
+                    seg.kind === 'completed'
+                      ? undefined
+                      : seg.kind === 'bypassed'
+                        ? '1.4 1.6'
+                        : '2.2 1.3'
+                  }
+                  strokeLinecap="round"
+                  filter={seg.kind === 'bypassed' ? undefined : 'url(#constellationGoldGlow)'}
+                >
+                  {seg.kind === 'upcoming' || seg.kind === 'detour' ? (
+                    <animate
+                      attributeName="stroke-dashoffset"
+                      from="14"
+                      to="0"
+                      dur="3.4s"
+                      repeatCount="indefinite"
+                    />
+                  ) : null}
+                </path>
+              </g>
+            );
+          })}
+        </svg>
+
+        {/* Ultra-Minimal Tracked Architectural Zone Labels (10px Muted Gold, Zero Collisions) */}
+        <div className="pointer-events-none absolute top-[14.5%] left-[7%] text-[9px] font-mono uppercase tracking-[0.22em] text-[#D4AF37]/50">
+          {isAr ? 'أفق أهرامات الجيزة' : 'GIZA PYRAMIDS'}
+        </div>
+        <div className="pointer-events-none absolute top-[18%] right-[35%] text-[9px] font-mono uppercase tracking-[0.2em] text-[#D4AF37]/42">
+          {isAr ? 'القاعات الرئيسية · L2' : 'MAIN GALLERIES · L2'}
+        </div>
+        <div className="pointer-events-none absolute top-[56%] right-[16%] text-[9px] font-mono uppercase tracking-[0.2em] text-[#D4AF37]/42">
+          {isAr ? 'البهو العظيم · L1' : 'GRAND HALL · L1'}
+        </div>
+        <div className="pointer-events-none absolute bottom-[10%] right-[18%] text-[9px] font-mono uppercase tracking-[0.2em] text-[#D4AF37]/42">
+          {isAr ? 'الساحة الخارجية' : 'OUTER PLAZA'}
+        </div>
+
+        {/* Sleek Circular Interactive Stop Nodes */}
+        {points.map((pt, idx) => {
+          const { stop, x, y, floor } = pt;
+          const isCompleted = stop.status === 'completed';
+          const isCurrent = stop.status === 'current';
+          const isDetour = Boolean(highlightedStopId && stop.stopId === highlightedStopId);
+          const isDeferred = Boolean(deferredStopId && stop.stopId === deferredStopId);
+          const isFocused = focusedId === stop.stopId;
+          const dimmed = floorFilter !== 'all' && floor !== floorFilter;
+          const photoRel = STOP_PHOTO_MAP[stop.stopId];
+
+          return (
+            <div
+              key={stop.stopId}
+              style={{ left: `${x}%`, top: `${y}%` }}
+              className={cn(
+                'absolute -translate-x-1/2 -translate-y-1/2 transition-opacity duration-300',
+                dimmed ? 'opacity-25 z-10' : isFocused ? 'opacity-100 z-30' : 'opacity-95 z-20'
+              )}
+            >
+              {/* Single Floating Glass Pill Label ONLY for Focused/Hovered Stop */}
+              {isFocused && !dimmed && (
+                <div
+                  data-testid={`blueprint-pin-label-${stop.stopId}`}
+                  className={cn(
+                    'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold shadow-2xl border backdrop-blur-xl z-40',
+                    y < 28 ? 'top-full mt-2.5' : 'bottom-full mb-2.5',
+                    isDetour
+                      ? 'bg-[#091A14]/92 text-emerald-100 border-emerald-400/60'
+                      : isDeferred
+                        ? 'bg-[#1F1408]/92 text-amber-100 border-amber-400/60'
+                        : 'bg-[#0D111C]/92 text-[#F7F3EA] border-[#D4AF37]/60'
+                  )}
+                >
+                  <span>{isAr ? stop.stop.arabicName : stop.stop.name}</span>
+                  <span className="ms-1.5 font-mono text-[10px] text-[#F2D06B]">~{stop.estimatedMinutes}m</span>
+                </div>
+              )}
+
+              {/* Breathing Radar Pulse for Current Active or Detour Stop */}
+              {(isCurrent || isDetour) && !dimmed && (
+                <span
+                  className={cn(
+                    'pointer-events-none absolute inset-0 -m-2.5 rounded-full animate-ping opacity-35',
+                    isDetour ? 'bg-emerald-400' : 'bg-[#D4AF37]'
+                  )}
+                />
+              )}
+
+              {/* Active Current Stop: 48px Crisp Circular Stop Photo inside 2px Gold Ring */}
+              {isCurrent && photoRel ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectArtifact(stop.stopId)}
+                  onMouseEnter={() => setHoveredId(stop.stopId)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  aria-label={`${idx + 1}. ${isAr ? stop.stop.arabicName : stop.stop.name}`}
+                  data-testid={`blueprint-pin-${stop.stopId}`}
+                  className={cn(
+                    'relative h-12 w-12 rounded-full overflow-hidden border-2 shadow-[0_0_24px_rgba(212,175,55,0.65)] transition-transform hover:scale-110 active:scale-95',
+                    isDetour ? 'border-emerald-400 shadow-emerald-500/50' : 'border-[#F2D06B]'
+                  )}
+                >
+                  <img
+                    src={`${import.meta.env.BASE_URL}${photoRel}`}
+                    alt={stop.stop.name}
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="absolute bottom-0 inset-x-0 bg-[#090B10]/75 text-[9px] font-mono font-bold text-[#F2D06B] text-center leading-tight py-0.5">
+                    {idx + 1}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectArtifact(stop.stopId)}
+                  onMouseEnter={() => setHoveredId(stop.stopId)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  aria-label={`${idx + 1}. ${isAr ? stop.stop.arabicName : stop.stop.name}`}
+                  data-testid={`blueprint-pin-${stop.stopId}`}
+                  className={cn(
+                    'relative grid place-items-center rounded-full font-mono font-bold transition-all shadow-lg border-2 hover:scale-110 active:scale-95',
+                    isDetour
+                      ? 'h-9 w-9 text-xs bg-emerald-500/90 text-white border-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.55)]'
+                      : isDeferred
+                        ? 'h-8 w-8 text-[11px] bg-amber-500/90 text-[#090B10] border-amber-200'
+                        : isCompleted
+                          ? 'h-8 w-8 text-[11px] bg-[#18221D] text-emerald-300 border-emerald-400/60'
+                          : isFocused
+                            ? 'h-9 w-9 text-xs bg-[#D4AF37] text-[#090B10] border-[#F7F3EA]'
+                            : 'h-8 w-8 text-[11px] bg-[#111623]/92 text-[#F7F3EA] border-[#D4AF37]/70 backdrop-blur-md'
+                  )}
+                >
+                  {isCompleted ? '✓' : isDetour ? '✦' : idx + 1}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
