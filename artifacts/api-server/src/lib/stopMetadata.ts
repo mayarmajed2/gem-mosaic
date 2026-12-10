@@ -35,6 +35,99 @@ export type ContentDepthLevel =
 export type WalkingPace = "gentle" | "moderate" | "brisk";
 export type RestPreference = "minimal" | "regular" | "frequent" | "essential";
 
+export type LegacyRing =
+  | "heritage_archaeology"
+  | "programming_learning"
+  | "dining_contemporary";
+
+export const LEGACY_RING_BY_STOP: Record<string, LegacyRing> = {
+  "hanging-obelisk": "heritage_archaeology",
+  "grand-hall-ramses": "heritage_archaeology",
+  "grand-staircase": "heritage_archaeology",
+  "giza-panoramic-window": "heritage_archaeology",
+  "tutankhamun-galleries": "heritage_archaeology",
+  "khufu-boats-museum": "heritage_archaeology",
+  "daily-life-ostraca": "heritage_archaeology",
+  "senet-afterlife-mysteries": "heritage_archaeology",
+  "royal-regalia-treasury": "heritage_archaeology",
+  "hololens-immersion": "programming_learning",
+  "children-museum": "programming_learning",
+  "conservation-center-overlook": "programming_learning",
+  "land-of-egypt-gardens": "dining_contemporary",
+  "fine-dining-terrace": "dining_contemporary",
+  "glass-court-bazaar": "dining_contemporary",
+};
+
+export interface LegacyProgramActivity {
+  id: string;
+  ring: LegacyRing;
+  titleEn: string;
+  titleAr: string;
+  ageBands: string[];
+  linkedStopIds: string[];
+  durationMinutes: number;
+  zoneEn: string;
+  zoneAr: string;
+}
+
+export const LEGACY_PROGRAM_ACTIVITIES: LegacyProgramActivity[] = [
+  {
+    id: "assemble-the-chariot",
+    ring: "programming_learning",
+    titleEn: "Assemble the Chariot (Hands-On STEM Workshop)",
+    titleAr: "ركّب العربة الحربية (ورشة تفاعلية)",
+    ageBands: ["9–15", "15–18", "Family"],
+    linkedStopIds: ["tutankhamun-galleries", "conservation-center-overlook"],
+    durationMinutes: 15,
+    zoneEn: "Learning Studios · CCB",
+    zoneAr: "استوديوهات التعلم · المبنى الثقافي",
+  },
+  {
+    id: "write-like-ancient-egyptian",
+    ring: "programming_learning",
+    titleEn: "Write Like an Ancient Egyptian (Clay Cartouche)",
+    titleAr: "اكتب كمصري قديم (خرطوش الطين)",
+    ageBands: ["4–9", "9–15", "Family"],
+    linkedStopIds: ["children-museum", "daily-life-ostraca"],
+    durationMinutes: 20,
+    zoneEn: "Children's Museum & Park",
+    zoneAr: "متحف وحديقة الطفل",
+  },
+  {
+    id: "pigment-making-jewellery",
+    ring: "programming_learning",
+    titleEn: "Pigment Making & Make Your Jewellery",
+    titleAr: "صناعة الألوان وتصميم حُليّك",
+    ageBands: ["4–9", "9–15", "Family"],
+    linkedStopIds: ["children-museum", "royal-regalia-treasury"],
+    durationMinutes: 20,
+    zoneEn: "Children's Museum & Learning Studios",
+    zoneAr: "متحف الطفل واستوديوهات الحرف",
+  },
+  {
+    id: "gem-discovery-challenge",
+    ring: "programming_learning",
+    titleEn: "GEM Discovery Challenge",
+    titleAr: "تحدي استكشاف المتحف الكبير",
+    ageBands: ["9–15", "15–18", "Family"],
+    linkedStopIds: ["grand-staircase", "khufu-boats-museum", "tutankhamun-galleries"],
+    durationMinutes: 25,
+    zoneEn: "12 Main Galleries & Grand Staircase",
+    zoneAr: "القاعات الرئيسية والدرج العظيم",
+  },
+  {
+    id: "art-cairo-gem-talks",
+    ring: "dining_contemporary",
+    titleEn: "Art Cairo, GEM Talks & Contemporary Egyptian Crafts",
+    titleAr: "آرت كايرو وحوارات المتحف والحرف المعاصرة",
+    ageBands: ["15–18", "Adults", "Family"],
+    linkedStopIds: ["glass-court-bazaar", "fine-dining-terrace", "hololens-immersion"],
+    durationMinutes: 30,
+    zoneEn: "Cultural Commercial Building [CCB] & Glass Court",
+    zoneAr: "المبنى الثقافي التجاري والساحة الزجاجية",
+  },
+];
+
 export interface StopContentLevels {
   quick_story: {
     title: string;

@@ -11,7 +11,9 @@ import {
   VERIFIED_ACCESS_GATES,
   DEMONSTRATION_DAILY_HIGHLIGHTS,
   SOURCE_REGISTRY,
+  LEGACY_PROGRAM_ACTIVITIES,
 } from "../lib/gemData";
+import { GEM_ACCESS_GATES } from "../lib/accessGate";
 
 const router: IRouter = Router();
 
@@ -44,6 +46,13 @@ router.get("/gates", (_req, res): void => {
         "Access gates (Gates 1–10) are verified from the official GEM Layout + Access PDF (Page 6). Daily highlight time windows are clearly labeled demonstration schedules until connected to live GEM operations.",
     })
   );
+});
+
+router.get("/access-gates", (_req, res): void => {
+  res.json({
+    gates: GEM_ACCESS_GATES,
+    legacyPrograms: LEGACY_PROGRAM_ACTIVITIES,
+  });
 });
 
 router.get("/sources", (_req, res): void => {

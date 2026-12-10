@@ -364,17 +364,25 @@ export function buildSmartDetourDeal(
     },
     dnaMatchPercent,
     bonusHookEn:
-      detour.id === "conservation-center-overlook"
-        ? "Rare quiet window right now—watch conservators scan 3,000-year-old wood live."
-        : detour.id === "hololens-immersion"
-          ? "Zero wait slot open now—step inside 1:1 holographic reconstructions."
-          : `Calm gallery right now (${walkMinutes} min away) with a ${dnaMatchPercent}% match to your Mosaic DNA.`,
+      congested.id === "tutankhamun-galleries" && detour.id === "conservation-center-overlook"
+        ? "Skip the 28m queue → 15m 'Assemble the Chariot' Workshop + Conservation Window right now (2 min away)."
+        : detour.id === "conservation-center-overlook"
+          ? "Rare quiet window right now—watch conservators scan 3,000-year-old wood live + 'Assemble the Chariot' STEM demo."
+          : detour.id === "children-museum"
+            ? "Zero wait at GEM Learning Studios—try 'Write Like an Ancient Egyptian (Clay Cartouche)' & Pigment Making."
+            : detour.id === "hololens-immersion"
+              ? "Zero wait slot open now—step inside 1:1 holographic reconstructions & Art Cairo / GEM Talks hub."
+              : `Calm gallery right now (${walkMinutes} min away) with a ${dnaMatchPercent}% match to your Mosaic DNA.`,
     bonusHookAr:
-      detour.id === "conservation-center-overlook"
-        ? "نافذة هادئة نادرة الآن — شاهد خبراء الترميم يعملون على آثار عمرها ٣٠٠٠ عام."
-        : detour.id === "hololens-immersion"
-          ? "دخول فوري بدون انتظار — اختبر إعادة بناء ثلاثية الأبعاد بقياس حقيقي."
-          : `قاعة هادئة الآن (على بُعد ${walkMinutes} دقائق) بتطابق ${dnaMatchPercent}٪ مع بصمتك.`,
+      congested.id === "tutankhamun-galleries" && detour.id === "conservation-center-overlook"
+        ? "تجاوز طابور ٢٨ دقيقة ← ورشة «ركّب العربة الحربية» (١٥ د) + نافذة مركز الترميم الآن (على بُعد دقيقتين)."
+        : detour.id === "conservation-center-overlook"
+          ? "نافذة هادئة نادرة الآن — شاهد خبراء الترميم يعملون على آثار عمرها ٣٠٠٠ عام مع عرض «ركّب العربة»."
+          : detour.id === "children-museum"
+            ? "بدون انتظار في استوديوهات التعلم — جرّب «اكتب كمصري قديم (خرطوش الطين)» وصناعة الألوان."
+            : detour.id === "hololens-immersion"
+              ? "دخول فوري بدون انتظار — اختبر إعادة بناء ثلاثية الأبعاد وفعاليات آرت كايرو وحوارات المتحف."
+              : `قاعة هادئة الآن (على بُعد ${walkMinutes} دقائق) بتطابق ${dnaMatchPercent}٪ مع بصمتك.`,
     minutesSaved,
     isCommercialOrAmenity,
   };

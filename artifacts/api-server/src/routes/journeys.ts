@@ -25,6 +25,7 @@ import {
   buildMosaicKeepsake,
   buildDirectionsFromPrev,
   computeGroupFairness,
+  switchJourneyEntryGate,
   type JourneyData,
   type GroupMember,
   type JourneyStopData,
@@ -34,6 +35,7 @@ import {
   type FeasibilityNotice,
 } from "../lib/journeyEngine";
 import { computeElasticRipple, type ElasticPulseInput } from "../lib/elasticEngine";
+import { getLivingBridgeForStop } from "../lib/livingMosaicData";
 import {
   getAsymmetricTilesForStop,
   getBestCuratedEchoForStop,
@@ -217,6 +219,8 @@ router.post("/journeys/generate", async (req, res): Promise<void> => {
     members: parsed.data.members as GroupMember[],
     availableMinutes: parsed.data.availableMinutes,
     entryGate: parsed.data.entryGate,
+    entryGateId: parsed.data.entryGateId ?? null,
+    exitGateId: parsed.data.exitGateId ?? null,
     previousVisits: parsed.data.previousVisits,
     accessibility: parsed.data.accessibility,
     includeDining: parsed.data.includeDining,
@@ -340,6 +344,37 @@ router.post("/journeys/:id/replan", async (req, res): Promise<void> => {
   res.json(ReplanJourneyResponse.parse(updated));
 });
 
+router.post("/journeys/:id/gate", async (req, res): Promise<void> => {
+  const params = GetJourneyParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const entryGateId =
+    typeof req.body?.entryGateId === "string"
+      ? req.body.entryGateId
+      : typeof req.body?.entryGate === "string"
+        ? req.body.entryGate
+        : "";
+  if (!entryGateId) {
+    res.status(400).json({ error: "entryGateId is required" });
+    return;
+  }
+  const exitGateId = typeof req.body?.exitGateId === "string" ? req.body.exitGateId : null;
+
+  const ctx = await loadJourneyContext(params.data.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+
+  const updated = switchJourneyEntryGate(ctx.journey, entryGateId, exitGateId);
+  await updateJourneyRecord(params.data.id, updated, [...ctx.replanTriggers, `switch_gate_${updated.entryGateId}`]);
+
+  res.json(GetJourneyResponse.parse(updated));
+});
+
 router.post("/journeys/:id/stops/:stopId/interact", async (req, res): Promise<void> => {
   const params = InteractWithStopParams.safeParse(req.params);
   if (!params.success) {
@@ -382,10 +417,12 @@ router.get("/journeys/:id/living-mosaic", async (req, res): Promise<void> => {
 
   const tilesByStop: Record<string, ReturnType<typeof getAsymmetricTilesForStop>> = {};
   const echoesByStop: Record<string, ReturnType<typeof getBestCuratedEchoForStop>> = {};
+  const livingBridgesByStop: Record<string, ReturnType<typeof getLivingBridgeForStop>> = {};
 
   for (const js of ctx.journey.stops) {
     tilesByStop[js.stopId] = getAsymmetricTilesForStop(js.stopId, js.stop.name, js.stop.arabicName);
     echoesByStop[js.stopId] = getBestCuratedEchoForStop(js.stopId, js.stop.name, js.stop.arabicName, topDim);
+    livingBridgesByStop[js.stopId] = getLivingBridgeForStop(js.stopId);
   }
 
   const elasticSplitOffer = buildElasticSplitOffer(ctx.journey);
@@ -394,11 +431,93 @@ router.get("/journeys/:id/living-mosaic", async (req, res): Promise<void> => {
     journeyId: ctx.journey.id,
     tilesByStop,
     echoesByStop,
+    livingBridgesByStop,
     moodTags: CURATED_MOOD_TAGS,
     elasticSplitOffer,
     lockedTileStopIds: state.lockedTileStopIds,
     passedEchoes: state.passedEchoes,
     canUndoDnaShift: Boolean(state.lastPreMutationJourney),
+  });
+});
+
+router.post("/journeys/:id/living-mosaic/bridge-add", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const sourceStopId = typeof req.body?.sourceStopId === "string" ? req.body.sourceStopId : "";
+  const bridge = getLivingBridgeForStop(sourceStopId);
+  const targetStop = MUSEUM_STOPS.find((s) => s.id === bridge.targetStopId);
+  if (!targetStop) {
+    res.status(404).json({ error: "Target bridge stop not found" });
+    return;
+  }
+
+  const alreadyIn = ctx.journey.stops.some((s) => s.stopId === targetStop.id);
+  let updatedJourney = ctx.journey;
+
+  if (!alreadyIn) {
+    const currentIdx = Math.max(
+      0,
+      ctx.journey.stops.findIndex((s) => s.status === "current")
+    );
+    const prevStop = ctx.journey.stops[currentIdx]?.stop ?? null;
+    const newStopEntry: JourneyStopData = {
+      stopId: targetStop.id,
+      stop: targetStop,
+      order: currentIdx + 2,
+      estimatedMinutes: bridge.durationMinutes,
+      walkingMinutesFromPrev: bridge.walkMinutes,
+      role: bridge.ringTag === "dining_contemporary" ? "break" : "shared_discovery",
+      assignedToMember: null,
+      whyRecommended: bridge.quickHookEn,
+      status: "upcoming",
+      fascinated: false,
+      deepDiveOpened: false,
+      lookUpDone: false,
+      memberPerspectives: ctx.journey.members.map((m) => ({
+        memberName: m.name,
+        dimension: "humanStories",
+        angleTitle: bridge.presentExtensionEn,
+        story: bridge.quickHookEn,
+        deepDive: bridge.futureExtensionEn,
+        audioScript: bridge.quickHookEn,
+      })),
+      directionsFromPrev: buildDirectionsFromPrev(
+        prevStop,
+        targetStop,
+        ctx.journey.entryGateId ?? ctx.journey.entryGate,
+        ctx.journey.accessibility
+      ),
+    };
+
+    const nextStops = [...ctx.journey.stops];
+    nextStops.splice(currentIdx + 1, 0, newStopEntry);
+    const reindexed = nextStops.map((s, idx) => ({ ...s, order: idx + 1 }));
+    updatedJourney = {
+      ...ctx.journey,
+      stops: reindexed,
+      totalPlannedMinutes: ctx.journey.totalPlannedMinutes + bridge.durationMinutes + bridge.walkMinutes,
+      replanCount: ctx.journey.replanCount + 1,
+      lastReplanReason: `Bridged Past → Present: added ${bridge.presentExtensionEn} (${bridge.walkMinutes}m away).`,
+    };
+    await updateJourneyRecord(ctx.journey.id, updatedJourney, [
+      ...ctx.replanTriggers,
+      `bridge_${bridge.ringTag}`,
+    ]);
+  }
+
+  recordOperationalMetric({
+    commercialRedirections: 1,
+    workshopsBridged: bridge.ringTag === "programming_learning" ? 1 : 0,
+    diningCommercialBridged: bridge.ringTag === "dining_contemporary" ? 1 : 0,
+  });
+
+  res.json({
+    journey: GetJourneyResponse.parse(updatedJourney),
+    bridge,
+    added: !alreadyIn,
   });
 });
 

@@ -7,6 +7,7 @@ import {
   buildDirectionsFromPrev,
   computeAffinity,
   generateJourneyPlan,
+  switchJourneyEntryGate,
   type AccessibilityPrefs,
   type GroupMember,
   type JourneyData,
@@ -447,5 +448,113 @@ describe("journeyEngine DNA evolution bounds via applyStopInteraction", () => {
     assert.equal(afterComplete.stops[0].status, "completed");
     assert.equal(afterComplete.stops[1].stopId, secondId);
     assert.equal(afterComplete.stops[1].status, "current");
+  });
+});
+
+describe("journeyEngine GEM Access Gate-aware routing", () => {
+  it("anchors origin, recalculates first-leg walk times, and adapts opening sequence per gate", () => {
+    const gate2 = generateJourneyPlan({
+      id: "gate-2-test",
+      mode: "solo",
+      members: [SOLO_MEMBER],
+      availableMinutes: 180,
+      entryGate: "Gate 2 (Uber / Drop-off)",
+      entryGateId: "gate-2",
+      previousVisits: 0,
+      accessibility: DEFAULT_ACCESSIBILITY,
+      includeDining: true,
+    });
+
+    const gate34 = generateJourneyPlan({
+      id: "gate-34-test",
+      mode: "solo",
+      members: [SOLO_MEMBER],
+      availableMinutes: 180,
+      entryGate: "Gates 3 & 4 (EGOTH 1)",
+      entryGateId: "gate-3-4",
+      previousVisits: 0,
+      accessibility: DEFAULT_ACCESSIBILITY,
+      includeDining: true,
+    });
+
+    const gate7 = generateJourneyPlan({
+      id: "gate-7-test",
+      mode: "solo",
+      members: [SOLO_MEMBER],
+      availableMinutes: 180,
+      entryGate: "Gate 7 (Fine Dining)",
+      entryGateId: "gate-7",
+      previousVisits: 0,
+      accessibility: DEFAULT_ACCESSIBILITY,
+      includeDining: true,
+    });
+
+    const zone10 = generateJourneyPlan({
+      id: "zone-10-test",
+      mode: "solo",
+      members: [SOLO_MEMBER],
+      availableMinutes: 180,
+      entryGate: "Zone 10 (Bus Pick-up)",
+      entryGateId: "zone-10",
+      previousVisits: 0,
+      accessibility: DEFAULT_ACCESSIBILITY,
+      includeDining: true,
+    });
+
+    assertJourneyInvariants(gate2);
+    assertJourneyInvariants(gate34);
+    assertJourneyInvariants(gate7);
+    assertJourneyInvariants(zone10);
+
+    assert.equal(gate2.entryGateId, "gate-2");
+    assert.equal(gate34.entryGateId, "gate-3-4");
+    assert.equal(gate7.entryGateId, "gate-7");
+    assert.equal(zone10.entryGateId, "zone-10");
+
+    // Parking P1 (Gates 3-4) has a longer approach walk than Gate 2 drop-off
+    assert.ok(
+      gate34.stops[0].walkingMinutesFromPrev > gate2.stops[0].walkingMinutesFromPrev,
+      `Expected Gates 3-4 walk (${gate34.stops[0].walkingMinutesFromPrev}m) > Gate 2 walk (${gate2.stops[0].walkingMinutesFromPrev}m)`
+    );
+
+    // Gate 7 (Fine Dining) adapts opening sequence to start at Fine Dining or South/Panorama side
+    assert.ok(
+      ["fine-dining-terrace", "giza-panoramic-window", "conservation-center-overlook"].includes(
+        gate7.stops[0].stopId
+      ),
+      `Expected Gate 7 to open near Fine Dining / South Wing, got ${gate7.stops[0].stopId}`
+    );
+
+    // Every gate provides a tailored Exit Gate Return Cue
+    assert.match(gate2.exitGateCue ?? "", /Gate 2/i);
+    assert.match(gate34.exitGateCue ?? "", /EGOTH 1|Gates 3/i);
+    assert.match(gate7.exitGateCue ?? "", /Gate 7/i);
+    assert.match(zone10.exitGateCue ?? "", /Zone 10|Bus/i);
+  });
+
+  it("supports switching entry gate live mid-visit while preserving completed stops", () => {
+    const base = generateJourneyPlan({
+      id: "gate-switch-test",
+      mode: "solo",
+      members: [SOLO_MEMBER],
+      availableMinutes: 180,
+      entryGate: "Gate 2 (Uber / Drop-off)",
+      entryGateId: "gate-2",
+      previousVisits: 0,
+      accessibility: { ...DEFAULT_ACCESSIBILITY, wheelchairFriendly: true },
+      includeDining: true,
+    });
+
+    const switched = switchJourneyEntryGate(base, "gate-7");
+    assert.equal(switched.entryGateId, "gate-7");
+    assert.equal(switched.exitGateId, "gate-7");
+    assert.match(switched.exitGateCue ?? "", /Gate 7/i);
+    assert.match(switched.stops[0].directionsFromPrev.summary, /Gate 7/i);
+    assert.match(switched.stops[0].directionsFromPrev.accessibleRouteNote, /step-free|level/i);
+    assert.equal(switched.replanCount, base.replanCount + 1);
+
+    const switchedToBus = switchJourneyEntryGate(switched, "zone-10");
+    assert.equal(switchedToBus.entryGateId, "zone-10");
+    assert.match(switchedToBus.exitGateCue ?? "", /Zone 10/i);
   });
 });

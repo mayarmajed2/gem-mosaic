@@ -617,6 +617,9 @@ export const GenerateJourneyBody = zod.object({
 })).min(generateJourneyBodyMembersMin),
   "availableMinutes": zod.int().min(generateJourneyBodyAvailableMinutesMin).max(generateJourneyBodyAvailableMinutesMax),
   "entryGate": zod.string(),
+  "entryGateId": zod.string().nullish(),
+  "exitGateId": zod.string().nullish(),
+  "exitGateCue": zod.string().nullish(),
   "previousVisits": zod.int().min(generateJourneyBodyPreviousVisitsMin),
   "accessibility": zod.object({
   "wheelchairFriendly": zod.boolean(),
@@ -781,6 +784,9 @@ export const GenerateJourneyResponse = zod.object({
 }))
 }).optional(),
   "entryGate": zod.string(),
+  "entryGateId": zod.string().nullish(),
+  "exitGateId": zod.string().nullish(),
+  "exitGateCue": zod.string().nullish(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
   "previousVisits": zod.int(),
@@ -1160,6 +1166,9 @@ export const GetJourneyResponse = zod.object({
 }))
 }).optional(),
   "entryGate": zod.string(),
+  "entryGateId": zod.string().nullish(),
+  "exitGateId": zod.string().nullish(),
+  "exitGateCue": zod.string().nullish(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
   "previousVisits": zod.int(),
@@ -1555,6 +1564,9 @@ export const ReplanJourneyResponse = zod.object({
 }))
 }).optional(),
   "entryGate": zod.string(),
+  "entryGateId": zod.string().nullish(),
+  "exitGateId": zod.string().nullish(),
+  "exitGateCue": zod.string().nullish(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
   "previousVisits": zod.int(),
@@ -1951,6 +1963,9 @@ export const PreviewReplanJourneyResponse = zod.object({
 }))
 }).optional(),
   "entryGate": zod.string(),
+  "entryGateId": zod.string().nullish(),
+  "exitGateId": zod.string().nullish(),
+  "exitGateCue": zod.string().nullish(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
   "previousVisits": zod.int(),
@@ -2352,6 +2367,9 @@ export const InteractWithStopResponse = zod.object({
 }))
 }).optional(),
   "entryGate": zod.string(),
+  "entryGateId": zod.string().nullish(),
+  "exitGateId": zod.string().nullish(),
+  "exitGateCue": zod.string().nullish(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
   "previousVisits": zod.int(),

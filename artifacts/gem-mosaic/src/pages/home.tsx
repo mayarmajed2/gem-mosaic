@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -8,40 +8,194 @@ import {
   Baby,
   KeyRound,
   Compass,
-  ShieldCheck,
   Sparkles,
   RotateCcw,
   Trash2,
-  Flame,
-  Waves,
-  GitBranch,
-  Map as MapIcon,
-  BarChart3,
-  Clock,
   DoorOpen,
-  WifiOff,
+  LogIn,
+  Footprints,
+  Waves,
+  Check,
+  BarChart3,
+  FlaskConical,
+  Layers,
+  Car,
+  Bus,
+  Utensils,
+  Crown,
+  Copy,
   Accessibility,
-  Globe,
-  Calendar,
+  Navigation,
 } from 'lucide-react';
 import { setSession } from '@/lib/gem';
+import {
+  GEM_GATES,
+  resolveFrontendGate,
+  type AccessGateId,
+} from '@/lib/accessGates';
+import { GemScene3D, type MiniRouteStop } from '@/components/gem-scene-3d';
 import { useI18n } from '@/lib/i18n';
 import { fadeUp } from '@/components/gem-ui';
-import { clearVisitorHistory, loadVisitorHistory, type LocalVisitorHistory } from '@/lib/returning-visitor';
+import {
+  clearVisitorHistory,
+  loadVisitorHistory,
+  type LocalVisitorHistory,
+} from '@/lib/returning-visitor';
 import { useComfort } from '@/lib/comfort';
 import { cn } from '@/lib/utils';
 
 type QuickGroup = 'solo' | 'family' | 'adults';
+
 const QUICK_TIMES = [
-  { minutes: 120, en: '2 hrs', ar: 'ساعتان' },
-  { minutes: 240, en: '4 hrs', ar: '٤ ساعات' },
+  { minutes: 120, en: '2h', ar: 'ساعتان' },
+  { minutes: 240, en: '4h', ar: '٤ ساعات' },
   { minutes: 360, en: 'Full Day', ar: 'يوم كامل' },
 ];
+
+const HERO_GATES: AccessGateId[] = ['gate-2', 'gate-3-4', 'gate-5-6', 'zone-10', 'gate-7', 'gate-9'];
+const SANDBOX_GATES: AccessGateId[] = ['gate-2', 'gate-3-4', 'gate-7', 'zone-10'];
+
+type ArrivalTransportId = 'uber' | 'car' | 'bus' | 'dining' | 'vip';
+
+const ARRIVAL_TRANSPORTS: {
+  id: ArrivalTransportId;
+  defaultGateId: AccessGateId;
+  altGateId?: AccessGateId;
+  labelEn: string;
+  labelAr: string;
+  benefitEn: string;
+  benefitAr: string;
+  driverInstructionEn: string;
+  driverInstructionAr: string;
+  stepFreeEn: string;
+  stepFreeAr: string;
+}[] = [
+  {
+    id: 'uber',
+    defaultGateId: 'gate-2',
+    labelEn: 'Uber / Rideshare',
+    labelAr: 'أوبر / توصيل',
+    benefitEn: 'Closest direct drop-off to Ticketing & Entrance Courtyard — saves ~12 min walking',
+    benefitAr: 'أقرب نقطة نزول مباشرة إلى التذاكر وساحة الدخول — توفّر ~١٢ دقيقة مشياً',
+    driverInstructionEn: 'Drop-off: Grand Egyptian Museum — Gate 2 (Uber & Visitor Drop-off, North-East Road)',
+    driverInstructionAr: 'نقطة النزول: المتحف المصري الكبير — بوابة ٢ (أوبر وتوصيل الزوار، الطريق الشمالي الشرقي)',
+    stepFreeEn: 'Step-free curb-cut drop-off · flat 2-min shaded promenade to Ticketing',
+    stepFreeAr: 'نزول مستوٍ بدون درجات · ممر مظلّل لمدة دقيقتين إلى التذاكر',
+  },
+  {
+    id: 'car',
+    defaultGateId: 'gate-3-4',
+    altGateId: 'gate-5-6',
+    labelEn: 'Personal Car',
+    labelAr: 'سيارة خاصة',
+    benefitEn: 'Direct entry into EGOTH 1 (P1) or EGOTH 2 Visitor Parking along the East perimeter',
+    benefitAr: 'دخول مباشر إلى مواقف الزوار إيجوث ١ (P1) أو إيجوث ٢ على الطريق الشرقي',
+    driverInstructionEn: 'Navigation: Grand Egyptian Museum — Gates 3 & 4 (EGOTH 1 / P1 Visitor Parking)',
+    driverInstructionAr: 'الملاحة: المتحف المصري الكبير — بوابتي ٣ و٤ (موقف سيارات الزوار إيجوث ١ / P1)',
+    stepFreeEn: 'Step-free paved promenade with rest benches every 90m to Ticketing',
+    stepFreeAr: 'ممر مشاة مستوٍ مع مقاعد استراحة كل ٩٠ متراً نحو التذاكر',
+  },
+  {
+    id: 'bus',
+    defaultGateId: 'zone-10',
+    labelEn: 'Tour Bus',
+    labelAr: 'حافلة سياحية',
+    benefitEn: 'Northern coach plaza entering through The Village & climate-controlled Glass Court',
+    benefitAr: 'ساحة الحافلات الشمالية عبر القرية والساحة الزجاجية المكيفة',
+    driverInstructionEn: 'Coach Drop-off: Grand Egyptian Museum — Zone 10 (Tour Bus Pick-up & The Village, North)',
+    driverInstructionAr: 'نزول الحافلات: المتحف المصري الكبير — منطقة ١٠ (موقف الحافلات والقرية، المدخل الشمالي)',
+    stepFreeEn: 'Wide level coach plaza directly through Glass Court to Grand Hall',
+    stepFreeAr: 'ساحة حافلات واسعة ومستوية مباشرة عبر الساحة الزجاجية للبهو العظيم',
+  },
+  {
+    id: 'dining',
+    defaultGateId: 'gate-7',
+    labelEn: 'Fine Dining / Evening',
+    labelAr: 'المطاعم / زيارة مسائية',
+    benefitEn: 'Direct South Access beside Fine Dining & Giza Plateau sunset overlook (~2 min)',
+    benefitAr: 'مدخل جنوبي مباشر بجوار المطاعم الفاخرة وإطلالة غروب الأهرامات (~دقيقتان)',
+    driverInstructionEn: 'Drop-off: Grand Egyptian Museum — Gate 7 (Fine Dining & South Access)',
+    driverInstructionAr: 'نقطة النزول: المتحف المصري الكبير — بوابة ٧ (مدخل المطاعم الفاخرة والجنوب)',
+    stepFreeEn: 'Level southern terrace directly to Fine Dining & step-free gallery lifts',
+    stepFreeAr: 'شرفة جنوبية مستوية مباشرة إلى المطاعم والمصاعد',
+  },
+  {
+    id: 'vip',
+    defaultGateId: 'gate-9',
+    labelEn: 'VIP / Event Guest',
+    labelAr: 'VIP / ضيف فعالية',
+    benefitEn: 'North-West priority gate for Art Cairo, GEM Talks, RiseUp & VIP delegations',
+    benefitAr: 'بوابة الأولوية الشمالية الغربية لآرت كايرو وحوارات المتحف ورايز أب وكبار الشخصيات',
+    driverInstructionEn: 'Drop-off: Grand Egyptian Museum — Gate 9 (VIP, Art Cairo & Events Entrance, NW)',
+    driverInstructionAr: 'نقطة النزول: المتحف المصري الكبير — بوابة ٩ (كبار الشخصيات وآرت كايرو والفعاليات)',
+    stepFreeEn: 'Priority step-free courtyard access into CCB & Grand Hall',
+    stepFreeAr: 'دخول ميسّر ذو أولوية مباشرة إلى المبنى الثقافي والبهو العظيم',
+  },
+];
+
+const MINI_STOP_CATALOG: Record<string, MiniRouteStop> = {
+  'hanging-obelisk': {
+    stopId: 'hanging-obelisk',
+    name: 'Hanging Obelisk',
+    arabicName: 'المسلة المعلقة',
+    floorId: 'L1',
+    estimatedMinutes: 12,
+    simulatedCrowdLevel: 'moderate',
+  },
+  'grand-hall-ramses': {
+    stopId: 'grand-hall-ramses',
+    name: 'Grand Hall (Ramses II)',
+    arabicName: 'البهو العظيم (رمسيس)',
+    floorId: 'L1',
+    estimatedMinutes: 20,
+    simulatedCrowdLevel: 'busy',
+  },
+  'grand-staircase': {
+    stopId: 'grand-staircase',
+    name: 'Grand Staircase',
+    arabicName: 'الدرج العظيم',
+    floorId: 'L2',
+    estimatedMinutes: 25,
+    simulatedCrowdLevel: 'moderate',
+  },
+  'tutankhamun-galleries': {
+    stopId: 'tutankhamun-galleries',
+    name: 'Tutankhamun Wing',
+    arabicName: 'قاعات توت عنخ آمون',
+    floorId: 'L2',
+    estimatedMinutes: 35,
+    simulatedCrowdLevel: 'busy',
+  },
+  'fine-dining-terrace': {
+    stopId: 'fine-dining-terrace',
+    name: 'Fine Dining Terrace',
+    arabicName: 'شرفة المطاعم الفاخرة',
+    floorId: 'L1',
+    estimatedMinutes: 30,
+    simulatedCrowdLevel: 'low',
+  },
+  'giza-panoramic-window': {
+    stopId: 'giza-panoramic-window',
+    name: 'Giza Panorama',
+    arabicName: 'إطلالة الأهرامات',
+    floorId: 'L2',
+    estimatedMinutes: 15,
+    simulatedCrowdLevel: 'moderate',
+  },
+  'glass-court-bazaar': {
+    stopId: 'glass-court-bazaar',
+    name: 'Glass Court & CCB',
+    arabicName: 'الساحة الزجاجية',
+    floorId: 'L1',
+    estimatedMinutes: 18,
+    simulatedCrowdLevel: 'low',
+  },
+};
 
 export default function Home() {
   const [, nav] = useLocation();
   const { t, lang } = useI18n();
-  const { prefs, updatePrefs, setDrawerOpen } = useComfort();
+  const { prefs, updatePrefs } = useComfort();
   const isAr = lang === 'ar';
   const prefersReduced = useReducedMotion() || prefs.reducedMotion;
 
@@ -49,50 +203,104 @@ export default function Home() {
   const [localHistory, setLocalHistory] = useState<LocalVisitorHistory | null>(() => loadVisitorHistory());
   const last = typeof window !== 'undefined' ? localStorage.getItem('gem-last-journey') : null;
 
-  // Monumental Opening Museum Doors state (sessionStorage remembered, replayable on cue for judges!)
-  const [gateOpen, setGateOpen] = useState<boolean>(() => {
+  // 1. Interactive Architectural Prism Portal (sessionStorage remembered, replayable for live judging!)
+  const [portalOpen, setPortalOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
-    return sessionStorage.getItem('gem-gate-opened') === '1';
+    return sessionStorage.getItem('gem-prism-opened') === '1';
   });
-  const [beamFlash, setBeamFlash] = useState(false);
+  const [prismRayOffset, setPrismRayOffset] = useState<{ x: number; y: number }>({ x: 50, y: 35 });
 
-  // Customize Your Trip hero starter state
+  // Hero Pre-Arrival Gate Concierge & Instant Trip Customizer state
+  const [arrivalTransport, setArrivalTransport] = useState<ArrivalTransportId>('uber');
+  const [heroGateId, setHeroGateId] = useState<AccessGateId>('gate-2');
+  const [manualGateOverride, setManualGateOverride] = useState(false);
+  const [driverCopied, setDriverCopied] = useState(false);
   const [quickGroup, setQuickGroup] = useState<QuickGroup>('solo');
   const [quickMinutes, setQuickMinutes] = useState<number>(120);
 
-  // Animated Live Detour flip preview inside Bento Card #3
-  const [detourFlip, setDetourFlip] = useState(false);
-  useEffect(() => {
-    if (prefersReduced) return;
-    const id = setInterval(() => setDetourFlip((v) => !v), 3200);
-    return () => clearInterval(id);
-  }, [prefersReduced]);
+  const activeTransport = useMemo(
+    () => ARRIVAL_TRANSPORTS.find((t) => t.id === arrivalTransport) ?? ARRIVAL_TRANSPORTS[0],
+    [arrivalTransport]
+  );
+  const activeHeroGate = useMemo(() => resolveFrontendGate(heroGateId), [heroGateId]);
 
-  const openMuseumDoors = () => {
-    setBeamFlash(true);
-    setTimeout(() => {
-      setGateOpen(true);
-      try {
-        sessionStorage.setItem('gem-gate-opened', '1');
-      } catch {
-        /* ignore */
-      }
-    }, prefersReduced ? 0 : 180);
-    setTimeout(() => setBeamFlash(false), 950);
+  const handleSelectTransport = (tid: ArrivalTransportId) => {
+    setArrivalTransport(tid);
+    const spec = ARRIVAL_TRANSPORTS.find((t) => t.id === tid);
+    if (spec) setHeroGateId(spec.defaultGateId);
+    setManualGateOverride(false);
   };
 
-  const replayGate = () => {
+  const copyDriverInstructions = () => {
+    const text = manualGateOverride
+      ? isAr
+        ? `نقطة النزول: المتحف المصري الكبير — ${activeHeroGate.pillAr} (${activeHeroGate.subtitleAr})`
+        : `Drop-off: Grand Egyptian Museum — ${activeHeroGate.pillEn} (${activeHeroGate.subtitleEn})`
+      : isAr
+        ? activeTransport.driverInstructionAr
+        : activeTransport.driverInstructionEn;
     try {
-      sessionStorage.removeItem('gem-gate-opened');
+      void navigator.clipboard?.writeText(text);
     } catch {
       /* ignore */
     }
-    setBeamFlash(false);
-    setGateOpen(false);
+    setDriverCopied(true);
+    setTimeout(() => setDriverCopied(false), 2200);
+  };
+
+  // Sandbox 1: Playable Asymmetric Mosaic Tile Snapper
+  const [childClueClicked, setChildClueClicked] = useState(false);
+  const [parentClueClicked, setParentClueClicked] = useState(false);
+  const tilesSnapped = childClueClicked && parentClueClicked;
+
+  // Sandbox 2: Playable Entry Gate & Live Route Preview Map
+  const [sandboxGateId, setSandboxGateId] = useState<AccessGateId>('gate-2');
+  const sandboxGate = useMemo(() => resolveFrontendGate(sandboxGateId), [sandboxGateId]);
+  const sandboxMiniStops = useMemo<MiniRouteStop[]>(() => {
+    return sandboxGate.openingStopIds
+      .map((sid, idx) => {
+        const base = MINI_STOP_CATALOG[sid];
+        if (!base) return null;
+        return {
+          ...base,
+          status: idx === 0 ? ('current' as const) : ('upcoming' as const),
+        };
+      })
+      .filter(Boolean) as MiniRouteStop[];
+  }, [sandboxGate]);
+
+  // Sandbox 3: Playable Queue-to-Workshop Detour Simulator
+  const [crowdSurge, setCrowdSurge] = useState(false);
+
+  const openPrismPortal = () => {
+    setPortalOpen(true);
+    try {
+      sessionStorage.setItem('gem-prism-opened', '1');
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const replayPortal = () => {
+    try {
+      sessionStorage.removeItem('gem-prism-opened');
+    } catch {
+      /* ignore */
+    }
+    setPortalOpen(false);
+  };
+
+  const handleHeroPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (prefersReduced) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(10, Math.min(90, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100));
+    const y = Math.max(10, Math.min(90, ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100));
+    setPrismRayOffset({ x, y });
   };
 
   const launchCustomizedTrip = (overrideGroup?: QuickGroup) => {
     const chosen = overrideGroup ?? quickGroup;
+    const gate = resolveFrontendGate(heroGateId);
     const mode: 'solo' | 'group' = chosen === 'solo' ? 'solo' : 'group';
     if (chosen === 'family') {
       updatePrefs({ childFriendly: true });
@@ -103,6 +311,7 @@ export default function Home() {
       chapterCode: null,
       visitorSegmentId: null,
       availableMinutes: quickMinutes,
+      entryGate: gate.id,
       groupOption: chosen === 'family' ? 'family' : chosen === 'adults' ? 'friends' : 'solo',
       visitorContext: {
         companionType: chosen === 'family' ? 'family_with_kids' : chosen === 'adults' ? 'friends' : 'solo',
@@ -121,6 +330,7 @@ export default function Home() {
     setSession({
       mode: 'solo',
       groupOption: 'solo',
+      entryGate: heroGateId,
       members: localHistory.lastDnaVector
         ? [
             {
@@ -152,640 +362,936 @@ export default function Home() {
 
   const continueCode = () => {
     if (!code.trim()) return;
-    setSession({ mode: 'solo', members: [], chapterCode: code.trim().toUpperCase(), visitorSegmentId: null });
+    setSession({
+      mode: 'solo',
+      members: [],
+      entryGate: heroGateId,
+      chapterCode: code.trim().toUpperCase(),
+      visitorSegmentId: null,
+    });
     nav('/discover');
   };
 
   return (
-    <div className="relative pb-20 bg-[#090B10] text-[#F7F3EA] overflow-x-hidden">
-      {/* MONUMENTAL OPENING MUSEUM DOORS OVERLAY */}
+    <div className="relative pb-16 bg-[#0B0D12] text-[#F6F1E7] overflow-x-hidden">
+      {/* INTERACTIVE ARCHITECTURAL PRISM PORTAL OVERLAY */}
       <AnimatePresence>
-        {!gateOpen && (
+        {!portalOpen && (
           <motion.div
-            key="monumental-gate"
+            key="prism-portal"
             initial={{ opacity: 1 }}
-            exit={{ opacity: 0, transition: { duration: prefersReduced ? 0.15 : 0.45, delay: prefersReduced ? 0 : 0.75 } }}
+            exit={{ opacity: 0, transition: { duration: prefersReduced ? 0.1 : 0.45, delay: prefersReduced ? 0 : 0.5 } }}
+            onPointerMove={handleHeroPointerMove}
             data-testid="overlay-opening-doors"
-            className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#07090E]"
+            className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#0B0D12]"
           >
-            {/* Left Monumental Limestone Door */}
-            <motion.div
-              initial={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ duration: prefersReduced ? 0.15 : 1.1, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-br from-[#121622] via-[#0D1018] to-[#080A10] border-r border-[#D4AF37]/45 overflow-hidden"
-            >
-              <svg className="absolute inset-0 w-full h-full opacity-[0.09] pointer-events-none" viewBox="0 0 400 800" preserveAspectRatio="none">
-                <polygon points="400,120 80,400 400,680" fill="none" stroke="#D4AF37" strokeWidth="1.5" />
-                <polygon points="400,220 180,400 400,580" fill="none" stroke="#F2D06B" strokeWidth="1" />
-                <line x1="0" y1="400" x2="400" y2="400" stroke="#D4AF37" strokeWidth="0.6" />
-              </svg>
-            </motion.div>
-
-            {/* Right Monumental Limestone Door */}
-            <motion.div
-              initial={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ duration: prefersReduced ? 0.15 : 1.1, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-bl from-[#121622] via-[#0D1018] to-[#080A10] border-l border-[#D4AF37]/45 overflow-hidden"
-            >
-              <svg className="absolute inset-0 w-full h-full opacity-[0.09] pointer-events-none" viewBox="0 0 400 800" preserveAspectRatio="none">
-                <polygon points="0,120 320,400 0,680" fill="none" stroke="#D4AF37" strokeWidth="1.5" />
-                <polygon points="0,220 220,400 0,580" fill="none" stroke="#F2D06B" strokeWidth="1" />
-                <line x1="0" y1="400" x2="400" y2="400" stroke="#D4AF37" strokeWidth="0.6" />
-              </svg>
-            </motion.div>
-
-            {/* Golden Center Seam Light Beam */}
-            <motion.div
-              animate={{
-                opacity: beamFlash ? 1 : 0.45,
-                scaleX: beamFlash ? 6 : 1,
+            {/* Full-bleed aerial GEM photo glowing through the prism facets */}
+            <img
+              src={`${import.meta.env.BASE_URL}images/gem-aerial-hero.png`}
+              alt="Grand Egyptian Museum aerial prism facade"
+              className="absolute inset-0 h-full w-full object-cover opacity-35 scale-105"
+            />
+            {/* Interactive Mouse-Reactive Golden Prism Light Ray */}
+            <div
+              className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+              style={{
+                background: `radial-gradient(520px circle at ${prismRayOffset.x}% ${prismRayOffset.y}%, rgba(232,119,34,0.34), rgba(212,175,55,0.16) 40%, rgba(11,13,18,0.88) 78%)`,
               }}
-              transition={{ duration: 0.35 }}
-              className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] bg-gradient-to-b from-transparent via-[#F2D06B] to-transparent shadow-[0_0_28px_rgba(242,208,107,0.9)]"
             />
 
-            {/* Engraved Central Golden GEM Seal Trigger */}
+            {/* Left Interlocking Triangular Prism Facet */}
             <motion.div
-              exit={{ scale: 0.82, opacity: 0, transition: { duration: 0.28 } }}
-              className="relative z-10 flex flex-col items-center text-center px-6"
+              initial={{ x: 0, y: 0 }}
+              exit={{ x: '-105%', y: '-8%' }}
+              transition={{ duration: prefersReduced ? 0.1 : 0.85, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 prism-clip-left-half bg-gradient-to-br from-[#141824]/92 via-[#0B0D12]/88 to-[#17120C]/90 border-r border-[#D4AF37]/50"
+            />
+
+            {/* Right Interlocking Triangular Prism Facet */}
+            <motion.div
+              initial={{ x: 0, y: 0 }}
+              exit={{ x: '105%', y: '8%' }}
+              transition={{ duration: prefersReduced ? 0.1 : 0.85, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 prism-clip-right-half bg-gradient-to-tl from-[#1B140C]/92 via-[#0B0D12]/88 to-[#121724]/90 border-l border-[#E87722]/50"
+            />
+
+            {/* Central Prism Trigger */}
+            <motion.div
+              exit={{ scale: 0.84, opacity: 0, transition: { duration: 0.25 } }}
+              className="relative z-10 flex flex-col items-center text-center px-6 max-w-md"
             >
               <div className="eyebrow text-[#F2D06B] tracking-[0.26em] mb-4">
-                {isAr ? 'المتحف المصري الكبير · الموزاييك الحي' : 'GRAND EGYPTIAN MUSEUM · THE LIVING MOSAIC'}
+                {isAr ? 'المتحف المصري الكبير · المنشور الحي' : 'GRAND EGYPTIAN MUSEUM · THE LIVING PRISM'}
               </div>
 
               <button
                 type="button"
-                onClick={openMuseumDoors}
+                onClick={openPrismPortal}
                 data-testid="button-open-museum-doors"
-                className="group relative h-36 w-36 sm:h-44 sm:w-44 rounded-full bg-[#0D111B]/95 border border-[#D4AF37]/60 shadow-[0_0_55px_rgba(212,175,55,0.28)] hover:shadow-[0_0_80px_rgba(242,208,107,0.5)] grid place-items-center transition-all active:scale-95"
+                className="group relative h-40 w-40 rounded-full bg-[#0B0D12]/90 border-2 border-[#E87722]/75 shadow-[0_0_60px_rgba(232,119,34,0.4)] hover:shadow-[0_0_85px_rgba(212,175,55,0.6)] grid place-items-center transition-all active:scale-95"
               >
                 {!prefersReduced && (
-                  <span className="pointer-events-none absolute inset-0 -m-3 rounded-full border border-[#D4AF37]/30 animate-ping opacity-40" />
+                  <span className="pointer-events-none absolute inset-0 -m-3 rounded-full border border-[#D4AF37]/40 animate-ping opacity-40" />
                 )}
-                <div className="flex flex-col items-center gap-2">
-                  <svg width="46" height="46" viewBox="0 0 40 40" className="transition-transform duration-500 group-hover:scale-110">
+                <div className="flex flex-col items-center gap-2 px-3">
+                  <svg width="48" height="48" viewBox="0 0 40 40" className="transition-transform duration-500 group-hover:scale-110">
                     <polygon points="20,3 37,36 3,36" fill="none" stroke="#F2D06B" strokeWidth="1.6" />
-                    <polygon points="20,10 31,32 9,32" fill="#D4AF37" fillOpacity="0.22" stroke="#D4AF37" strokeWidth="1" />
-                    <circle cx="20" cy="24" r="2.8" fill="#F2D06B" />
+                    <polygon points="20,10 31,32 9,32" fill="#E87722" fillOpacity="0.3" stroke="#E87722" strokeWidth="1.2" />
+                    <line x1="20" y1="3" x2="20" y2="36" stroke="#F6F1E7" strokeOpacity="0.45" strokeWidth="0.8" />
                   </svg>
-                  <span className="text-[11px] font-semibold uppercase tracking-widest text-[#F2D06B]">
-                    {t('lm.openMuseumDoors')}
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#F6F1E7]">
+                    {t('prism.enterPortal')}
                   </span>
                 </div>
               </button>
 
-              <p className="mt-5 text-xs text-[#F7F3EA]/65 max-w-xs">
-                {isAr ? 'اضغط لفتح البوابة وكشف رحلتك الحية في المتحف' : 'Tap the golden seal to unveil your personalized Living Mosaic'}
+              <p className="mt-5 text-xs text-[#F6F1E7]/75 leading-relaxed">
+                {isAr
+                  ? 'الشبكة منشور: خطوط شعاعية من الأهرامات تتقاطع مع خطوط الزمن.'
+                  : 'The Grid is a Prism: radial sightlines from the Pyramids intersecting parallel lines of time.'}
               </p>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* HERO SECTION BEHIND THE OPENED DOORS */}
-      <section className="relative overflow-hidden gold-spotlight">
+      {/* HERO SECTION: FULL-BLEED AERIAL GEM + PRISM LIGHT RAY + INSTANT TRIP CUSTOMIZER */}
+      <section
+        onPointerMove={handleHeroPointerMove}
+        className="relative overflow-hidden border-b border-[#D4AF37]/20"
+      >
         <div className="absolute inset-0">
-          <motion.img
-            initial={{ scale: prefersReduced ? 1 : 1.08 }}
-            animate={{ scale: gateOpen ? 1.02 : 1.08 }}
-            transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }}
+          <img
             src={`${import.meta.env.BASE_URL}images/gem-aerial-hero.png`}
             alt="Aerial view of the Grand Egyptian Museum facing the Pyramids of Giza"
             className="h-full w-full object-cover opacity-55"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#090B10]/70 via-[#090B10]/55 to-[#090B10]" />
-          <div className="absolute inset-0 prism-pattern opacity-25 pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D12]/65 via-[#0B0D12]/55 to-[#0B0D12]" />
+          {/* Live Mouse-Tracking Prism Refraction Ray */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `radial-gradient(640px circle at ${prismRayOffset.x}% ${prismRayOffset.y}%, rgba(232,119,34,0.2), rgba(212,175,55,0.08) 42%, transparent 72%)`,
+            }}
+          />
+          {/* Subtle Architectural Prism Seam Overlay */}
+          <svg
+            className="pointer-events-none absolute inset-0 w-full h-full opacity-20"
+            viewBox="0 0 1200 600"
+            preserveAspectRatio="none"
+          >
+            <line x1="0" y1="0" x2="760" y2="600" stroke="#F2D06B" strokeWidth="1" />
+            <line x1="220" y1="0" x2="1080" y2="600" stroke="#E87722" strokeWidth="1" />
+            <line x1="0" y1="320" x2="1200" y2="320" stroke="#D4AF37" strokeOpacity="0.4" strokeDasharray="6 8" />
+          </svg>
         </div>
 
-        {/* Subtle Presenter "Replay Gate" Button */}
-        <div className="relative mx-auto max-w-6xl px-5 pt-6 flex justify-end">
+        {/* Top Replay Portal Utility Row */}
+        <div className="relative mx-auto max-w-6xl px-5 pt-5 flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#E87722]/45 bg-[#0B0D12]/75 backdrop-blur-md px-3.5 py-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-[#E87722]" />
+            <span className="eyebrow text-[#F2D06B]">{t('home.eyebrow')}</span>
+          </div>
           <button
             type="button"
-            onClick={replayGate}
+            onClick={replayPortal}
             data-testid="button-replay-gate"
-            className="inline-flex items-center gap-1.5 rounded-full luxury-glass px-3 py-1.5 text-[11px] font-medium text-[#F2D06B] hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#0B0D12]/75 backdrop-blur-md border border-[#D4AF37]/35 px-3 py-1.5 text-[11px] font-medium text-[#F2D06B] hover:border-[#E87722] hover:text-white transition-colors"
           >
-            <DoorOpen className="h-3.5 w-3.5" />
-            {t('lm.replayGate')}
+            <DoorOpen className="h-3.5 w-3.5 text-[#E87722]" />
+            {t('prism.replayPortal')}
           </button>
         </div>
 
-        <div className="relative mx-auto max-w-6xl px-5 pt-6 pb-16 md:pt-12 md:pb-24 grid lg:grid-cols-12 gap-8 items-center">
+        <div className="relative mx-auto max-w-6xl px-5 pt-7 pb-14 md:pt-10 md:pb-20 grid lg:grid-cols-12 gap-8 items-center">
           {/* Left Hero Copy */}
-          <motion.div initial="hidden" animate="show" className="lg:col-span-7">
-            <motion.div
-              variants={fadeUp}
-              custom={0}
-              className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/10 backdrop-blur-md px-3.5 py-1.5"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[#F2D06B]" />
-              <span className="eyebrow text-[#F2D06B]">{t('home.eyebrow')}</span>
-            </motion.div>
-
+          <motion.div initial="hidden" animate="show" className="lg:col-span-6 space-y-4">
             <motion.h1
               variants={fadeUp}
-              custom={1}
-              className="mt-4 text-4xl sm:text-5xl md:text-6xl font-display font-light leading-[0.98] text-[#F7F3EA]"
+              custom={0}
+              className="text-4xl sm:text-5xl md:text-6xl font-display font-light leading-[0.98] text-[#F6F1E7]"
             >
               {t('home.hero1')}
               <br />
-              <em className="font-semibold not-italic bg-gradient-to-r from-[#F2D06B] via-[#D4AF37] to-[#F7E3A1] bg-clip-text text-transparent">
+              <em className="font-semibold not-italic bg-gradient-to-r from-[#E87722] via-[#F2D06B] to-[#F6F1E7] bg-clip-text text-transparent">
                 {t('home.hero2')}
               </em>{' '}
               {t('home.hero3')}
             </motion.h1>
 
             {lang !== 'ar' && (
-              <motion.p variants={fadeUp} custom={1.8} className="font-ar text-xl md:text-2xl mt-3 text-[#F2D06B]/90">
+              <motion.p variants={fadeUp} custom={1} className="font-ar text-xl md:text-2xl text-[#F2D06B]">
                 متحف واحد. ملايين الرؤى.
               </motion.p>
             )}
 
-            <motion.p variants={fadeUp} custom={2.3} className="mt-3 text-sm sm:text-base text-[#F7F3EA]/80 max-w-xl leading-relaxed">
+            <motion.p variants={fadeUp} custom={1.5} className="text-sm sm:text-base text-[#F6F1E7]/85 max-w-xl leading-relaxed">
               {t('home.lead')}
             </motion.p>
 
-            {/* Quick Resume + Direct Solo/Group fallback actions */}
-            <motion.div variants={fadeUp} custom={2.8} className="mt-6 flex flex-wrap items-center gap-2.5">
+            <motion.div variants={fadeUp} custom={2} className="flex flex-wrap items-center gap-2.5 pt-1">
               {last && (
                 <Link
                   href={`/journey/${last}`}
                   data-testid="link-resume-journey"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/12 hover:bg-[#D4AF37]/20 text-[#F2D06B] px-4 py-2 text-xs font-semibold transition-all"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/50 bg-[#0B0D12]/80 hover:bg-[#D4AF37]/20 text-[#F2D06B] px-4 py-2 text-xs font-semibold transition-all"
                 >
                   <Compass className="h-3.5 w-3.5" /> {t('home.resume')}
                 </Link>
               )}
               <Link
                 href="/jury"
-                className="inline-flex items-center gap-1.5 rounded-full luxury-glass px-4 py-2 text-xs font-semibold text-[#F7F3EA] hover:border-[#D4AF37]/50 transition-all"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0B0D12]/80 border border-[#E87722]/45 px-4 py-2 text-xs font-semibold text-[#F6F1E7] hover:border-[#F2D06B] transition-all"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#F2D06B]" />
+                <FlaskConical className="h-3.5 w-3.5 text-[#E87722]" />
                 {t('lm.juryShowcasePill')}
+              </Link>
+              <Link
+                href="/insights"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0B0D12]/70 border border-white/15 px-4 py-2 text-xs font-medium text-[#F6F1E7]/85 hover:text-white transition-all"
+              >
+                <BarChart3 className="h-3.5 w-3.5 text-emerald-400" />
+                {t('nav.insights')}
               </Link>
             </motion.div>
           </motion.div>
 
-          {/* Right: Interactive "Customize Your Trip" Neo-Pharaonic Starter Card */}
+          {/* Right: INSTANT TRIP CUSTOMIZER (Step 1: Entry Gate + Step 2: Who & How Long) */}
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.15 }}
+            transition={{ duration: 0.55, delay: 0.1 }}
             data-testid="card-customize-trip"
-            className="lg:col-span-5 rounded-3xl luxury-glass p-5 sm:p-6 shadow-2xl space-y-5 relative overflow-hidden"
+            className="lg:col-span-6 rounded-3xl bg-[#0E121B]/92 backdrop-blur-2xl border border-[#D4AF37]/35 p-5 sm:p-6 shadow-2xl space-y-5"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="eyebrow text-[#F2D06B]">{t('lm.customizeTrip')}</div>
-                <h2 className="font-display text-2xl text-[#F7F3EA] mt-0.5">
-                  {isAr ? 'ابدأ رحلتك في ٢٠ ثانية' : '20-Second Living Setup'}
+                <div className="eyebrow text-[#E87722]">{t('prism.conciergeEyebrow')}</div>
+                <h2 className="font-display text-2xl text-[#F6F1E7] mt-0.5">
+                  {t('prism.conciergeTitle')}
                 </h2>
               </div>
-              <span className="h-10 w-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 grid place-items-center text-[#F2D06B]">
-                <Sparkles className="h-5 w-5" />
+              <span className="h-10 w-10 rounded-2xl bg-[#E87722]/18 border border-[#E87722]/50 grid place-items-center text-[#FFB37A]">
+                <LogIn className="h-5 w-5" />
               </span>
             </div>
 
-            {/* 1. Who's Visiting */}
-            <div className="space-y-2">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-[#F7F3EA]/65">
-                {isAr ? '١. من يزور المتحف؟' : "1. Who's Visiting?"}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: 'solo', icon: User, en: 'Solo', ar: 'فردي' },
-                    { id: 'family', icon: Baby, en: 'Family', ar: 'عائلة' },
-                    { id: 'adults', icon: Users, en: 'Adults', ar: 'أصدقاء' },
-                  ] as const
-                ).map((g) => {
-                  const Icon = g.icon;
-                  const active = quickGroup === g.id;
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => setQuickGroup(g.id)}
-                      data-testid={g.id === 'solo' ? 'button-quick-solo' : `button-quick-${g.id}`}
-                      className={cn(
-                        'rounded-2xl px-3 py-2.5 text-xs font-semibold border flex flex-col items-center gap-1.5 transition-all active:scale-95',
-                        active
-                          ? 'bg-[#D4AF37] text-[#090B10] border-[#F2D06B] shadow-[0_0_20px_rgba(212,175,55,0.35)]'
-                          : 'bg-white/[0.03] border-amber-200/15 text-[#F7F3EA]/85 hover:bg-white/[0.08]'
-                      )}
-                    >
-                      <Icon className="h-4 w-4" />
-                      <span>{isAr ? g.ar : g.en}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 2. Available Time */}
-            <div className="space-y-2">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-[#F7F3EA]/65">
-                {isAr ? '٢. الوقت المتاح' : '2. Available Time'}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {QUICK_TIMES.map((tm) => {
-                  const active = quickMinutes === tm.minutes;
-                  return (
-                    <button
-                      key={tm.minutes}
-                      type="button"
-                      onClick={() => setQuickMinutes(tm.minutes)}
-                      className={cn(
-                        'rounded-xl py-2 text-xs font-mono font-semibold border transition-all active:scale-95',
-                        active
-                          ? 'bg-[#D4AF37]/22 border-[#F2D06B] text-[#F2D06B]'
-                          : 'bg-white/[0.03] border-amber-200/15 text-[#F7F3EA]/75 hover:bg-white/[0.08]'
-                      )}
-                    >
-                      {isAr ? tm.ar : tm.en}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Glowing Gold Primary CTA */}
-            <div className="space-y-2 pt-1">
-              <button
-                type="button"
-                onClick={() => launchCustomizedTrip()}
-                data-testid={quickGroup === 'solo' ? 'button-start-solo' : 'button-start-group'}
-                className="relative overflow-hidden shimmer-sweep w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#F2D06B] to-[#D4AF37] text-[#090B10] px-6 py-3.5 text-sm font-bold shadow-[0_0_28px_rgba(212,175,55,0.4)] hover:brightness-105 active:scale-[0.98] transition-all"
-              >
-                <span>{t('lm.startLivingMosaic')}</span>
-                <ArrowRight className="h-4 w-4 rtl:rotate-180" />
-              </button>
-              <div className="flex items-center justify-between text-[11px] text-[#F7F3EA]/60 px-1">
-                <span>{isAr ? 'بدون تسجيل دخول · يعمل بدون إنترنت' : 'Zero login · Offline PWA ready'}</span>
+            {/* Step 1 — Pre-Arrival Transport-to-Gate Smart Matcher */}
+            <div className="space-y-2.5" data-testid="pre-arrival-gate-concierge">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#F2D06B]">
+                  {t('prism.howArriving')}
+                </div>
                 <button
                   type="button"
-                  onClick={() => launchCustomizedTrip(quickGroup === 'solo' ? 'family' : 'solo')}
-                  data-testid={quickGroup === 'solo' ? 'button-start-group' : 'button-start-solo'}
-                  className="text-[#F2D06B] hover:underline font-medium"
+                  onClick={() => setManualGateOverride((v) => !v)}
+                  data-testid="button-manual-gate-override"
+                  className="text-[10px] font-semibold text-[#FFB37A] hover:underline"
                 >
-                  {quickGroup === 'solo'
-                    ? (isAr ? 'أو استكشف كمجموعة →' : 'Or explore as a group →')
-                    : (isAr ? 'أو ابدأ رحلة فردية →' : 'Or start solo →')}
+                  {manualGateOverride ? t('prism.useTransportMatcher') : t('prism.alreadyAtGate')}
                 </button>
               </div>
+
+              {!manualGateOverride ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {ARRIVAL_TRANSPORTS.map((tr) => {
+                    const active = arrivalTransport === tr.id;
+                    const Icon =
+                      tr.id === 'uber'
+                        ? Navigation
+                        : tr.id === 'car'
+                          ? Car
+                          : tr.id === 'bus'
+                            ? Bus
+                            : tr.id === 'dining'
+                              ? Utensils
+                              : Crown;
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() => handleSelectTransport(tr.id)}
+                        data-testid={`transport-chip-${tr.id}`}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-all active:scale-95',
+                          active
+                            ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A] shadow-[0_0_16px_rgba(232,119,34,0.45)]'
+                            : 'bg-white/[0.04] text-[#F6F1E7]/85 border-[#D4AF37]/20 hover:border-[#E87722]/60'
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        <span>{isAr ? tr.labelAr : tr.labelEn}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {HERO_GATES.map((gid) => {
+                    const g = resolveFrontendGate(gid);
+                    const active = heroGateId === gid;
+                    return (
+                      <button
+                        key={gid}
+                        type="button"
+                        onClick={() => setHeroGateId(gid)}
+                        data-testid={`hero-gate-${gid}`}
+                        className={cn(
+                          'rounded-full px-3 py-1.5 text-xs font-semibold border transition-all active:scale-95',
+                          active
+                            ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A] shadow-[0_0_16px_rgba(232,119,34,0.45)]'
+                            : 'bg-white/[0.04] text-[#F6F1E7]/85 border-[#D4AF37]/20 hover:border-[#E87722]/60'
+                        )}
+                      >
+                        {isAr ? g.pillAr : g.pillEn}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* INSTANT PRE-ARRIVAL GATE PASS CARD */}
+              <div
+                data-testid="card-pre-arrival-gate-pass"
+                className="rounded-2xl bg-gradient-to-br from-[#191E2D] via-[#111520] to-[#0B0D12] border border-[#D4AF37]/45 p-3.5 space-y-2.5 shadow-lg"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-lg bg-[#E87722] text-[#0B0D12] px-2.5 py-1 text-xs font-mono font-bold">
+                      {isAr ? activeHeroGate.gateNumberAr : activeHeroGate.gateNumberEn}
+                    </span>
+                    <div>
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-[#F2D06B]">
+                        {t('prism.arrivalPassLabel')}
+                      </div>
+                      <div className="text-xs font-semibold text-[#F6F1E7]">
+                        {isAr ? activeHeroGate.subtitleAr : activeHeroGate.subtitleEn}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 px-2.5 py-0.5 text-[10px] font-mono font-semibold">
+                    ~{activeHeroGate.walkMinutes}m {isAr ? 'مشي' : 'walk'}
+                  </span>
+                </div>
+
+                {!manualGateOverride && (
+                  <p className="text-[11px] text-[#F6F1E7]/85 leading-snug">
+                    {isAr ? activeTransport.benefitAr : activeTransport.benefitEn}
+                  </p>
+                )}
+
+                {!manualGateOverride && activeTransport.id === 'car' && (
+                  <div className="flex items-center gap-1.5">
+                    {(['gate-3-4', 'gate-5-6'] as AccessGateId[]).map((gid) => {
+                      const g = resolveFrontendGate(gid);
+                      return (
+                        <button
+                          key={gid}
+                          type="button"
+                          onClick={() => setHeroGateId(gid)}
+                          className={cn(
+                            'rounded-full px-2.5 py-0.5 text-[10px] font-mono font-semibold border transition-colors',
+                            heroGateId === gid
+                              ? 'bg-[#D4AF37] text-[#0B0D12] border-[#F2D06B]'
+                              : 'bg-white/5 text-[#F6F1E7]/75 border-white/15'
+                          )}
+                        >
+                          {isAr ? g.pillAr : g.pillEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] text-emerald-300/90">
+                    <Accessibility className="h-3 w-3 shrink-0" />
+                    <span className="truncate max-w-[230px]">
+                      {isAr ? activeTransport.stepFreeAr : activeTransport.stepFreeEn}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyDriverInstructions}
+                    data-testid="button-copy-driver-instructions"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/20 hover:bg-[#D4AF37]/35 border border-[#D4AF37]/50 px-3 py-1 text-[10px] font-semibold text-[#F2D06B] transition-colors active:scale-95"
+                  >
+                    {driverCopied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
+                    <span>{driverCopied ? t('prism.copiedDriverPass') : t('prism.copyDriverPass')}</span>
+                  </button>
+                </div>
+              </div>
             </div>
+
+            {/* Step 2 — Who & How Long? */}
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#F2D06B]">
+                  {isAr ? '٢. من يزور؟' : '2. Who?'}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'solo', icon: User, en: 'Solo', ar: 'فردي' },
+                      { id: 'family', icon: Baby, en: 'Family', ar: 'عائلة' },
+                      { id: 'adults', icon: Users, en: 'Group', ar: 'مجموعة' },
+                    ] as const
+                  ).map((g) => {
+                    const Icon = g.icon;
+                    const active = quickGroup === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setQuickGroup(g.id)}
+                        data-testid={`button-quick-${g.id}`}
+                        className={cn(
+                          'rounded-xl py-2 px-1.5 text-[11px] font-semibold border flex flex-col items-center gap-1 transition-all active:scale-95',
+                          active
+                            ? 'bg-[#D4AF37] text-[#0B0D12] border-[#F2D06B]'
+                            : 'bg-white/[0.04] border-[#D4AF37]/20 text-[#F6F1E7]/85 hover:bg-white/[0.08]'
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        <span>{isAr ? g.ar : g.en}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#F2D06B]">
+                  {isAr ? 'المدة المتاحة' : 'How Long?'}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {QUICK_TIMES.map((tm) => {
+                    const active = quickMinutes === tm.minutes;
+                    return (
+                      <button
+                        key={tm.minutes}
+                        type="button"
+                        onClick={() => setQuickMinutes(tm.minutes)}
+                        className={cn(
+                          'rounded-xl py-3 text-xs font-mono font-semibold border transition-all active:scale-95',
+                          active
+                            ? 'bg-[#D4AF37]/25 border-[#F2D06B] text-[#F2D06B]'
+                            : 'bg-white/[0.04] border-[#D4AF37]/20 text-[#F6F1E7]/75 hover:bg-white/[0.08]'
+                        )}
+                      >
+                        {isAr ? tm.ar : tm.en}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Glowing Amber-Gold Primary CTA */}
+            <button
+              type="button"
+              onClick={() => launchCustomizedTrip()}
+              data-testid={quickGroup === 'solo' ? 'button-start-solo' : 'button-start-group'}
+              className="relative overflow-hidden shimmer-sweep w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E87722] via-[#D4AF37] to-[#F2D06B] text-[#0B0D12] px-6 py-3.5 text-sm font-bold shadow-[0_0_28px_rgba(232,119,34,0.45)] hover:brightness-105 active:scale-[0.98] transition-all"
+            >
+              <span>{t('prism.launchMosaic')}</span>
+              <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+            </button>
           </motion.div>
         </div>
       </section>
 
-      {/* INTERACTIVE 8-CARD "LIVING FEATURES" BENTO SHOWCASE (ZERO HIDDEN FEATURES!) */}
-      <section className="mx-auto max-w-6xl px-5 pt-4 space-y-6" data-testid="section-bento-showcase">
+      {/* 3 REAL PLAYABLE INTERACTIVE MICRO-SANDBOXES (ZERO DEAD DARK BOXES!) */}
+      <section className="mx-auto max-w-6xl px-5 pt-12 space-y-8" data-testid="section-interactive-sandboxes">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="eyebrow text-[#F2D06B]">
-              {isAr ? 'كل ما بداخل الموزاييك الحي' : 'EVERY CAPABILITY · ZERO HIDDEN FEATURES'}
+            <div className="eyebrow text-[#E87722]">
+              {isAr ? 'جرّب الموزاييك الحي بيدك الآن' : 'TRY IT LIVE · HANDS-ON INTERACTIVE SANDBOXES'}
             </div>
-            <h2 className="font-display text-3xl md:text-4xl text-[#F7F3EA] mt-1">
-              {isAr ? 'تقنيات حيّة تتفاعل معك داخل المتحف' : 'Interactive Living Mosaic Showcase'}
+            <h2 className="font-display text-3xl md:text-4xl text-[#F6F1E7] mt-1">
+              {isAr ? 'العب بالتقنية قبل أن تدخل البوابة' : 'Play With GEM Mosaic Before You Step Inside'}
             </h2>
           </div>
           <Link
             href="/jury"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2D06B] hover:underline"
           >
-            {isAr ? 'جرّب عرض الـ ٦٠ ثانية للجنة التحكيم ←' : 'Launch 60s Jury Showcase →'}
+            {isAr ? 'عرض الـ ٦٠ ثانية للجنة التحكيم ←' : '60s Jury Showcase →'}
           </Link>
         </div>
 
-        <div className="grid md:grid-cols-12 gap-4">
-          {/* 1. Asymmetric Mosaic Tiles (Groups) */}
-          <motion.button
-            whileHover={prefersReduced ? undefined : { y: -3 }}
-            onClick={() => launchCustomizedTrip('family')}
-            data-testid="bento-asymmetric-tiles"
-            className="group md:col-span-6 text-start rounded-3xl luxury-glass p-5 space-y-4 transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 px-2.5 py-1 text-[10px] font-mono text-[#F2D06B]">
-                {isAr ? 'للعائلات والمجموعات' : 'GROUPS & FAMILIES'}
-              </span>
-              <ArrowRight className="h-4 w-4 text-[#F2D06B] transition-transform group-hover:translate-x-1 rtl:rotate-180" />
-            </div>
-            {/* Interactive Mini-Animation: Two Golden Puzzle Tiles Snapping Together on Hover */}
-            <div className="h-20 rounded-2xl bg-[#0D111C] border border-amber-200/10 flex items-center justify-center gap-3 overflow-hidden relative">
-              <div className="px-3 py-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[11px] font-semibold text-[#F2D06B] transition-transform duration-500 group-hover:translate-x-2 rtl:group-hover:-translate-x-2">
-                🧩 {isAr ? 'لغز الحبال' : 'Rope Clue'}
-              </div>
-              <Sparkles className="h-4 w-4 text-[#F2D06B] opacity-40 group-hover:opacity-100 group-hover:scale-125 transition-all" />
-              <div className="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-[11px] font-semibold text-emerald-200 transition-transform duration-500 group-hover:-translate-x-2 rtl:group-hover:translate-x-2">
-                🧩 {isAr ? 'سر ١٢٢٤ قطعة' : '1,224 Pieces'}
-              </div>
-            </div>
+        {/* SANDBOX 1: PLAYABLE ASYMMETRIC MOSAIC TILE SNAPPER */}
+        <div
+          data-testid="sandbox-tile-snapper"
+          className="relative rounded-3xl overflow-hidden border border-[#D4AF37]/35 shadow-2xl min-h-[340px] flex flex-col justify-between"
+        >
+          {/* Full-Bleed Khufu's Solar Boat Photography */}
+          <img
+            src={`${import.meta.env.BASE_URL}images/stop-khufu-boat.png`}
+            alt="Khufu's 4,600-year-old Cedar Solar Boat at GEM"
+            className={cn(
+              'absolute inset-0 h-full w-full object-cover transition-all duration-700',
+              tilesSnapped ? 'scale-100 brightness-100' : 'scale-105 brightness-50 blur-[1px]'
+            )}
+          />
+          <div
+            className={cn(
+              'absolute inset-0 transition-opacity duration-700',
+              tilesSnapped
+                ? 'bg-gradient-to-t from-[#0B0D12]/90 via-[#0B0D12]/25 to-[#0B0D12]/40'
+                : 'bg-[#0B0D12]/65'
+            )}
+          />
+
+          {/* Top Bar */}
+          <div className="relative z-10 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-xl text-[#F7F3EA]">
-                {isAr ? 'قطع الموزاييك المتكاملة' : 'Asymmetric Mosaic Tiles'}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E87722] text-[#0B0D12] px-3 py-1 text-[10px] font-mono font-bold uppercase">
+                {isAr ? 'تجربة تفاعلية ١ · العائلات والمجموعات' : 'SANDBOX 1 · ASYMMETRIC MOSAIC TILES'}
+              </span>
+              <h3 className="font-display text-2xl sm:text-3xl text-[#F6F1E7] mt-2">
+                {t('prism.sandbox1Title')}
               </h3>
-              <p className="text-xs text-[#F7F3EA]/70 mt-1 leading-relaxed">
-                {isAr
-                  ? 'لا أحد يملك القصة كاملة على شاشته — ارفعوا أعينكم وادمجوا الألغاز معاً مع غطاء خصوصية للهاتف المشترك.'
-                  : 'No single person holds the full story—look up, talk together, and snap your clues into a glowing tile with Pass-and-Play privacy.'}
-              </p>
             </div>
-          </motion.button>
+            <button
+              type="button"
+              onClick={() => {
+                if (tilesSnapped) {
+                  setChildClueClicked(false);
+                  setParentClueClicked(false);
+                } else {
+                  setChildClueClicked(true);
+                  setParentClueClicked(true);
+                }
+              }}
+              data-testid="button-snap-tiles-together"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37] text-[#0B0D12] px-4 py-2 text-xs font-bold shadow-lg hover:brightness-105 active:scale-95 transition-all"
+            >
+              {tilesSnapped ? (
+                <>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {isAr ? 'إعادة التجربة' : 'Reset Tiles'}
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {t('prism.snapTilesBtn')}
+                </>
+              )}
+            </button>
+          </div>
 
-          {/* 2. Live DNA Mutation */}
-          <motion.button
-            whileHover={prefersReduced ? undefined : { y: -3 }}
-            onClick={() => launchCustomizedTrip('solo')}
-            data-testid="bento-live-dna"
-            className="group md:col-span-6 text-start rounded-3xl luxury-glass p-5 space-y-4 transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-indigo-500/20 border border-indigo-400/40 px-2.5 py-1 text-[10px] font-mono text-indigo-200">
-                {isAr ? 'تكيّف سلوكي حي' : 'IMPLICIT ADAPTATION'}
-              </span>
-              <span className="text-[11px] font-mono text-[#F2D06B]">+14% Engineering</span>
-            </div>
-            <div className="h-20 rounded-2xl bg-[#0D111C] border border-amber-200/10 flex items-center justify-center gap-6 px-4">
-              <svg width="56" height="56" viewBox="0 0 60 60" className="transition-transform duration-700 group-hover:rotate-45">
-                <polygon points="30,6 52,18 52,42 30,54 8,42 8,18" fill="none" stroke="#D4AF37" strokeOpacity="0.35" strokeWidth="1" />
-                <polygon points="30,10 48,22 44,44 30,48 16,38 14,20" fill="#D4AF37" fillOpacity="0.28" stroke="#F2D06B" strokeWidth="1.6" />
-              </svg>
-              <div className="text-xs space-y-1">
-                <div className="font-semibold text-[#F7F3EA]">{isAr ? 'تعمّقت في سفينة خوفو' : 'Opened Deep Dive'}</div>
-                <div className="text-[11px] text-emerald-300">→ {isAr ? 'ترقية المحطة القادمة تلقائياً' : 'Upgraded next stop live'}</div>
-              </div>
-            </div>
-            <div>
-              <h3 className="font-display text-xl text-[#F7F3EA]">
-                {isAr ? 'تحوّل البصمة البصرية الحي' : 'Live DNA Mutation'}
-              </h3>
-              <p className="text-xs text-[#F7F3EA]/70 mt-1 leading-relaxed">
-                {isAr
-                  ? 'يتكيّف مسارك تلقائياً بناءً على ما يبهرك — بدون استبيانات طويلة ومع زر تراجع فوري.'
-                  : 'Shifts your 6D curiosity vector live based on what amazes you—upgrading upcoming galleries with 1-tap Undo.'}
-              </p>
-            </div>
-          </motion.button>
-
-          {/* 3. Anti-Queue Smart Detour Deal */}
-          <motion.button
-            whileHover={prefersReduced ? undefined : { y: -3 }}
-            onClick={() => nav('/jury')}
-            data-testid="bento-smart-detour"
-            className="group md:col-span-4 text-start rounded-3xl luxury-glass p-5 space-y-3.5 transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <Waves className="h-4 w-4 text-emerald-400" />
-              <span className="text-[10px] font-mono text-emerald-300">{isAr ? 'ضد الزحام' : 'ANTI-QUEUE'}</span>
-            </div>
-            <div className="h-14 rounded-xl bg-[#0D111C] border border-amber-200/10 px-3 flex items-center justify-center">
-              <AnimatePresence mode="wait">
-                {!detourFlip ? (
-                  <motion.div
-                    key="queue"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    className="text-xs font-semibold text-red-300 flex items-center gap-2"
-                  >
-                    <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-                    {isAr ? 'توت عنخ آمون · ٢٨ د انتظار' : 'Tutankhamun · 28m Queue'}
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="detour"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    className="text-xs font-semibold text-emerald-300 flex items-center gap-2"
-                  >
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    {isAr ? 'بديل ١٨ د · تطابق ٩٤٪' : '18m Hidden Gem · 94% Match'}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-            <div>
-              <h3 className="font-display text-lg text-[#F7F3EA]">{t('lm.detourTitle')}</h3>
-              <p className="text-xs text-[#F7F3EA]/70 mt-1">
-                {isAr ? 'تجاوز الطوابير بمسار هادئ وعد عندما يخف الزحام.' : 'Swap peak queues for a high-DNA calm gem and return when it clears.'}
-              </p>
-            </div>
-          </motion.button>
-
-          {/* 4. Solo DNA-Twin Echoes */}
-          <motion.button
-            whileHover={prefersReduced ? undefined : { y: -3 }}
-            onClick={() => launchCustomizedTrip('solo')}
-            data-testid="bento-solo-echo"
-            className="group md:col-span-4 text-start rounded-3xl luxury-glass p-5 space-y-3.5 transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <Flame className="h-4 w-4 text-[#F2D06B]" />
-              <span className="text-[10px] font-mono text-[#F2D06B]">94% DNA TWIN</span>
-            </div>
-            <div className="h-14 rounded-xl bg-[#0D111C] border border-amber-200/10 px-3 flex items-center gap-2.5">
-              <span className="h-7 w-7 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/50 grid place-items-center shrink-0">
-                <Flame className="h-3.5 w-3.5 text-[#F2D06B]" />
-              </span>
-              <span className="text-[11px] text-[#F7F3EA]/85 line-clamp-2">
-                {isAr ? 'سر موثّق تركه زائر يشبه بصمتك قبل ٢٨ دقيقة…' : 'Curated secret left by a 94% DNA Twin 28m ago…'}
-              </span>
-            </div>
-            <div>
-              <h3 className="font-display text-lg text-[#F7F3EA]">
-                {isAr ? 'أصداء توأم البصمة (فردي)' : 'Solo DNA-Twin Echoes'}
-              </h3>
-              <p className="text-xs text-[#F7F3EA]/70 mt-1">
-                {isAr ? 'استكشف وحدك لكن متصلاً عبر الزمن ومرّر الشعلة.' : 'Explore solo, connected across time—Pass the Torch in 1 tap.'}
-              </p>
-            </div>
-          </motion.button>
-
-          {/* 5. Luxury Architectural Blueprint & 3D Scene */}
-          <motion.button
-            whileHover={prefersReduced ? undefined : { y: -3 }}
-            onClick={() => nav(last ? `/journey/${last}?tab=map` : '/explore')}
-            data-testid="bento-blueprint-3d"
-            className="group md:col-span-4 text-start rounded-3xl luxury-glass p-5 space-y-3.5 transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <MapIcon className="h-4 w-4 text-[#F2D06B]" />
-              <span className="text-[10px] font-mono text-[#F2D06B]">2D BLUEPRINT · 3D</span>
-            </div>
-            <div className="relative h-14 rounded-xl overflow-hidden border border-amber-200/15 bg-[#101726]">
-              <img
-                src={`${import.meta.env.BASE_URL}images/gem-site-plan.png`}
-                alt="GEM Blueprint"
-                className="w-full h-full object-cover opacity-55 group-hover:scale-105 transition-transform duration-500"
-              />
-              <svg viewBox="0 0 100 40" className="absolute inset-0 w-full h-full">
-                <path d="M 12 30 Q 45 8 88 18" fill="none" stroke="#F2D06B" strokeWidth="2.2" strokeDasharray="4 3" />
-                <circle cx="12" cy="30" r="3" fill="#D4AF37" />
-                <circle cx="88" cy="18" r="3.5" fill="#10B981" />
-              </svg>
-            </div>
-            <div>
-              <h3 className="font-display text-lg text-[#F7F3EA]">
-                {isAr ? 'المخطط المعماري والمشهد ٣D' : 'Luxury Blueprint & 3D Scene'}
-              </h3>
-              <p className="text-xs text-[#F7F3EA]/70 mt-1">
-                {isAr ? 'مسار ذهبي واضح مع إرشاد بدون سلالم.' : 'Glowing golden trail, clean numbered pins, and step-free elevator routing.'}
-              </p>
-            </div>
-          </motion.button>
-
-          {/* 6. Adult-Only Elastic Split & Reunion */}
-          <motion.button
-            whileHover={prefersReduced ? undefined : { y: -3 }}
-            onClick={() => launchCustomizedTrip('adults')}
-            data-testid="bento-adult-split"
-            className="group md:col-span-6 text-start rounded-3xl luxury-glass p-5 space-y-3 transition-all"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2D06B]">
-                <GitBranch className="h-4 w-4" />
-                {isAr ? 'انفصال مرن للبالغين واللقاء' : 'Adult-Only Elastic Split & Reunion'}
-              </div>
-              <span className="rounded-full bg-emerald-500/15 border border-emerald-400/40 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
-                {isAr ? 'آمن للأطفال · للبالغين فقط' : 'Adult Groups Only · Child-Safe'}
-              </span>
-            </div>
-            <svg viewBox="0 0 260 44" className="w-full h-11">
-              <path d="M 18 22 Q 130 2 242 22" fill="none" stroke="#F2D06B" strokeWidth="1.8" strokeDasharray="4 3" />
-              <path d="M 18 22 Q 130 42 242 22" fill="none" stroke="#10B981" strokeWidth="1.8" strokeDasharray="4 3" />
-              <circle cx="18" cy="22" r="4" fill="#F2D06B" />
-              <circle cx="242" cy="22" r="5" fill="#10B981" />
-            </svg>
-            <p className="text-xs text-[#F7F3EA]/70">
-              {isAr
-                ? 'عند اختلاف ذوق البالغين، مساران متوازيان لـ ١٥ دقيقة يلتقيان أمام إطلالة الأهرامات — ومعطّل تماماً عند وجود أطفال.'
-                : 'When adults diverge, take a 15-min parallel loop and reunite over Giza views with a Synchronized Reunion Card—strictly disabled for families with kids.'}
-            </p>
-          </motion.button>
-
-          {/* 8. GEM Operations & 60s Jury Showcase Card */}
-          <motion.button
-            whileHover={prefersReduced ? undefined : { y: -3 }}
-            onClick={() => nav('/insights')}
-            data-testid="bento-ops-showcase"
-            className="group md:col-span-6 text-start rounded-3xl luxury-glass p-5 space-y-3 transition-all"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2D06B]">
-                <BarChart3 className="h-4 w-4" />
-                {t('lm.opsTitle')}
-              </div>
-              <span className="text-[10px] font-mono text-[#F2D06B]">LIVE KPIS →</span>
-            </div>
-            <div className="flex items-end gap-2 h-11 px-2">
-              {[42, 68, 56, 84, 72, 92].map((h, idx) => (
-                <div
-                  key={idx}
-                  style={{ height: `${h}%` }}
+          {/* Interactive Two Separated Glowing Triangular Halves OR Unveiled Story */}
+          <div className="relative z-10 p-5 sm:p-6 pt-0">
+            {!tilesSnapped ? (
+              <div className="grid md:grid-cols-2 gap-4 items-stretch">
+                <motion.button
+                  type="button"
+                  animate={{ x: childClueClicked ? 10 : 0 }}
+                  onClick={() => setChildClueClicked(true)}
+                  data-testid="button-tile-child"
                   className={cn(
-                    'flex-1 rounded-t-md transition-all duration-500 group-hover:brightness-125',
-                    idx % 2 === 0 ? 'bg-[#D4AF37]/75' : 'bg-emerald-400/75'
+                    'text-start rounded-2xl p-4 sm:p-5 border-2 backdrop-blur-xl transition-all prism-clip-diagonal',
+                    childClueClicked
+                      ? 'bg-[#E87722]/30 border-[#FFB37A] shadow-[0_0_24px_rgba(232,119,34,0.5)]'
+                      : 'bg-[#0B0D12]/75 border-[#E87722]/60 hover:border-[#F2D06B]'
                   )}
-                />
-              ))}
-            </div>
-            <p className="text-xs text-[#F7F3EA]/70">
-              {isAr
-                ? 'قياس لحظي لتخفيف طوابير الذروة، الدقائق الموفّرة، وتوجيه الزوار للمقاهي وHoloLens.'
-                : 'Real-time peak queue deflection, minutes saved per detour, commercial/amenity uplift, and eyes-up engagement metrics.'}
-            </p>
-          </motion.button>
+                >
+                  <div className="flex items-center justify-between text-[10px] font-mono uppercase text-[#FFB37A]">
+                    <span>{isAr ? 'قطعة الطفل' : "CHILD'S CLUE"}</span>
+                    <span>{childClueClicked ? '✓ READY' : isAr ? 'اضغط للتفعيل' : 'TAP TO LOCK'}</span>
+                  </div>
+                  <p className="font-display text-lg text-[#F6F1E7] mt-1.5">
+                    {isAr
+                      ? '«صفر مسامير حديدية — ابحث عن الحبال التي تربط ألواح الأرز!»'
+                      : '"Zero iron nails—spot the ropes lashing the cedar planks!"'}
+                  </p>
+                </motion.button>
 
-          {/* 7. Comfort, Accessibility & Offline PWA Strip */}
-          <div className="md:col-span-12 rounded-3xl luxury-glass p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-amber-200/15 px-3 py-1.5 text-[#F7F3EA]">
-                <Globe className="h-3.5 w-3.5 text-[#F2D06B]" /> EN / العربية RTL
-              </span>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-amber-200/15 px-3 py-1.5 text-[#F7F3EA] transition-colors"
+                <motion.button
+                  type="button"
+                  animate={{ x: parentClueClicked ? -10 : 0 }}
+                  onClick={() => setParentClueClicked(true)}
+                  data-testid="button-tile-parent"
+                  className={cn(
+                    'text-start rounded-2xl p-4 sm:p-5 border-2 backdrop-blur-xl transition-all prism-clip-diagonal',
+                    parentClueClicked
+                      ? 'bg-emerald-500/28 border-emerald-300 shadow-[0_0_24px_rgba(16,185,129,0.5)]'
+                      : 'bg-[#0B0D12]/75 border-[#D4AF37]/60 hover:border-[#F2D06B]'
+                  )}
+                >
+                  <div className="flex items-center justify-between text-[10px] font-mono uppercase text-[#F2D06B]">
+                    <span>{isAr ? 'قطعة الوالد' : "PARENT'S CLUE"}</span>
+                    <span>{parentClueClicked ? '✓ READY' : isAr ? 'اضغط للتفعيل' : 'TAP TO LOCK'}</span>
+                  </div>
+                  <p className="font-display text-lg text-[#F6F1E7] mt-1.5">
+                    {isAr
+                      ? '«خشب الأرز اللبناني يتمدد بالماء ليغلق الهيكل بإحكام تام!»'
+                      : '"Cedar swells watertight in the Nile—1,224 numbered pieces!"'}
+                  </p>
+                </motion.button>
+              </div>
+            ) : (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                data-testid="sandbox-tile-unlocked"
+                className="rounded-2xl bg-[#0B0D12]/82 backdrop-blur-xl border-2 border-[#F2D06B] p-4 sm:p-5 shadow-[0_0_40px_rgba(212,175,55,0.45)]"
               >
-                <Accessibility className="h-3.5 w-3.5 text-emerald-400" />
-                {isAr ? 'إمكانية الوصول والراحة الحسية' : 'Wheelchair & Sensory Comfort'}
-              </button>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-amber-200/15 px-3 py-1.5 text-[#F7F3EA]">
-                <WifiOff className="h-3.5 w-3.5 text-[#F2D06B]" />
-                {isAr ? 'تطبيق ويب يعمل بدون إنترنت' : 'Zero-App Offline PWA'}
-              </span>
-              <Link
-                href="/explore"
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-amber-200/15 px-3 py-1.5 text-[#F7F3EA] transition-colors"
-              >
-                <Calendar className="h-3.5 w-3.5 text-[#F2D06B]" />
-                {isAr ? 'فعاليات اليوم بالمتحف' : "Today's Live Highlights"}
-              </Link>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-emerald-300">
+                  <Check className="h-4 w-4" />
+                  {isAr ? 'تم دمج القطعتين — انكشفت قصة مركب خوفو!' : 'TILES SNAPPED · SOLAR SHIPWRIGHTS UNLOCKED!'}
+                </div>
+                <p className="text-sm text-[#F6F1E7] mt-1.5 leading-relaxed">
+                  {isAr
+                    ? 'بُنيت سفينة خوفو منذ ٤٦٠٠ عام من خشب الأرز اللبناني بتقنية شد الحبال وتمدد الخشب بدون مسمار حديدي واحد، ثم فُككت إلى ١٢٢٤ قطعة مرقّمة لترافق الملك في رحلته الأبدية.'
+                    : "Built 4,600 years ago from Lebanese cedar, Khufu's 43-meter solar boat relied on rope tension and water-swelling joinery rather than metal nails—disassembled into 1,224 numbered pieces beside the Great Pyramid."}
+                </p>
+              </motion.div>
+            )}
+          </div>
+        </div>
+
+        {/* SANDBOX 2 & SANDBOX 3 SIDE BY SIDE ON DESKTOP */}
+        <div className="grid lg:grid-cols-12 gap-6 items-stretch">
+          {/* SANDBOX 2: INTERACTIVE ENTRY GATE & LIVE ROUTE PREVIEW MAP */}
+          <div
+            data-testid="sandbox-gate-map"
+            className="lg:col-span-7 rounded-3xl bg-[#111520] border border-[#D4AF37]/30 p-5 flex flex-col justify-between gap-4 shadow-2xl"
+          >
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#F2D06B] px-3 py-1 text-[10px] font-mono font-bold uppercase">
+                  {isAr ? 'تجربة تفاعلية ٢ · خريطة المنشور' : 'SANDBOX 2 · LIVE GATE & PRISM MAP'}
+                </span>
+                <span className="font-mono text-xs text-[#FFB37A]">
+                  {isAr ? `~${sandboxGate.walkMinutes} د إلى المحطة ١` : `~${sandboxGate.walkMinutes}m walk to Stop 1`}
+                </span>
+              </div>
+              <h3 className="font-display text-2xl text-[#F6F1E7]">{t('prism.sandbox2Title')}</h3>
+
+              {/* Gate Switcher Pills ABOVE the mini map */}
+              <div className="flex flex-wrap gap-1.5">
+                {SANDBOX_GATES.map((gid) => {
+                  const g = resolveFrontendGate(gid);
+                  const active = sandboxGateId === gid;
+                  return (
+                    <button
+                      key={gid}
+                      type="button"
+                      onClick={() => setSandboxGateId(gid)}
+                      data-testid={`sandbox-gate-${gid}`}
+                      className={cn(
+                        'rounded-full px-3 py-1.5 text-[11px] font-semibold border transition-all active:scale-95',
+                        active
+                          ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A] shadow-[0_0_14px_rgba(232,119,34,0.45)]'
+                          : 'bg-[#0B0D12] text-[#F6F1E7]/80 border-[#D4AF37]/25 hover:border-[#E87722]'
+                      )}
+                    >
+                      {isAr ? g.pillAr : g.pillEn}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <KeyRound className="h-3.5 w-3.5 text-[#F2D06B]" />
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder={isAr ? 'رمز الفصل ٢' : 'Chapter 2 code'}
-                className="w-36 rounded-full bg-[#0D111C] border border-amber-200/20 px-3 py-1.5 text-xs font-mono text-[#F7F3EA] placeholder:text-[#F7F3EA]/40 focus:outline-none focus:border-[#D4AF37]"
+
+            {/* Live Compact GEM Prism Campus Map */}
+            <div className="h-[260px] sm:h-[290px] w-full rounded-2xl overflow-hidden border border-[#D4AF37]/25">
+              <GemScene3D
+                floorFilter="all"
+                cameraMode="3d"
+                selectedStopId={sandboxMiniStops[0]?.stopId ?? null}
+                journeyStopIds={sandboxMiniStops.map((s) => s.stopId)}
+                miniStops={sandboxMiniStops}
+                entryGateId={sandboxGateId}
+                onSelectGate={(gid) => setSandboxGateId(gid)}
+                compact
+                onSelectArtifact={() => {}}
               />
-              <button
-                type="button"
-                onClick={continueCode}
-                className="rounded-full bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/50 text-[#F2D06B] px-3 py-1.5 text-xs font-semibold"
+            </div>
+
+            <div className="rounded-xl bg-[#0B0D12] border border-[#D4AF37]/20 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[#F2D06B] font-medium">
+                {isAr ? sandboxGate.openingRouteAr : sandboxGate.openingRouteEn}
+              </span>
+              <span className="text-[11px] text-emerald-300 font-mono">
+                {isAr ? `العودة: ${sandboxGate.gateNumberAr}` : `Exit Cue: ${sandboxGate.gateNumberEn}`}
+              </span>
+            </div>
+          </div>
+
+          {/* SANDBOX 3: INTERACTIVE QUEUE-TO-WORKSHOP DETOUR SIMULATOR (3D FLIP) */}
+          <div
+            data-testid="sandbox-crowd-simulator"
+            className="lg:col-span-5 rounded-3xl bg-[#111520] border border-[#D4AF37]/30 p-5 flex flex-col justify-between gap-4 shadow-2xl"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/18 border border-emerald-400/45 text-emerald-200 px-3 py-1 text-[10px] font-mono font-bold uppercase">
+                  {isAr ? 'تجربة تفاعلية ٣ · ضد الزحام' : 'SANDBOX 3 · QUEUE-TO-WORKSHOP'}
+                </span>
+                <Waves className="h-4 w-4 text-emerald-400" />
+              </div>
+              <h3 className="font-display text-2xl text-[#F6F1E7]">{t('prism.sandbox3Title')}</h3>
+
+              {/* Interactive Live Crowd Toggle (Calm <-> Peak Surge 28m) */}
+              <div className="grid grid-cols-2 rounded-full bg-[#0B0D12] border border-[#D4AF37]/25 p-1">
+                <button
+                  type="button"
+                  onClick={() => setCrowdSurge(false)}
+                  data-testid="button-crowd-calm"
+                  className={cn(
+                    'rounded-full py-1.5 text-xs font-semibold transition-all',
+                    !crowdSurge ? 'bg-[#D4AF37] text-[#0B0D12]' : 'text-[#F6F1E7]/70 hover:text-white'
+                  )}
+                >
+                  {isAr ? 'هادئ (٤ د)' : 'Calm (4m wait)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCrowdSurge(true)}
+                  data-testid="button-crowd-surge"
+                  className={cn(
+                    'rounded-full py-1.5 text-xs font-semibold transition-all',
+                    crowdSurge ? 'bg-[#E87722] text-[#0B0D12]' : 'text-[#F6F1E7]/70 hover:text-white'
+                  )}
+                >
+                  {isAr ? 'ذروة زحام (٢٨ د)' : 'Peak Surge (28m)'}
+                </button>
+              </div>
+            </div>
+
+            {/* 3D Flipping Photo Card */}
+            <div className="relative h-[220px] w-full" style={{ perspective: 1000 }}>
+              <motion.div
+                animate={{ rotateY: crowdSurge ? 180 : 0 }}
+                transition={{ duration: prefersReduced ? 0.1 : 0.65, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformStyle: 'preserve-3d' }}
+                className="relative h-full w-full"
               >
-                {t('home.continue')}
-              </button>
+                {/* Front Face: Tutankhamun Calm */}
+                <div
+                  style={{ backfaceVisibility: 'hidden' }}
+                  className="absolute inset-0 rounded-2xl overflow-hidden border border-[#D4AF37]/40"
+                >
+                  <img
+                    src={`${import.meta.env.BASE_URL}images/stop-tutankhamun.png`}
+                    alt="Tutankhamun Galleries"
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/35 to-transparent" />
+                  <div className="absolute bottom-3 inset-x-3.5 space-y-1">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/90 text-[#0B0D12] px-2.5 py-0.5 text-[10px] font-mono font-bold">
+                      {isAr ? 'دخول مباشر · ٤ د' : 'DIRECT ENTRY · 4m WAIT'}
+                    </span>
+                    <div className="font-display text-lg text-[#F6F1E7]">
+                      {isAr ? 'قاعات توت عنخ آمون الكاملة' : 'Complete Tutankhamun Galleries'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Back Face: Smart Detour Deal -> Assemble the Chariot Workshop */}
+                <div
+                  style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+                  data-testid="sandbox-detour-flipped"
+                  className="absolute inset-0 rounded-2xl overflow-hidden border-2 border-emerald-400/70 bg-[#0B1613]"
+                >
+                  <img
+                    src={`${import.meta.env.BASE_URL}images/stop-conservation-window.png`}
+                    alt="Assemble the Chariot & Conservation Window"
+                    className="h-full w-full object-cover opacity-35"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#07110E] via-[#07110E]/75 to-transparent p-4 flex flex-col justify-between">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full bg-[#E87722] text-[#0B0D12] px-2.5 py-0.5 text-[10px] font-mono font-bold">
+                        {isAr ? 'تجاوز طابور ٢٨ د' : 'SKIP 28m QUEUE'}
+                      </span>
+                      <span className="rounded-full bg-emerald-400 text-[#0B0D12] px-2.5 py-0.5 text-[10px] font-mono font-bold">
+                        94% DNA
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="font-display text-base sm:text-lg text-[#F6F1E7] leading-snug">
+                        {isAr
+                          ? 'ورشة «ركّب العربة الحربية» (١٥ د) + نافذة الترميم'
+                          : "15m 'Assemble the Chariot' Workshop + Conservation Window"}
+                      </div>
+                      <p className="text-[11px] text-emerald-200">
+                        {isAr
+                          ? 'على بُعد دقيقتين فقط · تعود لتوت عنخ آمون فور هدوء الطابور.'
+                          : '2 min away · return to Tutankhamun right as the surge clears.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+
+            {/* Live GEM Queue Deflection & Dining/Workshop Uplift Bar */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-mono">
+                <span className="text-[#F6F1E7]/75">
+                  {isAr ? 'تخفيف الزحام وتحويل الورش' : 'Queue Deflection & Workshop Uplift'}
+                </span>
+                <span className="text-emerald-300 font-bold">
+                  {crowdSurge ? '+34% Uplift' : 'Baseline 12%'}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#0B0D12] overflow-hidden border border-white/10">
+                <motion.div
+                  animate={{ width: crowdSurge ? '84%' : '32%' }}
+                  transition={{ type: 'spring', stiffness: 160, damping: 20 }}
+                  className="h-full bg-gradient-to-r from-[#E87722] via-[#D4AF37] to-emerald-400"
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] pt-1">
+                <Link href="/insights" className="text-[#F2D06B] hover:underline font-semibold">
+                  {isAr ? 'تحليلات المتحف ←' : 'GEM Insights →'}
+                </Link>
+                <Link href="/jury" className="text-[#FFB37A] hover:underline font-semibold">
+                  {isAr ? 'عرض التحكيم ←' : '60s Jury Demo →'}
+                </Link>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Returning Visitor Banner (only shown if previous local visit exists) */}
-      {localHistory && localHistory.completedStopIds.length > 0 && (
-        <section className="mx-auto max-w-6xl px-5 mt-6">
-          <div className="rounded-3xl bg-[#D4AF37]/12 border border-[#D4AF37]/40 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <RotateCcw className="h-4 w-4 text-[#F2D06B] shrink-0" />
-              <div className="text-xs">
-                <span className="font-semibold text-[#F7F3EA]">
-                  {isAr ? 'أهلاً بعودتك إلى المتحف المصري الكبير' : 'Welcome back to GEM'}
+      {/* EDITORIAL VISUAL GALLERY OF GEM'S 3 CONCENTRIC RINGS (LEGACY VISION) */}
+      <section className="mx-auto max-w-6xl px-5 pt-14 space-y-6" data-testid="section-legacy-rings">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="eyebrow text-[#F2D06B] inline-flex items-center gap-1.5">
+              <Layers className="h-3.5 w-3.5 text-[#E87722]" />
+              {t('prism.threeRingsEyebrow')}
+            </div>
+            <h2 className="font-display text-3xl md:text-4xl text-[#F6F1E7] mt-1">
+              {t('prism.threeRingsTitle')}
+            </h2>
+          </div>
+          <Link href="/explore" className="text-xs font-semibold text-[#F2D06B] hover:underline">
+            {isAr ? 'استكشف الدليل الكامل (١٥ محطة) ←' : 'Explore All 15 Stops & Programs →'}
+          </Link>
+        </div>
+
+        <div className="grid md:grid-cols-3 gap-5">
+          {[
+            {
+              ring: isAr ? 'الحلقة ١ · التراث والآثار' : 'RING 1 · ARCHAEOLOGY & HERITAGE',
+              title: isAr ? 'المجموعة الكاملة والبهو العظيم' : 'Monuments, Galleries & Solar Boats',
+              desc: isAr
+                ? 'رمسيس الثاني، الدرج العظيم، توت عنخ آمون الكامل، ومراكب خوفو بعدستك البصرية.'
+                : "Ramses II, Grand Staircase, complete Tutankhamun wing & Khufu's cedar ship through your 6D lens.",
+              img: 'images/stop-grand-hall-ramses.png',
+              accent: 'border-[#D4AF37]/50',
+              pill: 'bg-[#D4AF37] text-[#0B0D12]',
+            },
+            {
+              ring: isAr ? 'الحلقة ٢ · الورش والفنون' : 'RING 2 · WORKSHOPS & ARTS',
+              title: isAr ? 'تعلّم تفاعلي مع ليجاسي' : 'Hands-On Learning & Live Culture',
+              desc: isAr
+                ? 'ركّب العربة الحربية، اكتب كمصري قديم (خرطوش الطين)، صناعة الألوان، آرت كايرو، وحوارات المتحف.'
+                : 'Assemble the Chariot, Write Like an Ancient Egyptian (Clay Cartouche), Pigment Making, Art Cairo & GEM Talks.',
+              img: 'images/stop-children-museum.png',
+              accent: 'border-[#E87722]/55',
+              pill: 'bg-[#E87722] text-[#0B0D12]',
+            },
+            {
+              ring: isAr ? 'الحلقة ٣ · المطاعم والإطلالة' : 'RING 3 · GASTRONOMY & VIEWS',
+              title: isAr ? 'المطاعم الفاخرة وإطلالة الجيزة' : 'Fine Dining, Gardens & Craft',
+              desc: isAr
+                ? 'شرفة المطاعم الفاخرة المطلة على الأهرامات، حدائق أرض مصر، والحرف المصرية المعاصرة في الساحة الزجاجية.'
+                : 'Pyramid-view Fine Dining near Gate 7, Land of Egypt Gardens & contemporary Egyptian design at CCB.',
+              img: 'images/stop-fine-dining.png',
+              accent: 'border-emerald-400/50',
+              pill: 'bg-emerald-400 text-[#0B0D12]',
+            },
+          ].map((card) => (
+            <div
+              key={card.ring}
+              className={cn(
+                'group relative h-[320px] rounded-3xl overflow-hidden border shadow-xl flex flex-col justify-end',
+                card.accent
+              )}
+            >
+              <img
+                src={`${import.meta.env.BASE_URL}${card.img}`}
+                alt={card.title}
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105 prism-clip-diagonal"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/55 to-transparent" />
+              <div className="relative p-5 space-y-2">
+                <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-[9px] font-mono font-bold uppercase', card.pill)}>
+                  {card.ring}
                 </span>
-                <span className="text-[#F7F3EA]/70 ms-2">
-                  {isAr
-                    ? `استكشفت ${localHistory.completedStopIds.length} محطات سابقاً — نجهز لك محطات جديدة.`
-                    : `${localHistory.completedStopIds.length} stops explored previously — ready for Chapter 2.`}
-                </span>
+                <h3 className="font-display text-xl text-[#F6F1E7] leading-snug">{card.title}</h3>
+                <p className="text-xs text-[#F6F1E7]/80 leading-relaxed">{card.desc}</p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+          ))}
+        </div>
+      </section>
+
+      {/* RETURNING VISITOR & CHAPTER 2 CONTINUATION BAR */}
+      <section className="mx-auto max-w-6xl px-5 pt-12">
+        <div className="rounded-3xl bg-[#111520] border border-[#D4AF37]/25 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="eyebrow text-[#F2D06B] inline-flex items-center gap-1.5">
+              <KeyRound className="h-3.5 w-3.5 text-[#E87722]" />
+              {t('lm.visitedBefore')}
+            </div>
+            <p className="text-xs text-[#F6F1E7]/75 max-w-xl">
+              {localHistory && localHistory.completedStopIds.length > 0
+                ? t('ret.desc', { n: localHistory.completedStopIds.length })
+                : isAr
+                  ? 'أدخل رمز الفصل الثاني من زيارتك السابقة لفتح مسار الكنوز الخفية بدون تكرار.'
+                  : 'Enter your privacy-preserving Chapter 2 code from a previous visit to unlock hidden gems without repeats.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {localHistory && localHistory.completedStopIds.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={restoreReturningVisitor}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37] text-[#0B0D12] px-4 py-2 text-xs font-bold hover:brightness-105"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> {t('ret.restoreBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearVisitorHistory();
+                    setLocalHistory(null);
+                  }}
+                  aria-label={t('ret.clearBtn')}
+                  className="p-2 rounded-full border border-white/15 text-[#F6F1E7]/65 hover:text-white"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+            <div className="flex items-center gap-1.5">
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && continueCode()}
+                placeholder="GEM-CH2-..."
+                aria-label="Chapter 2 code"
+                className="w-36 rounded-full bg-[#0B0D12] border border-[#D4AF37]/30 px-3.5 py-2 text-xs font-mono text-[#F6F1E7] placeholder:text-[#F6F1E7]/35 focus:outline-none focus:border-[#E87722]"
+              />
               <button
                 type="button"
-                onClick={restoreReturningVisitor}
-                className="rounded-full bg-[#D4AF37] text-[#090B10] px-4 py-1.5 text-xs font-semibold"
+                onClick={continueCode}
+                className="rounded-full bg-white/10 hover:bg-[#E87722] hover:text-[#0B0D12] text-[#F6F1E7] px-4 py-2 text-xs font-semibold transition-colors"
               >
-                {isAr ? 'ابدأ الفصل الثاني' : 'Start Chapter 2'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  clearVisitorHistory();
-                  setLocalHistory(null);
-                }}
-                aria-label="Clear local history"
-                className="p-1.5 rounded-full text-[#F7F3EA]/60 hover:bg-white/10"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
+                {t('onb.next')}
               </button>
             </div>
           </div>
-        </section>
-      )}
+        </div>
+      </section>
     </div>
   );
 }

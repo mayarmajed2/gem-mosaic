@@ -9,9 +9,16 @@ import type { Journey, JourneyStop, JourneyReplanInputTrigger, StopInteractionIn
 import {
   Map as MapIcon, List, WifiOff, Shuffle, Users2, X, Play, Pause, Square,
   Heart, BookOpen, Check, SkipForward, Eye, Footprints, ShieldCheck, FlaskConical, Activity, Repeat, Sparkles, Flag,
-  Navigation, Compass, ChevronDown, ChevronUp, ArrowRight, Accessibility, Clock, Volume2,
+  Navigation, Compass, ChevronDown, ChevronUp, ArrowRight, Accessibility, Clock, Volume2, LogIn, LogOut,
 } from 'lucide-react';
 import { cacheJourney, cachedJourney, MEMBER_COLORS, ROLE_META, topDim, nearbyGemTip } from '@/lib/gem';
+import {
+  GEM_GATES,
+  resolveFrontendGate,
+  LEGACY_RING_META,
+  getLegacyRingForStop,
+  type AccessGateId,
+} from '@/lib/accessGates';
 import { syncJourneyToOfflineCache, warmJourneyOfflineCache } from '@/lib/offline-sw';
 import { getActiveJuryScenario, recordJourneyPreferences } from '@/lib/returning-visitor';
 import { useI18n } from '@/lib/i18n';
@@ -20,7 +27,6 @@ import { DnaRadar, StopImage, ErrorPanel, Pill } from '@/components/gem-ui';
 import { IndoorMap } from '@/components/indoor-map';
 import { ContentDepthViewer } from '@/components/content-depth-viewer';
 import { LivePulseStrip } from '@/components/live-pulse-strip';
-import { ElasticPulseBar } from '@/components/elastic-pulse-bar';
 import { LivingMosaicCard, type LivingMosaicPayload } from '@/components/living-mosaic-card';
 import { JuryDemoModal } from '@/components/jury-demo-panel';
 import { cn } from '@/lib/utils';
@@ -112,10 +118,10 @@ export default function JourneyPage() {
   const [detourDeal, setDetourDeal] = useState<SmartDetourDealData | null>(null);
   const [highlightedStopId, setHighlightedStopId] = useState<string | null>(null);
   const [deferredStopId, setDeferredStopId] = useState<string | null>(null);
-  const [elasticDrawerOpen, setElasticDrawerOpen] = useState(false);
-  const [elasticPillDismissed, setElasticPillDismissed] = useState(false);
   const [aiExplainOpen, setAiExplainOpen] = useState(false);
   const [demoStepConsumed, setDemoStepConsumed] = useState(false);
+  const [gatePickerOpen, setGatePickerOpen] = useState(false);
+  const [gateSwitching, setGateSwitching] = useState(false);
   const replan = useReplanJourney();
   const quickInteract = useInteractWithStop();
 
@@ -397,8 +403,66 @@ export default function JourneyPage() {
     }
   }, [demoStepConsumed, journey, currentStop]);
 
+  const handleSwitchGate = async (gateId: AccessGateId) => {
+    if (!journey) return;
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
+    setGateSwitching(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/gate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entryGateId: gateId }),
+      });
+      if (res.ok) {
+        const updated = (await res.json()) as Journey;
+        setJourney(updated);
+        const g = resolveFrontendGate(gateId);
+        setNote(
+          lang === 'ar'
+            ? `تم تحديث بوابة الدخول إلى ${g.pillAr} وإعادة حساب المسار والمشي الأولي (~${g.walkMinutes} د).`
+            : `Entry Gate updated to ${g.pillEn} — recalculated first-leg walk (~${g.walkMinutes}m) & campus order.`
+        );
+        setGatePickerOpen(false);
+      }
+    } finally {
+      setGateSwitching(false);
+    }
+  };
+
+  const handleAddBridge = async (sourceStopId: string) => {
+    if (!journey || !online) return;
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/bridge-add`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceStopId }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          journey: Journey;
+          bridge: { presentExtensionEn: string; presentExtensionAr: string; targetStopId: string; walkMinutes: number };
+          added: boolean;
+        };
+        setJourney(data.journey);
+        setHighlightedStopId(data.bridge.targetStopId);
+        setNote(
+          lang === 'ar'
+            ? `تمت إضافة تجربة الحاضر إلى مسارك: ${data.bridge.presentExtensionAr} (${data.bridge.walkMinutes} د).`
+            : `Bridged Past → Present: added ${data.bridge.presentExtensionEn} (${data.bridge.walkMinutes}m away) to your journey.`
+        );
+        void refreshLivingMosaic(journey.id);
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
+
   return (
-    <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-36">
+    <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-32">
       {/* Offline Mode Banner when browsing cached journey without signal */}
       {isOfflineView && (
         <div
@@ -504,68 +568,70 @@ export default function JourneyPage() {
         <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
           <div className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
         </div>
+
+        {/* ALWAYS-VISIBLE LIVE ENTRY GATE & CONTEXT STRIP */}
+        {(() => {
+          const activeGate = resolveFrontendGate(journey.entryGateId ?? journey.entryGate);
+          return (
+            <div className="pt-2.5 border-t border-white/10 space-y-2" data-testid="live-entry-gate-strip">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setGatePickerOpen((v) => !v)}
+                  data-testid="button-toggle-gate-switcher"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#E87722]/20 hover:bg-[#E87722]/30 border border-[#E87722]/55 px-3 py-1 text-[11px] font-semibold text-[#FFB37A] transition-colors"
+                >
+                  <LogIn className="h-3.5 w-3.5 text-[#E87722]" />
+                  <span>{lang === 'ar' ? activeGate.pillAr : activeGate.pillEn}</span>
+                  <span className="text-[10px] text-[#F6F1E7]/70">
+                    ({lang === 'ar' ? 'تغيير' : 'Switch'})
+                  </span>
+                </button>
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300/90 font-mono">
+                  <LogOut className="h-3 w-3 shrink-0" />
+                  <span className="truncate max-w-[260px] sm:max-w-[340px]">
+                    {lang === 'ar' ? activeGate.exitCueAr : (journey.exitGateCue || activeGate.exitCueEn)}
+                  </span>
+                </span>
+              </div>
+
+              <AnimatePresence>
+                {gatePickerOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {GEM_GATES.filter((g) => g.featuredInToolbar).map((g) => {
+                        const isCur = g.id === activeGate.id;
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            disabled={gateSwitching}
+                            onClick={() => void handleSwitchGate(g.id)}
+                            data-testid={`journey-switch-gate-${g.id}`}
+                            className={cn(
+                              'rounded-full px-3 py-1 text-[11px] font-semibold border transition-all',
+                              isCur
+                                ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A]'
+                                : 'bg-[#0B0D12] text-[#F6F1E7]/85 border-[#D4AF37]/25 hover:border-[#E87722]'
+                            )}
+                          >
+                            {lang === 'ar' ? g.pillAr : g.pillEn}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })()}
       </div>
-
-      {/* STRICT CHILD-SAFETY & SOLO CONTAINMENT:
-          Hide ElasticPulseBar for Solo visits or ANY group with children.
-          Only show as a slim, dismissible contextual pill for adult-only divergent groups. */}
-      {(() => {
-        const hasChild =
-          journey.members.some((m) => m.ageGroup === 'child' || m.preferredContentDepth === 'young_explorer') ||
-          Boolean(journey.accessibility?.childFriendly) ||
-          Boolean(journey.visitorContext?.withChildren) ||
-          journey.visitMode === 'family_kids';
-        const showAdultElastic =
-          Boolean(currentStop) &&
-          isGroup &&
-          !hasChild &&
-          Boolean(livingData?.elasticSplitOffer) &&
-          !elasticPillDismissed;
-
-        if (!showAdultElastic || !currentStop) return null;
-
-        return (
-          <div className="mt-3" data-testid="contextual-adult-elastic-container">
-            {!elasticDrawerOpen ? (
-              <div className="rounded-full bg-card border border-gold/45 px-3.5 py-2 flex items-center justify-between gap-2 text-xs shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => setElasticDrawerOpen(true)}
-                  data-testid="button-expand-adult-elastic"
-                  className="inline-flex items-center gap-2 font-medium text-foreground hover:text-primary transition-colors text-start"
-                >
-                  <Activity className="h-3.5 w-3.5 text-gold shrink-0" />
-                  <span>{t('lm.adultElasticPill')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setElasticPillDismissed(true)}
-                  aria-label="Dismiss elastic pill"
-                  className="p-1 rounded-full hover:bg-secondary text-muted-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="relative">
-                <ElasticPulseBar
-                  journey={journey}
-                  currentStop={currentStop}
-                  remainingMinutes={remainingMinutes}
-                  isOffline={isOfflineView}
-                  onCrowdDetourRequested={() => void handlePreviewDetour()}
-                  onJourneyUpdated={(updated, headline) => {
-                    setJourney(updated);
-                    setNote(headline);
-                    setSwapFor(null);
-                    void refreshLivingMosaic(updated.id);
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        );
-      })()}
 
       {/* Non-Blocking LIVE DNA SHIFT Banner ([Keep] [Undo]) */}
       <AnimatePresence>
@@ -755,6 +821,7 @@ export default function JourneyPage() {
                     onPassEcho={(sid, eid, mood) => void handlePassEcho(sid, eid, mood)}
                     onGoDeeperSignal={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
                     onAmazedSignal={(sid) => void handleMutateDna(sid, 'amazed')}
+                    onAddBridge={(sid) => void handleAddBridge(sid)}
                     onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
                     onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
                     onCompleteNext={completeCurrentAndAdvance}
@@ -807,6 +874,7 @@ export default function JourneyPage() {
                 entryGate={journey.entryGate}
                 journey={journey}
                 onOpen={setOpenStop}
+                onGateChange={(gid) => void handleSwitchGate(gid)}
                 onAddStop={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })}
                 autoStartNav={autoStartMapNav}
                 isOffline={isOfflineView}
@@ -981,6 +1049,7 @@ function LiveCompanionCard({
   onPassEcho,
   onGoDeeperSignal,
   onAmazedSignal,
+  onAddBridge,
   onNavigateMap,
   onCompleteNext,
   onStampLookUp,
@@ -996,6 +1065,7 @@ function LiveCompanionCard({
   onPassEcho: (stopId: string, echoId: string, moodTag: string) => void;
   onGoDeeperSignal: (stopId: string) => void;
   onAmazedSignal: (stopId: string) => void;
+  onAddBridge: (stopId: string) => void;
   onNavigateMap: () => void;
   onOpenGuide: (memberName?: string) => void;
   onCompleteNext: () => void;
@@ -1038,29 +1108,40 @@ function LiveCompanionCard({
       data-testid="card-live-companion"
       className="mt-4 rounded-2xl bg-card border border-gold/50 shadow-sm overflow-hidden"
     >
-      <div className="px-4 py-2.5 bg-secondary/40 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-gold" />
-          <span className="font-medium text-foreground">{t('jrn.upNow', { n: stop.order, t: totalStops })}</span>
+      {/* Full-Bleed Architectural Hero Banner with Triangular Prism Accent + LEGACY 3-Ring Badge */}
+      <div className="relative h-40 sm:h-48 w-full overflow-hidden border-b border-[#D4AF37]/25">
+        <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/45 to-[#0B0D12]/25" />
+        <div className="absolute top-3 inset-x-4 flex flex-wrap items-center justify-between gap-2">
+          <span className={cn('rounded-full px-2.5 py-0.5 text-[10px] font-mono font-semibold backdrop-blur-md', LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].badgeClass)}>
+            {lang === 'ar'
+              ? LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].shortAr
+              : LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].shortEn}
+          </span>
+          <div className="flex items-center gap-2 font-mono text-[10px] text-[#F6F1E7] bg-[#0B0D12]/75 backdrop-blur-md border border-[#D4AF37]/30 rounded-full px-2.5 py-1">
+            <span className="inline-flex items-center gap-1"><Footprints className="h-3 w-3 text-[#E87722]" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-[#F2D06B]" /> {t('jrn.estFinish', { time: estFinishTime })}</span>
+          </div>
         </div>
-        <div className="flex items-center gap-3 font-mono text-muted-foreground">
-          <span className="inline-flex items-center gap-1"><Footprints className="h-3 w-3 text-gold" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}</span>
-          <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-primary" /> {t('jrn.estFinish', { time: estFinishTime })}</span>
+        <div className="absolute bottom-3 inset-x-4 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#E87722] text-[#0B0D12] px-2 py-0.5 text-[10px] font-mono font-bold">
+                {t('jrn.upNow', { n: stop.order, t: totalStops })}
+              </span>
+              <Pill className={roleMeta.color}>{roleLabel(stop.role)}</Pill>
+              <Pill className="bg-[#0B0D12]/80 text-[#F6F1E7] border border-white/15">{stop.stop.floorLevel}</Pill>
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl leading-tight text-[#F6F1E7] truncate">
+              {lang === 'ar' ? stop.stop.arabicName : stop.stop.name}
+            </h2>
+            <p className="text-xs text-[#F6F1E7]/75 mt-0.5 truncate">{stop.stop.zone} · ~{stop.estimatedMinutes} min</p>
+          </div>
         </div>
       </div>
 
       <div className="p-4 space-y-3.5">
-        <div className="flex gap-3.5 items-center">
-          <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="h-20 w-20 rounded-xl shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap gap-1 mb-1">
-              <Pill className={roleMeta.color}>{roleLabel(stop.role)}</Pill>
-              <Pill className="bg-secondary text-secondary-foreground">{stop.stop.floorLevel}</Pill>
-            </div>
-            <h2 className="font-display text-2xl leading-tight truncate">{lang === 'ar' ? stop.stop.arabicName : stop.stop.name}</h2>
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">{stop.stop.zone} · ~{stop.estimatedMinutes} min</p>
-          </div>
-        </div>
 
         {/* Clean 1-line directions summary — tap to expand step-by-step */}
         <div className="rounded-xl bg-secondary/60 border border-border overflow-hidden" data-testid="panel-live-directions">
@@ -1112,6 +1193,7 @@ function LiveCompanionCard({
           onPassEcho={onPassEcho}
           onGoDeeperSignal={onGoDeeperSignal}
           onAmazedSignal={onAmazedSignal}
+          onAddBridge={onAddBridge}
           onSpotDetail={onStampLookUp}
           busy={busy}
         />

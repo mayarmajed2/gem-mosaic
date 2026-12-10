@@ -208,7 +208,7 @@ export function LivePulseStrip({
               exit={{ y: '100%' }}
               transition={{ type: 'spring', stiffness: 280, damping: 30 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl rounded-t-3xl bg-[#0D111C]/96 backdrop-blur-2xl border-t border-x border-[#D4AF37]/35 shadow-[0_-20px_60px_rgba(0,0,0,0.8)] p-5 pb-8 max-h-[82dvh] overflow-y-auto text-[#F7F3EA] space-y-4"
+              className="w-full max-w-xl rounded-t-3xl bg-[#0D111C]/96 backdrop-blur-2xl border-t border-x border-[#D4AF37]/35 shadow-[0_-20px_60px_rgba(0,0,0,0.8)] p-5 pb-8 max-h-[82dvh] overflow-y-auto dark-scroll text-[#F7F3EA] space-y-4"
             >
               <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
 
