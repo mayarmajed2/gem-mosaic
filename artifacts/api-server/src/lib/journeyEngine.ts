@@ -1111,6 +1111,63 @@ export function generateJourneyPlan(params: {
     });
   }
 
+  // 7b. Gap-fill: if long-dwell picks left unused time (e.g. a 60-min family whose personal
+  // favourites are far apart), add the best-matching SHORT stops that still fit the budget,
+  // so a visitor never receives a near-empty route while time remains.
+  {
+    const exitBufferMinutes = availableMinutes >= 45 ? Math.min(8, Math.max(3, resolvedExitGate.walkMinutes ?? 4)) : 0;
+    const effectiveBudget = Math.max(15, availableMinutes - exitBufferMinutes);
+    const minStopsWanted = targetStopCount;
+    const finalIds = new Set(finalStops.map((f) => f.stopId));
+    const fillPool = candidates
+      .filter((s) => !finalIds.has(s.id) && s.category !== "dining" && s.category !== "garden")
+      .sort((a, b) => (utilityByStopId.get(b.id)?.totalUtility ?? 0) - (utilityByStopId.get(a.id)?.totalUtility ?? 0));
+
+    for (const stop of fillPool) {
+      if (finalStops.length >= minStopsWanted) break;
+      const prevStop = finalStops.length > 0 ? finalStops[finalStops.length - 1].stop : null;
+      const walkMin = computeWalkingMinutes(prevStop, stop, effectiveConstraints, resolvedEntryGate.id);
+      const remaining = effectiveBudget - totalPlannedMinutes - walkMin;
+      if (remaining < 8) continue;
+      const estMin = Math.min(
+        computeAdaptedDwellMinutes(stop, availableMinutes, visitMode, effectiveConstraints.walkingPace),
+        remaining,
+      );
+      totalPlannedMinutes += walkMin + estMin;
+      finalStops.push({
+        stopId: stop.id,
+        order: finalStops.length + 1,
+        role: isGroup ? "crossroads" : "match",
+        assignedToMember: null,
+        whyRecommended: isGroup
+          ? "Crossroads Stop: A compact shared stop that fits your remaining time."
+          : "Tailored Match: A compact stop matching your Visual DNA that fits your remaining time.",
+        walkingMinutesFromPrev: walkMin,
+        estimatedMinutes: estMin,
+        status: finalStops.length === 0 ? "current" : "upcoming",
+        fascinated: false,
+        deepDiveOpened: false,
+        lookUpDone: false,
+        stop,
+        memberPerspectives: buildMemberPerspectives(stop, members, accessibility, resolvedPreferredDepth),
+        directionsFromPrev: buildDirectionsFromPrev(prevStop, stop, entryGate, accessibility),
+        utilityBreakdown: computeStopUtility({
+          stop,
+          members,
+          groupAvgVector,
+          visitMode,
+          visitorContext,
+          isReturning,
+          completedHistoryIds: completedHistorySet,
+          prevStop,
+          constraints: effectiveConstraints,
+          accessibility,
+        }),
+      });
+      finalIds.add(stop.id);
+    }
+  }
+
   const discoveryBalance = computeDiscoveryBalance(finalStops);
   const {
     fairnessScores,

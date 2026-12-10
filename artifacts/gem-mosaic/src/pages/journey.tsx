@@ -29,7 +29,8 @@ import { ContentDepthViewer } from '@/components/content-depth-viewer';
 import { LivePulseStrip } from '@/components/live-pulse-strip';
 import { LivingMosaicCard, type LivingMosaicPayload } from '@/components/living-mosaic-card';
 import { ContextualJourneyStage } from '@/components/contextual-journey-stage';
-import { buildLivingDnaWhisper, resolveVisitorPhase } from '@/lib/journey-state';
+import { buildLivingDnaWhisper, parseStopCheckInParam, resolveVisitorPhase } from '@/lib/journey-state';
+import { compareWithStandardTour } from '@api-lib/personalizationProof';
 import { JuryDemoModal } from '@/components/jury-demo-panel';
 import { cn } from '@/lib/utils';
 
@@ -169,6 +170,24 @@ export default function JourneyPage() {
       void warmJourneyOfflineCache(q.data, import.meta.env.BASE_URL);
     }
   }, [q.data]);
+
+  // Gallery plaque QR check-in (?stop=<stopId> or ?checkin=<stopId>) jumps straight into Discovery
+  useEffect(() => {
+    if (!journey || typeof window === 'undefined') return;
+    const checkedStopId = parseStopCheckInParam(window.location.search);
+    if (!checkedStopId) return;
+    const matched = journey.stops.find((s) => s.stopId === checkedStopId);
+    if (!matched) return;
+    const activeStop =
+      journey.stops.find((s) => s.status === 'current') ??
+      journey.stops.find((s) => s.status === 'upcoming') ??
+      null;
+    if (activeStop && activeStop.stopId === matched.stopId) {
+      setManualPhase('discovery');
+    } else {
+      setOpenStop(matched.stopId);
+    }
+  }, [journey?.id]);
 
   const setJourney = (j: Journey) => {
     qc.setQueryData(getGetJourneyQueryKey(id), j);
@@ -749,6 +768,20 @@ export default function JourneyPage() {
                           );
                         })}
                       </ol>
+                      {(() => {
+                        const proof = compareWithStandardTour(stops);
+                        if (proof.personalStopIds.length === 0 || proof.uniqueToVisitorIds.length === 0) return null;
+                        return (
+                          <div className="rounded-2xl bg-[#C9A45C]/8 border border-[#C9A45C]/25 px-3.5 py-2.5 text-[11px] text-[#E8DDC8]/90 leading-relaxed">
+                            <span className="font-mono text-[10px] uppercase tracking-wider text-[#C9A45C] block mb-0.5">
+                              {lang === 'ar' ? 'مقارنة بالجولة القياسية' : 'Beyond a Standard Tour'}
+                            </span>
+                            {lang === 'ar'
+                              ? `${proof.uniqueToVisitorIds.length} من أصل ${proof.personalStopIds.length} محطات مخصصة لذوقكم خارج الجولة التقليدية — بترتيب يراعي تدفّق المتحف.`
+                              : `${proof.uniqueToVisitorIds.length} of ${proof.personalStopIds.length} stops are tailored beyond a standard highlights tour — ordered with GEM’s natural flow.`}
+                          </div>
+                        );
+                      })()}
                     </aside>
                   </div>
                 );

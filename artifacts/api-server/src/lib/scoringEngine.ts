@@ -122,19 +122,51 @@ function clamp01(n: number): number {
 }
 
 /** Cosine similarity in [0, 1] between a visitor DNA vector and a stop vector */
+/**
+ * DNA affinity in [0, 1].
+ *
+ * Plain cosine similarity on all-positive 0..1 vectors compresses every stop into a narrow
+ * ~0.75–0.95 band, which let "signature landmark" bonuses drown out what the visitor actually
+ * chose. We therefore blend cosine (overall magnitude agreement) with a mean-centered
+ * correlation (does the stop peak on the SAME dimensions the visitor peaks on?).
+ * A flat / open-to-discovery profile has no centered signal and gracefully falls back to cosine.
+ */
 export function computeDnaAffinity(visitor: DnaVector, stop: DnaVector): number {
   let dot = 0;
   let normV = 0;
   let normS = 0;
+  const vs: number[] = [];
+  const ss: number[] = [];
   for (const d of DNA_DIMENSIONS) {
     const v = typeof visitor[d] === "number" && Number.isFinite(visitor[d]) ? visitor[d] : 0.5;
     const s = typeof stop[d] === "number" && Number.isFinite(stop[d]) ? stop[d] : 0.5;
+    vs.push(v);
+    ss.push(s);
     dot += v * s;
     normV += v * v;
     normS += s * s;
   }
   if (normV === 0 || normS === 0) return 0.5;
-  return clamp01(dot / (Math.sqrt(normV) * Math.sqrt(normS)));
+  const cosine = dot / (Math.sqrt(normV) * Math.sqrt(normS));
+
+  const meanV = vs.reduce((a, b) => a + b, 0) / vs.length;
+  const meanS = ss.reduce((a, b) => a + b, 0) / ss.length;
+  let cDot = 0;
+  let cNormV = 0;
+  let cNormS = 0;
+  for (let i = 0; i < vs.length; i++) {
+    const cv = vs[i] - meanV;
+    const cs = ss[i] - meanS;
+    cDot += cv * cs;
+    cNormV += cv * cv;
+    cNormS += cs * cs;
+  }
+  // Flat profile (no stated preference) or flat stop → nothing to contrast; use cosine only.
+  if (cNormV < 1e-6 || cNormS < 1e-6) return clamp01(cosine);
+  const correlation = cDot / (Math.sqrt(cNormV) * Math.sqrt(cNormS)); // -1..1
+  const contrast = (correlation + 1) / 2; // 0..1
+
+  return clamp01(0.4 * cosine + 0.6 * contrast);
 }
 
 /**
@@ -336,7 +368,9 @@ export function computeVisitModeRelevance(
 
   switch (visitMode) {
     case "first_time_highlights":
-      if (stop.isSignature) score += 0.26;
+      // One signature anchor is guaranteed by the planner; keep this bonus modest so the
+      // visitor's own Visual DNA (not landmark popularity) decides the remaining stops.
+      if (stop.isSignature) score += 0.1;
       if (stop.isHiddenGem) score -= 0.05;
       break;
     case "quick_express":
@@ -536,7 +570,7 @@ export function computeStopUtility(params: {
   const visitModeRelevance = computeVisitModeRelevance(stop, visitMode, visitorContext, completedHistoryIds);
 
   // Curatorial significance (signature landmarks matter more on first visits)
-  let curatorialSignificance = stop.isSignature ? (isReturning ? 0.55 : 0.92) : 0.52;
+  let curatorialSignificance = stop.isSignature ? (isReturning ? 0.55 : 0.78) : 0.52;
   if (stop.category === "dining" || stop.category === "garden") {
     curatorialSignificance = 0.32;
   }

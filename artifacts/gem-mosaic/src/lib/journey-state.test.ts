@@ -4,6 +4,7 @@ import {
   resolveVisitorPhase,
   buildHumanRecommendation,
   buildLivingDnaWhisper,
+  parseStopCheckInParam,
   parseTicketEntryParams,
 } from './journey-state';
 import type { Journey, JourneyStop } from '@workspace/api-client-react';
@@ -120,4 +121,10 @@ test('parseTicketEntryParams detects physical QR and digital e-ticket query para
   const plain = parseTicketEntryParams('');
   assert.equal(plain.fromTicket, false);
   assert.equal(plain.ticketType, null);
+});
+
+test('parseStopCheckInParam parses gallery plaque QR stop check-ins', () => {
+  assert.equal(parseStopCheckInParam('?stop=khufu-boats-museum'), 'khufu-boats-museum');
+  assert.equal(parseStopCheckInParam('?checkin=tutankhamun-galleries'), 'tutankhamun-galleries');
+  assert.equal(parseStopCheckInParam(''), null);
 });

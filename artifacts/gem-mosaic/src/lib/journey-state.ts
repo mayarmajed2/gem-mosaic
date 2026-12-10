@@ -150,3 +150,13 @@ export function parseTicketEntryParams(search: string): TicketEntryContext {
     gateHint: gateParam,
   };
 }
+
+/**
+ * Parses an optional gallery plaque QR check-in param (?stop=<stopId> or ?checkin=<stopId>)
+ * so visitors who scan a sign in a gallery jump straight into Discovery with zero manual taps.
+ */
+export function parseStopCheckInParam(search: string): string | null {
+  const params = new URLSearchParams(search);
+  const raw = (params.get('stop') || params.get('checkin') || '').trim();
+  return raw.length > 0 ? raw : null;
+}

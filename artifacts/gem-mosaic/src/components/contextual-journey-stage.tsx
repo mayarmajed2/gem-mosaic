@@ -681,7 +681,7 @@ export function ContextualJourneyStage({
                 </div>
               )}
 
-              {/* One Primary Contextual Action + Secondary Map */}
+              {/* One Primary Contextual Action + Fast Discovery + Map */}
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <button
                   type="button"
@@ -694,17 +694,26 @@ export function ContextualJourneyStage({
                 </button>
                 <button
                   type="button"
+                  onClick={onBeginDiscovery}
+                  data-testid="button-quick-discover"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#C8A25A]/35 bg-[#C8A25A]/10 px-4 py-3.5 text-xs font-semibold text-[#E7D4B0] hover:bg-[#C8A25A]/20 transition-colors"
+                >
+                  <Eye className="h-3.5 w-3.5 text-[#C8A25A]" />
+                  <span>{isAr ? 'افتح القصة فوراً' : 'Open Story Now'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={onOpenMap}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3.5 text-xs font-semibold text-[#F6F1E7] hover:bg-white/[0.09] transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3.5 text-xs font-semibold text-[#F6F1E7] hover:bg-white/[0.09] transition-colors"
                 >
                   <MapIcon className="h-3.5 w-3.5 text-[#C8A25A]" />
-                  <span>{isAr ? 'الخريطة' : 'Open Map'}</span>
+                  <span>{isAr ? 'الخريطة' : 'Map'}</span>
                 </button>
               </div>
               <p className="text-[11px] text-center text-[#B8AC99]/75">
                 {isAr
-                  ? 'تأكيد يدوي للوصول — لا يتطلب GPS داخل القاعات'
-                  : 'Manual arrival confirmation — works indoors without GPS'}
+                  ? 'تأكيد بنقرة واحدة أو مسح QR اللوحة اليوم · المرحلة ٢: ربط تلقائي عبر Wi-Fi / BLE المتحف'
+                  : '1-tap or gallery plaque QR check-in today · Phase 2: GEM Wi-Fi / BLE auto-check-in'}
               </p>
             </div>
           </motion.section>
