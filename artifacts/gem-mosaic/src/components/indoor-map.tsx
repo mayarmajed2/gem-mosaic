@@ -405,6 +405,29 @@ export function IndoorMap({
             </div>
           </div>
         </div>
+
+        {/* Honest Location & Simulated Conditions Legend */}
+        <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#B8AC99]">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              {isAr ? 'مكتملة' : 'Completed'}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[#C8A25A]" />
+              {isAr ? 'المحطة الحالية' : 'Current'}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-white/40" />
+              {isAr ? 'قادمة' : 'Upcoming'}
+            </span>
+          </div>
+          <span>
+            {isAr
+              ? 'تأكيد موقع يدوي · كثافة قاعات محاكاة للعرض (بدون GPS داخلي)'
+              : 'Manual arrival confirmation · Simulated gallery density (no indoor GPS)'}
+          </span>
+        </div>
       </div>
     </div>
   );

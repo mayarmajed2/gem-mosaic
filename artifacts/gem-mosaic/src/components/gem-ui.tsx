@@ -113,7 +113,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <a href="#main-content" className="skip-to-content">
         {t('a11y.skipToMain')}
       </a>
-      <header className="sticky top-0 z-40 no-print border-b border-[#D4AF37]/20 bg-[#0B0D12]/88 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 no-print border-b border-[#C8A25A]/15 bg-[#0B0D12]/80 backdrop-blur-xl">
         <div className="mx-auto max-w-6xl px-4 md:px-5 h-16 flex items-center justify-between gap-2.5">
           <Logo />
           <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
@@ -128,7 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   className={cn(
                     'px-4 py-2 rounded-full text-sm transition-all',
                     active
-                      ? 'bg-[#D4AF37] text-[#090B10] font-semibold shadow-[0_0_16px_rgba(212,175,55,0.35)]'
+                      ? 'bg-[#C8A25A] text-[#090B10] font-semibold'
                       : 'text-[#F7F3EA]/80 hover:text-[#F7F3EA] hover:bg-white/5',
                   )}
                 >
@@ -138,27 +138,19 @@ export function Shell({ children }: { children: ReactNode }) {
             })}
           </nav>
           <div className="flex items-center gap-2">
-            <Link
-              href="/jury"
-              data-testid="link-header-jury-showcase"
-              className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/30 bg-white/[0.04] hover:bg-[#D4AF37]/15 px-2.5 py-1 text-[11px] font-medium text-[#F2D06B]/85 transition-colors"
-            >
-              <FlaskConical className="h-3 w-3" />
-              <span>{lang === 'ar' ? 'عرض' : 'Demo'}</span>
-            </Link>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={t('comfort.buttonAria')}
               data-testid="button-open-comfort-drawer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F7F3EA] hover:bg-white/[0.09] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#C8A25A]/20 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F7F3EA] hover:bg-white/[0.09] transition-colors"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[#C8A25A]" />
               <span className="hidden sm:inline">{t('comfort.button')}</span>
               {activeCount > 0 && (
                 <span
                   data-testid="badge-comfort-count"
-                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-nile text-primary-foreground text-[10px] font-mono px-1"
+                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-[#C8A25A] text-[#0B0D12] text-[10px] font-mono font-bold px-1"
                 >
                   {activeCount}
                 </span>

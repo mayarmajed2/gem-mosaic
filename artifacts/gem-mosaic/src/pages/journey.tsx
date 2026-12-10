@@ -28,6 +28,8 @@ import { IndoorMap } from '@/components/indoor-map';
 import { ContentDepthViewer } from '@/components/content-depth-viewer';
 import { LivePulseStrip } from '@/components/live-pulse-strip';
 import { LivingMosaicCard, type LivingMosaicPayload } from '@/components/living-mosaic-card';
+import { ContextualJourneyStage } from '@/components/contextual-journey-stage';
+import { buildLivingDnaWhisper, resolveVisitorPhase } from '@/lib/journey-state';
 import { JuryDemoModal } from '@/components/jury-demo-panel';
 import { cn } from '@/lib/utils';
 
@@ -123,6 +125,9 @@ export default function JourneyPage() {
   const [gatePickerOpen, setGatePickerOpen] = useState(false);
   const [harmonySheetOpen, setHarmonySheetOpen] = useState(false);
   const [gateSwitching, setGateSwitching] = useState(false);
+  const [manualPhase, setManualPhase] = useState<'walking' | 'arrival' | 'discovery'>('walking');
+  const [justCompletedStop, setJustCompletedStop] = useState<JourneyStop | null>(null);
+  const [comfortActive, setComfortActive] = useState(false);
   const replan = useReplanJourney();
   const quickInteract = useInteractWithStop();
 
@@ -206,19 +211,14 @@ export default function JourneyPage() {
       setNote(t('jrn.offlineEditNotice'));
       return;
     }
+    const completedSnapshot = currentStop;
     quickInteract.mutate(
       { id: journey.id, stopId: currentStop.stopId, data: { action: 'complete', memberName: null } },
       {
         onSuccess: (r) => {
           setJourney(r.journey);
-          const nextAfter = [...r.journey.stops]
-            .sort((a, b) => a.order - b.order)
-            .find((s) => s.status === 'current' || s.status === 'upcoming');
-          setNote(
-            nextAfter
-              ? `Completed ${currentStop.stop.name}. Guiding you next to ${nextAfter.stop.name} (${nextAfter.walkingMinutesFromPrev} min walk).`
-              : `You've explored every stop on your route! Ready to build your Mosaic Keepsake.`
-          );
+          setJustCompletedStop(completedSnapshot);
+          setManualPhase('walking');
         },
         onError: () => {
           setNote(t('jrn.offlineEditNotice'));
@@ -529,274 +529,77 @@ export default function JourneyPage() {
         </div>
       )}
 
-      {/* Slim, calm journey header + Animated Living DNA Reaction Bar */}
-      <div className="rounded-2xl luxury-glass px-4 py-3.5 shadow-sm space-y-2.5">
+      {/* Calm, minimal editorial journey header */}
+      <div className="rounded-2xl bg-[#12141A]/90 border border-[#C8A25A]/20 px-4 py-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-muted-foreground">
-              <span>{done}/{stops.length} {lang === 'ar' ? 'محطات' : 'stops'}</span>
-              <span>·</span>
-              <span>{stampedCount}/{stops.length} Look Up</span>
-              {isOfflineView && <span className="text-terracotta inline-flex items-center gap-1"><WifiOff className="h-3 w-3" /> {t('jrn.offlineSaved')}</span>}
+            <div className="flex items-center gap-2 text-[11px] font-mono text-[#B8AC99]">
+              <span>
+                {lang === 'ar'
+                  ? `المحطة ${Math.min(done + 1, stops.length)} من ${stops.length}`
+                  : `Stop ${Math.min(done + 1, stops.length)} of ${stops.length}`}
+              </span>
+              {isOfflineView && (
+                <span className="text-terracotta inline-flex items-center gap-1">
+                  <WifiOff className="h-3 w-3" /> {t('jrn.offlineSaved')}
+                </span>
+              )}
             </div>
-            <h1 className="text-xl md:text-2xl font-display leading-tight truncate mt-0.5 text-[#F7F3EA]" data-testid="text-narrative-title">
+            <h1 className="text-xl md:text-2xl font-display leading-tight truncate mt-0.5 text-[#F6F1E7]" data-testid="text-narrative-title">
               {journey.narrativeThread.title}
             </h1>
           </div>
-          {isGroup && (() => {
-            const harmonyPct = Math.round(
-              journey.fairnessHarmonyIndex * (journey.fairnessHarmonyIndex <= 1 ? 100 : 1)
-            );
-            return (
-              <button
-                type="button"
-                onClick={() => setHarmonySheetOpen(true)}
-                data-testid="button-group-harmony-pill"
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/60 px-3 py-1.5 text-xs font-semibold text-[#F2D06B] shadow-[0_0_18px_rgba(212,175,55,0.22)] transition-all active:scale-95"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#F2D06B]" />
-                <span>{t('ux.groupHarmonyPill', { pct: harmonyPct })}</span>
-              </button>
-            );
-          })()}
+          {isGroup && (
+            <button
+              type="button"
+              onClick={() => setHarmonySheetOpen(true)}
+              data-testid="button-group-harmony-pill"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#C8A25A]/15 hover:bg-[#C8A25A]/25 border border-[#C8A25A]/45 px-3 py-1.5 text-xs font-semibold text-[#E7D4B0] transition-colors"
+            >
+              <Users2 className="h-3.5 w-3.5 text-[#C8A25A]" />
+              <span>{lang === 'ar' ? `العائلة (${journey.members.length})` : `Group (${journey.members.length})`}</span>
+            </button>
+          )}
         </div>
-        <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-          <div className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+        <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
+          <div
+            className="h-full bg-[#C8A25A] transition-all duration-500"
+            style={{ width: `${stops.length ? Math.max(8, (done / stops.length) * 100) : 0}%` }}
+          />
         </div>
-
-        {/* ALWAYS-VISIBLE LIVE ENTRY GATE & CONTEXT STRIP */}
-        {(() => {
-          const activeGate = resolveFrontendGate(journey.entryGateId ?? journey.entryGate);
-          return (
-            <div className="pt-2.5 border-t border-white/10 space-y-2" data-testid="live-entry-gate-strip">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setGatePickerOpen((v) => !v)}
-                  data-testid="button-toggle-gate-switcher"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#E87722]/20 hover:bg-[#E87722]/30 border border-[#E87722]/55 px-3 py-1 text-[11px] font-semibold text-[#FFB37A] transition-colors"
-                >
-                  <LogIn className="h-3.5 w-3.5 text-[#E87722]" />
-                  <span>{lang === 'ar' ? activeGate.pillAr : activeGate.pillEn}</span>
-                  <span className="text-[10px] text-[#F6F1E7]/70">
-                    ({lang === 'ar' ? 'تغيير' : 'Switch'})
-                  </span>
-                </button>
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300/90 font-mono">
-                  <LogOut className="h-3 w-3 shrink-0" />
-                  <span className="truncate max-w-[260px] sm:max-w-[340px]">
-                    {lang === 'ar' ? activeGate.exitCueAr : (journey.exitGateCue || activeGate.exitCueEn)}
-                  </span>
-                </span>
-              </div>
-
-              <AnimatePresence>
-                {gatePickerOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {GEM_GATES.filter((g) => g.featuredInToolbar).map((g) => {
-                        const isCur = g.id === activeGate.id;
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            disabled={gateSwitching}
-                            onClick={() => void handleSwitchGate(g.id)}
-                            data-testid={`journey-switch-gate-${g.id}`}
-                            className={cn(
-                              'rounded-full px-3 py-1 text-[11px] font-semibold border transition-all',
-                              isCur
-                                ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A]'
-                                : 'bg-[#0B0D12] text-[#F6F1E7]/85 border-[#D4AF37]/25 hover:border-[#E87722]'
-                            )}
-                          >
-                            {lang === 'ar' ? g.pillAr : g.pillEn}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          );
-        })()}
       </div>
 
-      {/* Non-Blocking LIVE DNA SHIFT Banner ([Keep] [Undo]) */}
-      <AnimatePresence>
-        {dnaShift && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            data-testid="banner-live-dna-shift"
-            className="mt-3 rounded-2xl bg-primary/10 border border-primary/35 p-3.5 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-              <Sparkles className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-              <div className="text-xs leading-snug">
-                <div className="font-semibold text-foreground">{t('ux.tailoredToLoved')}</div>
-                <p className="text-foreground/90 mt-0.5">
-                  {lang === 'ar'
-                    ? `${dnaShift.upgradedStopCandidate ? `حدّثنا محطتك القادمة إلى ${dnaShift.upgradedStopCandidate.newStopArabicName}` : `أضفنا المزيد من ${dnaShift.dimensionLabelAr} لمسارك`}`
-                    : `${dnaShift.upgradedStopCandidate ? `We updated your next stop to ${dnaShift.upgradedStopCandidate.newStopName}` : `We added more ${dnaShift.dimensionLabelEn} to your route`}`}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setDnaShift(null)}
-                data-testid="button-keep-dna-shift"
-                className="rounded-full bg-primary text-primary-foreground px-3 py-1 text-xs font-semibold"
-              >
-                {t('lm.keepShift')}
-              </button>
-              <button
-                type="button"
-                disabled={livingBusy}
-                onClick={() => void handleUndoDnaShift()}
-                data-testid="button-undo-dna-shift"
-                className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium hover:bg-secondary"
-              >
-                {t('lm.undoShift')}
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Scannable ANTI-QUEUE SMART DETOUR DEAL Comparison Card */}
-      <AnimatePresence>
-        {detourDeal && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            data-testid="card-smart-detour-deal"
-            className="mt-3 rounded-2xl bg-card border-2 border-terracotta/50 shadow-md p-4 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="eyebrow text-terracotta">
-                  {t('ux.skipLineQuestion', { m: detourDeal.currentWaitMinutes })}
-                </div>
-                <h3 className="font-display text-lg leading-snug mt-0.5">
-                  {lang === 'ar'
-                    ? `ازدحام حالي عند ${detourDeal.congestedStopArabicName}`
-                    : `Peak Queue Alert at ${detourDeal.congestedStopName}`}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetourDeal(null)}
-                aria-label="Close detour offer"
-                className="p-1 rounded-full hover:bg-secondary"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded-xl bg-terracotta/10 border border-terracotta/30 p-3">
-                <div className="font-semibold text-terracotta">
-                  {lang === 'ar' ? `الانتظار في الطابور` : `Wait in Queue`}
-                </div>
-                <div className="font-display text-2xl mt-1 text-foreground">
-                  {detourDeal.currentWaitMinutes} {lang === 'ar' ? 'دقيقة' : 'min'}
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {lang === 'ar'
-                    ? `تخف الزحمة خلال ~${detourDeal.projectedClearInMinutes} دقيقة.`
-                    : `Projected to clear in ~${detourDeal.projectedClearInMinutes} min.`}
-                </p>
-              </div>
-              <div className="rounded-xl bg-nile/10 border border-nile/40 p-3">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-semibold text-nile">
-                    {lang === 'ar' ? 'مسار بديل هادئ' : 'Calm Hidden Gem Detour'}
-                  </span>
-                  <span className="rounded-full bg-nile text-white px-2 py-0.5 text-[10px] font-mono font-bold">
-                    {detourDeal.dnaMatchPercent}% DNA
-                  </span>
-                </div>
-                <div className="font-display text-lg mt-1 text-foreground leading-tight">
-                  {lang === 'ar' ? detourDeal.detourStop.arabicName : detourDeal.detourStop.name}
-                </div>
-                <p className="text-[11px] text-foreground/85 mt-1">
-                  {lang === 'ar' ? detourDeal.bonusHookAr : detourDeal.bonusHookEn}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={livingBusy}
-                onClick={() => void handleAcceptDetour()}
-                data-testid="button-accept-smart-detour"
-                className="inline-flex items-center gap-1.5 rounded-full bg-nile text-white px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all"
-              >
-                <Check className="h-3.5 w-3.5" /> {t('lm.acceptDetour')} ({lang === 'ar' ? `وفّر ${detourDeal.minutesSaved} د` : `Save ~${detourDeal.minutesSaved}m`})
-              </button>
-              <button
-                type="button"
-                onClick={() => setDetourDeal(null)}
-                data-testid="button-stay-in-queue"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium hover:bg-secondary"
-              >
-                {t('lm.stayQueue')}
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {note && (
-          <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-3 rounded-2xl bg-gold/15 border border-gold/40 p-3 flex gap-2.5 items-start" data-testid="text-replan-note">
-            <Repeat className="h-4 w-4 mt-0.5 text-gold shrink-0" /><p className="text-xs sm:text-sm flex-1">{note}</p><button onClick={() => setNote(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Clean 3-tab segmented switcher: Now | Map | Route */}
-      <div className="mt-4 grid grid-cols-3 rounded-2xl bg-secondary/80 p-1 gap-1 border border-border/60">
+      {/* Clean 3-tab segmented switcher: Journey | Map | Route */}
+      <div className="mt-4 grid grid-cols-3 rounded-2xl bg-[#12141A] p-1 gap-1 border border-white/10">
         <button
           onClick={() => { setView('now'); setAutoStartMapNav(false); }}
           data-testid="button-view-now"
           className={cn(
-            'py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
-            view === 'now' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+            'py-2.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
+            view === 'now' ? 'bg-[#C8A25A] text-[#0B0D12] font-semibold' : 'text-[#B8AC99] hover:text-[#F6F1E7]'
           )}
         >
-          <Eye className="h-3.5 w-3.5 text-gold" /> Now
+          <Eye className="h-3.5 w-3.5" /> {lang === 'ar' ? 'الآن' : 'Journey'}
         </button>
         <button
           onClick={() => { setView('map'); setAutoStartMapNav(false); }}
           data-testid="button-view-map"
           className={cn(
-            'py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
-            view === 'map' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+            'py-2.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
+            view === 'map' ? 'bg-[#C8A25A] text-[#0B0D12] font-semibold' : 'text-[#B8AC99] hover:text-[#F6F1E7]'
           )}
         >
-          <MapIcon className="h-3.5 w-3.5 text-primary" /> {t('jrn.siteMap')}
+          <MapIcon className="h-3.5 w-3.5" /> {t('jrn.siteMap')}
         </button>
         <button
           onClick={() => { setView('route'); setAutoStartMapNav(false); }}
           data-testid="button-view-timeline"
           className={cn(
-            'py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
-            view === 'route' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+            'py-2.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
+            view === 'route' ? 'bg-[#C8A25A] text-[#0B0D12] font-semibold' : 'text-[#B8AC99] hover:text-[#F6F1E7]'
           )}
         >
-          <List className="h-3.5 w-3.5 text-nile" /> Route ({stops.length})
+          <List className="h-3.5 w-3.5" /> {lang === 'ar' ? `المسار (${stops.length})` : `Route (${stops.length})`}
         </button>
       </div>
 
@@ -805,55 +608,78 @@ export default function JourneyPage() {
         <AnimatePresence mode="wait">
           {view === 'now' && (
             <motion.div key="now" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              {currentStop ? (
-                <>
-                  <LiveCompanionCard
-                    stop={currentStop}
+              {(() => {
+                const resolvedPhase = resolveVisitorPhase({
+                  currentStop,
+                  manualPhase,
+                  justCompletedStop,
+                  comfortActive,
+                  replanNotice: note,
+                  hasDetourOffer: Boolean(detourDeal),
+                });
+                const livingWhisper = dnaShift
+                  ? buildLivingDnaWhisper(
+                      dnaShift.dimensionLabelEn,
+                      dnaShift.dimensionLabelAr,
+                      dnaShift.upgradedStopCandidate?.newStopName ?? null,
+                      dnaShift.upgradedStopCandidate?.newStopArabicName ?? null,
+                      isGroup,
+                      lang === 'ar',
+                    )
+                  : null;
+                return (
+                  <ContextualJourneyStage
+                    phase={resolvedPhase}
+                    journey={journey}
+                    currentStop={currentStop}
                     nextStop={nextStop}
+                    justCompletedStop={justCompletedStop}
+                    doneCount={done}
                     totalStops={stops.length}
-                    estFinishTime={estFinishTime}
-                    journey={journey}
-                    livingData={livingData}
-                    onLockTile={(sid) => void handleLockTile(sid)}
-                    onPassEcho={(sid, eid, mood) => void handlePassEcho(sid, eid, mood)}
-                    onGoDeeperSignal={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
-                    onAmazedSignal={(sid) => void handleMutateDna(sid, 'amazed')}
-                    onAddBridge={(sid) => void handleAddBridge(sid)}
-                    onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
-                    onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
-                    onCompleteNext={completeCurrentAndAdvance}
-                    onStampLookUp={stampCurrentLookUp}
+                    livingWhisper={livingWhisper}
+                    replanNotice={note}
+                    detourSummary={
+                      detourDeal
+                        ? {
+                            congestedName: lang === 'ar' ? detourDeal.congestedStopArabicName : detourDeal.congestedStopName,
+                            waitMinutes: detourDeal.currentWaitMinutes,
+                            detourName: lang === 'ar' ? detourDeal.detourStop.arabicName : detourDeal.detourStop.name,
+                            minutesSaved: detourDeal.minutesSaved,
+                            hook: lang === 'ar' ? detourDeal.bonusHookAr : detourDeal.bonusHookEn,
+                          }
+                        : null
+                    }
                     busy={quickInteract.isPending || replan.isPending || livingBusy}
-                  />
-
-                  {/* ONE CALM "NEED TO ADJUST?" BUTTON (Progressive Disclosure Sheet) */}
-                  <LivePulseStrip
-                    journey={journey}
-                    currentStop={currentStop ?? null}
-                    isOffline={isOfflineView}
-                    onTriggerCrowdDetour={() => void handlePreviewDetour()}
-                    onJourneyUpdated={(updated, reason) => {
-                      setJourney(updated);
-                      setNote(reason);
-                      setSwapFor(null);
-                      void refreshLivingMosaic(updated.id);
+                    onArrive={() => setManualPhase('arrival')}
+                    onBeginDiscovery={() => {
+                      setManualPhase('discovery');
+                      stampCurrentLookUp();
                     }}
+                    onCompleteDiscovery={completeCurrentAndAdvance}
+                    onContinueToNext={() => {
+                      setJustCompletedStop(null);
+                      setManualPhase('walking');
+                    }}
+                    onOpenMap={() => { setView('map'); setAutoStartMapNav(true); }}
+                    onOpenComfort={() => setComfortActive(true)}
+                    onCloseComfort={() => setComfortActive(false)}
+                    onReplanTrigger={(trigger) => {
+                      if (trigger === 'avoid_crowds') {
+                        void handlePreviewDetour();
+                      } else {
+                        doReplan(trigger);
+                      }
+                    }}
+                    onOpenAccessibilityDrawer={() => setComfortOpen(true)}
+                    onAcceptDetour={() => void handleAcceptDetour()}
+                    onDismissDetour={() => setDetourDeal(null)}
+                    onDismissReplan={() => setNote(null)}
+                    onFascinated={(sid) => void handleMutateDna(sid, 'amazed')}
+                    onDeepDive={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
+                    onUndoWhisper={() => void handleUndoDnaShift()}
                   />
-                </>
-              ) : (
-                <div className="rounded-2xl bg-nile/10 border border-nile/30 p-6 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <span className="h-10 w-10 rounded-full bg-nile text-white grid place-items-center"><Check className="h-5 w-5" /></span>
-                    <div>
-                      <div className="font-display text-xl">{t('jrn.allDone')}</div>
-                      <div className="text-xs text-muted-foreground">{done}/{stops.length} · {journey.narrativeThread.title}</div>
-                    </div>
-                  </div>
-                  <Link href={`/keepsake/${journey.id}`} className="inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium">
-                    <Flag className="h-4 w-4" /> {t('jrn.finish')}
-                  </Link>
-                </div>
-              )}
+                );
+              })()}
             </motion.div>
           )}
 

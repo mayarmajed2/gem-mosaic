@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import {
   ArrowRight,
   ArrowLeft,
@@ -16,16 +16,13 @@ import {
   Copy,
   Check,
   Navigation,
-  ChevronDown,
-  ChevronUp,
-  Loader2,
-  FlaskConical,
+  Ticket,
   Plus,
   X,
 } from 'lucide-react';
 import { useGenerateJourney } from '@workspace/api-client-react';
 import type { DnaVector } from '@workspace/api-client-react';
-import { cacheJourney, setSession } from '@/lib/gem';
+import { cacheJourney, DIMS, setSession } from '@/lib/gem';
 import {
   resolveFrontendGate,
   type AccessGateId,
@@ -42,6 +39,7 @@ import {
   type VotingMember,
   type VisualVoteMap,
 } from '@/lib/visual-voting';
+import { parseTicketEntryParams } from '@/lib/journey-state';
 import { MosaicTogetherVoting } from '@/components/mosaic-together-voting';
 
 type QuickGroup = 'solo' | 'family' | 'adults';
@@ -208,12 +206,23 @@ export default function Home() {
   const gen = useGenerateJourney();
 
   const last = typeof window !== 'undefined' ? localStorage.getItem('gem-last-journey') : null;
+  const ticketEntry = useMemo(
+    () => (typeof window !== 'undefined' ? parseTicketEntryParams(window.location.search) : parseTicketEntryParams('')),
+    [],
+  );
+  const prefersReducedMotion = useReducedMotion();
+  const heroRef = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
+  const heroImageY = useTransform(scrollYProgress, [0, 1], ['0%', prefersReducedMotion ? '0%' : '18%']);
+  const heroImageScale = useTransform(scrollYProgress, [0, 1], [1.03, prefersReducedMotion ? 1.03 : 1.12]);
 
-  // 0 = Clean Hero Landing, 1 = How arriving?, 2 = Who & How long?, 3 = Solo Visual Picks or Mosaic Together Voting
+  // 0 = Cinematic Museum Entrance, 1 = Arrival Gate, 2 = Solo or Group, 3 = Visual DNA / Mosaic Together
   const [wizardStep, setWizardStep] = useState<0 | 1 | 2 | 3>(0);
   const [transportId, setTransportId] = useState<ArrivalTransportId>('uber');
   const [driverCopied, setDriverCopied] = useState(false);
-  const [quickGroup, setQuickGroup] = useState<QuickGroup>('solo');
+  const [quickGroup, setQuickGroup] = useState<QuickGroup>(() =>
+    ticketEntry.suggestedMode === 'group' ? 'family' : 'solo',
+  );
   const persistedVoting = useMemo(() => loadPersistedVoting(), []);
   const [groupDrafts, setGroupDrafts] = useState<VotingMember[]>(
     () => persistedVoting?.members ?? defaultDraftsFor('family', false),
@@ -230,7 +239,6 @@ export default function Home() {
     powerRoyalty: 0.5,
     engineeringInnovation: 0.5,
   });
-  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
 
   const selectedTransport = useMemo(
     () => ARRIVAL_OPTIONS.find((o) => o.id === transportId) ?? ARRIVAL_OPTIONS[0],
@@ -344,83 +352,125 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-[calc(100dvh-64px)] bg-[#0B0D12] text-[#F6F1E7] flex flex-col justify-between pb-14">
-      {/* BREATHABLE FULL-BLEED HERO OR 3-STEP GUIDED WIZARD */}
-      <section className="relative flex-1 flex items-center justify-center px-5 py-10 md:py-16 overflow-hidden">
-        <div className="absolute inset-0">
+    <div className="min-h-[calc(100dvh-64px)] bg-[#0B0D12] text-[#F6F1E7] flex flex-col">
+      {/* CINEMATIC MUSEUM ENTRANCE HERO OR FLUID 3-STEP ONBOARDING */}
+      <section
+        ref={heroRef}
+        className="relative min-h-[calc(100dvh-64px)] flex items-center justify-center px-5 py-12 md:py-16 overflow-hidden"
+      >
+        <motion.div
+          style={{ y: heroImageY, scale: heroImageScale }}
+          className="absolute inset-0 pointer-events-none"
+        >
           <img
             src={`${import.meta.env.BASE_URL}images/gem-aerial-hero.png`}
             alt="Grand Egyptian Museum facing the Pyramids of Giza"
-            className="h-full w-full object-cover opacity-40"
+            className="h-full w-full object-cover opacity-45"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D12]/65 via-[#0B0D12]/72 to-[#0B0D12]" />
-        </div>
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D12]/60 via-[#0B0D12]/68 to-[#0B0D12]" />
+        </motion.div>
+
+        {/* Subtle geometric GEM mosaic fragments inspired by the alabaster facade */}
+        {!prefersReducedMotion && (
+          <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+            <motion.svg
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.14, y: [0, -10, 0] }}
+              transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute top-12 end-[8%] w-40 h-40 text-[#C8A25A]"
+              viewBox="0 0 120 120"
+              fill="none"
+            >
+              <polygon points="60,8 112,102 8,102" stroke="currentColor" strokeWidth="1" />
+              <polygon points="60,34 86,82 34,82" stroke="currentColor" strokeWidth="0.7" fill="currentColor" fillOpacity="0.08" />
+            </motion.svg>
+            <motion.svg
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.1, y: [0, 12, 0] }}
+              transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute bottom-20 start-[6%] w-32 h-32 text-[#C8A25A]"
+              viewBox="0 0 120 120"
+              fill="none"
+            >
+              <polygon points="60,12 108,98 12,98" stroke="currentColor" strokeWidth="1" />
+            </motion.svg>
+          </div>
+        )}
 
         <div className="relative z-10 w-full max-w-xl mx-auto">
           <AnimatePresence mode="wait">
             {wizardStep === 0 && (
               <motion.div
                 key="hero-calm"
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                className="text-center space-y-6"
+                exit={{ opacity: 0, y: -14 }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="text-center space-y-7"
               >
-                <div className="inline-flex items-center gap-2 rounded-full bg-[#0B0D12]/75 border border-[#D4AF37]/35 px-4 py-1.5 text-xs text-[#F2D06B]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#E87722]" />
-                  <span>{isAr ? 'المتحف المصري الكبير' : 'Grand Egyptian Museum'}</span>
-                </div>
+                {ticketEntry.fromTicket ? (
+                  <div
+                    data-testid="banner-ticket-recognized"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#C8A25A]/15 border border-[#C8A25A]/55 px-4 py-1.5 text-xs text-[#F5DC9B]"
+                  >
+                    <Ticket className="h-3.5 w-3.5 text-[#C8A25A]" />
+                    <span>
+                      {isAr
+                        ? ticketEntry.ticketType === 'digital'
+                          ? 'تم التعرف على تذكرتك الرقمية · مرحباً بك في المتحف'
+                          : 'تم مسح تذكرة المتحف المصري الكبير · مرحباً بك'
+                        : ticketEntry.ticketType === 'digital'
+                          ? 'GEM Digital Ticket Recognized · Ready Before Arrival'
+                          : 'GEM Ticket Scanned · Welcome to the Museum'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-2 rounded-full bg-[#0B0D12]/70 border border-[#C8A25A]/30 px-4 py-1.5 text-xs tracking-wide text-[#E7D4B0]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#C8A25A]" />
+                    <span>{isAr ? 'المتحف المصري الكبير · الجيزة' : 'Grand Egyptian Museum · Giza'}</span>
+                  </div>
+                )}
 
-                <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-light leading-[1.06] text-[#F6F1E7]">
+                <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-light leading-[1.06] text-[#F6F1E7] tracking-tight">
                   {isAr ? (
                     <>
-                      متحف واحد.{' '}
-                      <span className="font-semibold text-[#F2D06B]">رحلتك الخاصة.</span>
+                      رحلة{' '}
+                      <span className="font-semibold text-[#D8B46C]">تتطوّر معك.</span>
                     </>
                   ) : (
                     <>
-                      One Museum.{' '}
-                      <span className="font-semibold text-[#F2D06B]">Your Own Story.</span>
+                      A Journey That{' '}
+                      <span className="font-semibold text-[#D8B46C]">Evolves With You.</span>
                     </>
                   )}
                 </h1>
 
-                <p className="text-base sm:text-lg text-[#F6F1E7]/80 max-w-md mx-auto leading-relaxed">
+                <p className="text-base sm:text-lg text-[#D9CFC0]/85 max-w-md mx-auto leading-relaxed">
                   {isAr
-                    ? 'دليل هادئ يبدأ من بوابة دخولك الصحيحة، ويختار لك أجمل المحطات بدون زحام.'
-                    : 'A calm guide that starts at your exact gate and shapes the museum around what moves you.'}
+                    ? 'من تذكرتك مباشرة إلى قلب المتحف — دليل حي يلتقط فضولك، يجمع العائلة، وينحني بهدوء مع خطواتك.'
+                    : 'From your museum ticket straight into the galleries — a living companion shaped around what moves you.'}
                 </p>
 
-                {/* ONE PROMINENT GLOWING PRIMARY CTA */}
-                <div className="pt-2 flex flex-col items-center gap-3">
+                <div className="pt-2 flex flex-col items-center gap-3.5">
                   <button
                     type="button"
-                    onClick={() => setWizardStep(1)}
+                    onClick={() => setWizardStep(ticketEntry.fromTicket ? 2 : 1)}
                     data-testid="button-plan-my-visit"
-                    className="w-full sm:w-auto min-w-[260px] inline-flex items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#E87722] via-[#D4AF37] to-[#F2D06B] text-[#0B0D12] px-8 py-4 text-base font-bold shadow-[0_0_32px_rgba(232,119,34,0.45)] hover:brightness-105 active:scale-[0.98] transition-all"
+                    className="w-full sm:w-auto min-w-[260px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#C8A25A] text-[#0B0D12] px-8 py-4 text-base font-bold shadow-[0_14px_38px_rgba(200,162,90,0.34)] hover:bg-[#D8B46C] active:scale-[0.98] transition-all"
                   >
-                    <span>{t('ux.planMyVisit')}</span>
+                    <span>{isAr ? 'ابدأ رحلتك' : 'Start Your Journey'}</span>
                     <ArrowRight className="h-5 w-5 rtl:rotate-180" />
                   </button>
 
-                  <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-xs">
-                    {last && (
-                      <Link
-                        href={`/journey/${last}`}
-                        data-testid="link-resume-journey"
-                        className="inline-flex items-center gap-1.5 text-[#F2D06B] hover:underline font-medium"
-                      >
-                        <Compass className="h-3.5 w-3.5" /> {t('home.resume')}
-                      </Link>
-                    )}
+                  {last && (
                     <Link
-                      href="/jury"
-                      data-testid="link-explore-jury-demo"
-                      className="inline-flex items-center gap-1.5 text-[#F6F1E7]/65 hover:text-[#F2D06B] transition-colors"
+                      href={`/journey/${last}`}
+                      data-testid="link-resume-journey"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#C8A25A]/35 bg-[#0B0D12]/60 px-4 py-2 text-xs text-[#E7D4B0] hover:border-[#C8A25A] hover:text-white font-medium transition-colors"
                     >
-                      <FlaskConical className="h-3.5 w-3.5" /> {t('ux.exploreJuryLink')}
+                      <Compass className="h-3.5 w-3.5 text-[#C8A25A]" /> {t('home.resume')}
                     </Link>
-                  </div>
+                  )}
                 </div>
               </motion.div>
             )}
@@ -781,35 +831,74 @@ export default function Home() {
                         </div>
 
                         {gen.isPending ? (
-                          <div className="py-16 flex flex-col items-center justify-center gap-3 text-[#F2D06B]">
-                            <Loader2 className="h-8 w-8 animate-spin text-[#E87722]" />
-                            <p className="text-sm font-medium">
-                              {isAr ? 'نجهّز مسارك الخاص في المتحف...' : 'Crafting your calm GEM route...'}
-                            </p>
+                          <div className="py-14 flex flex-col items-center justify-center gap-4 text-[#E7D4B0]">
+                            <motion.svg
+                              animate={prefersReducedMotion ? undefined : { rotate: 360 }}
+                              transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
+                              width="56"
+                              height="56"
+                              viewBox="0 0 64 64"
+                              fill="none"
+                            >
+                              <polygon points="32,6 58,54 6,54" stroke="#C8A25A" strokeWidth="1.8" fill="rgba(200,162,90,0.12)" />
+                              <polygon points="32,20 45,46 19,46" stroke="#F5DC9B" strokeWidth="1.2" fill="rgba(200,162,90,0.35)" />
+                            </motion.svg>
+                            <div className="text-center space-y-1">
+                              <p className="font-display text-xl text-[#F6F1E7]">
+                                {isAr ? 'نشكّل رحلتك داخل المتحف...' : 'Constructing your museum journey…'}
+                              </p>
+                              <p className="text-xs text-[#B8AC99]">
+                                {isAr ? 'نرتّب القاعات والاتجاهات حسب فضولك' : 'Weaving galleries, pacing, and stories around your curiosity'}
+                              </p>
+                            </div>
                           </div>
                         ) : (
-                          <div className="grid grid-cols-2 gap-3.5">
-                            {[currentPair.left, currentPair.right].map((choice, idx) => (
-                              <button
-                                key={`${pairIdx}-${choice.titleEn}`}
-                                type="button"
-                                onClick={() => handleVisualPick(choice.boost)}
-                                data-testid={`visual-choice-${pairIdx}-${idx}`}
-                                className="group relative h-52 sm:h-60 rounded-2xl overflow-hidden border border-[#D4AF37]/35 hover:border-[#F2D06B] text-start transition-all active:scale-[0.97]"
-                              >
-                                <img
-                                  src={`${import.meta.env.BASE_URL}${choice.img}`}
-                                  alt={choice.titleEn}
-                                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                />
-                                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/35 to-transparent" />
-                                <div className="absolute bottom-3.5 inset-x-3.5">
-                                  <div className="font-display text-lg sm:text-xl text-[#F6F1E7] leading-snug">
-                                    {isAr ? choice.titleAr : choice.titleEn}
+                          <div className="space-y-4">
+                            {/* Subtle emerging Visual DNA construction strip */}
+                            <div className="grid grid-cols-6 gap-1.5" aria-label="Emerging Visual DNA">
+                              {DIMS.map((d) => {
+                                const val = Math.round(vector[d.key] * 100);
+                                return (
+                                  <div key={d.key} className="space-y-1">
+                                    <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+                                      <motion.div
+                                        className="h-full rounded-full bg-[#C8A25A]"
+                                        animate={{ width: `${val}%` }}
+                                        transition={{ duration: 0.35 }}
+                                      />
+                                    </div>
+                                    <div className="text-[9px] text-center text-[#B8AC99] truncate">
+                                      {isAr ? d.ar : d.short}
+                                    </div>
                                   </div>
-                                </div>
-                              </button>
-                            ))}
+                                );
+                              })}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3.5">
+                              {[currentPair.left, currentPair.right].map((choice, idx) => (
+                                <motion.button
+                                  key={`${pairIdx}-${choice.titleEn}`}
+                                  type="button"
+                                  whileTap={{ scale: 0.97 }}
+                                  onClick={() => handleVisualPick(choice.boost)}
+                                  data-testid={`visual-choice-${pairIdx}-${idx}`}
+                                  className="group relative h-52 sm:h-60 rounded-2xl overflow-hidden border border-[#C8A25A]/35 hover:border-[#F5DC9B] text-start transition-colors"
+                                >
+                                  <img
+                                    src={`${import.meta.env.BASE_URL}${choice.img}`}
+                                    alt={choice.titleEn}
+                                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                  />
+                                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/35 to-transparent" />
+                                  <div className="absolute bottom-3.5 inset-x-3.5">
+                                    <div className="font-display text-lg sm:text-xl text-[#F6F1E7] leading-snug">
+                                      {isAr ? choice.titleAr : choice.titleEn}
+                                    </div>
+                                  </div>
+                                </motion.button>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </>
@@ -822,62 +911,72 @@ export default function Home() {
         </div>
       </section>
 
-      {/* MINIMAL COLLAPSIBLE "SEE HOW IT WORKS" BELOW THE FOLD (ZERO WALL OF BOXES) */}
-      <section className="mx-auto w-full max-w-2xl px-5 pt-4">
-        <button
-          type="button"
-          onClick={() => setHowItWorksOpen((v) => !v)}
-          data-testid="button-see-how-it-works"
-          className="w-full rounded-2xl bg-[#111520]/80 border border-white/10 px-5 py-3.5 flex items-center justify-between text-sm font-medium text-[#F6F1E7]/80 hover:text-white transition-colors"
-        >
-          <span>{t('ux.seeHowItWorks')}</span>
-          {howItWorksOpen ? <ChevronUp className="h-4 w-4 text-[#F2D06B]" /> : <ChevronDown className="h-4 w-4 text-[#F2D06B]" />}
-        </button>
-
-        <AnimatePresence>
-          {howItWorksOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden"
-            >
-              <div className="mt-3 rounded-2xl bg-[#111520] border border-[#D4AF37]/25 p-5 grid sm:grid-cols-3 gap-4 text-xs text-[#F6F1E7]/80">
-                <div className="space-y-1">
-                  <div className="font-semibold text-[#F2D06B]">
-                    {isAr ? '١. ابدأ من بوابتك' : '1. Start at your gate'}
+      {/* SCROLL-DRIVEN 3-ACT EDITORIAL MUSEUM STORY (ONLY ON LANDING HERO) */}
+      {wizardStep === 0 && (
+        <section className="mx-auto w-full max-w-5xl px-5 py-16 space-y-12">
+          <div className="grid md:grid-cols-3 gap-6">
+            {[
+              {
+                img: 'images/stop-grand-hall-ramses.png',
+                eyebrowEn: '01 · Ticket to Gallery',
+                eyebrowAr: '٠١ · من التذكرة للقاعة',
+                titleEn: 'Enter without friction',
+                titleAr: 'دخول بلا أي عوائق',
+                descEn: 'No app store, no login. Start at your exact entrance gate and step straight into the Grand Hall.',
+                descAr: 'بدون تحميل أو تسجيل. تبدأ من بوابتك الصحيحة مباشرة نحو البهو العظيم.',
+              },
+              {
+                img: 'images/stop-khufu-boat.png',
+                eyebrowEn: '02 · Mosaic Together',
+                eyebrowAr: '٠٢ · فسيفساء معاً',
+                titleEn: 'One screen, every voice',
+                titleAr: 'شاشة واحدة، لكل صوت مكان',
+                descEn: 'Families vote visually together so every adult and child gets their own personalized moments.',
+                descAr: 'تصوّت العائلة بصرياً معاً ليحصل كل فرد على لحظاته الخاصة في رحلة واحدة.',
+              },
+              {
+                img: 'images/stop-giza-window.png',
+                eyebrowEn: '03 · Living Companion',
+                eyebrowAr: '٠٣ · رفيق حي يتكيّف',
+                titleEn: 'Evolves as you walk',
+                titleAr: 'يتطوّر مع كل خطوة',
+                descEn: 'Eyes-up discoveries, calm crowd detours, and gentle rest pauses shaped around your real energy.',
+                descAr: 'اكتشافات ترفع عينيك للأثر، وتحويلات هادئة عند الزحام أو التعب.',
+              },
+            ].map((act, i) => (
+              <motion.article
+                key={act.eyebrowEn}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.45, delay: i * 0.08 }}
+                className="group rounded-3xl overflow-hidden bg-[#12141A] border border-[#C8A25A]/20 flex flex-col"
+              >
+                <div className="relative h-48 overflow-hidden">
+                  <img
+                    src={`${import.meta.env.BASE_URL}${act.img}`}
+                    alt={isAr ? act.titleAr : act.titleEn}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#12141A] via-transparent to-transparent" />
+                </div>
+                <div className="p-5 space-y-2 flex-1">
+                  <div className="font-mono text-[10px] tracking-widest uppercase text-[#C8A25A]">
+                    {isAr ? act.eyebrowAr : act.eyebrowEn}
                   </div>
-                  <p>
-                    {isAr
-                      ? 'نرشدك من بوابة أوبر أو الموقف مباشرة بدون مشي زائد.'
-                      : 'We match your ride to the closest GEM gate and guide you straight inside.'}
+                  <h2 className="font-display text-2xl text-[#F6F1E7]">
+                    {isAr ? act.titleAr : act.titleEn}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#B8AC99] leading-relaxed">
+                    {isAr ? act.descAr : act.descEn}
                   </p>
                 </div>
-                <div className="space-y-1">
-                  <div className="font-semibold text-[#F2D06B]">
-                    {isAr ? '٢. استمتع بعينيك' : '2. Look up, not down'}
-                  </div>
-                  <p>
-                    {isAr
-                      ? 'فكرة قصيرة لكل محطة، وتعديل فوري لو المكان زحمة أو تعبت.'
-                      : 'One quick clue per stop, with calm detours whenever a gallery gets busy.'}
-                  </p>
-                </div>
-                <div className="space-y-1">
-                  <div className="font-semibold text-[#F2D06B]">
-                    {isAr ? '٣. احتفظ بمنشورك' : '3. Keep your Prism'}
-                  </div>
-                  <p>
-                    {isAr
-                      ? 'اجمع قطع زيارتك وارجع لفتح الباقي في زيارتك القادمة.'
-                      : 'Collect your unlocked pieces today and return for Chapter 2 next time.'}
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </section>
+              </motion.article>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

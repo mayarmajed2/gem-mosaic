@@ -1708,10 +1708,11 @@
         spotted: false,
         bridgeAdded: false,
         detourAccepted: false,
-        // One Ticket + Mosaic Together interactive state
+        // One Ticket + Mosaic Together + Dynamic Adaptation interactive state
         physStage: 'ticket', // 'ticket' | 'scanning' | 'group-voting' | 'group-ready'
         voteCardIdx: 0,
         familyVotes: defaultDemoVotes(),
+        adaptScenario: 'crowd', // 'crowd' | 'interest' | 'tired' | 'less_time' | 'conflict'
         digitalStage: 'ticket', // 'ticket' | 'solo-dna' | 'solo-ready'
         digitalStep: 0,
         accStage: 'ticket', // 'ticket' | 'prefs' | 'ready'
@@ -2160,17 +2161,62 @@
             </div>
             <div class="m-nav"><span class="on">Now</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
         } else if (kind === 'detour') {
+          const scenarios = {
+            crowd: {
+              chipEn: 'Busy / Closed', chipAr: 'زحام / مغلق',
+              stateEn: 'REPLANNING STATE', stateAr: 'حالة إعادة التخطيط',
+              titleEn: 'Tutankhamun busy (28m)', titleAr: 'توت عنخ آمون مزدحم (٢٨ د)',
+              bodyEn: 'Route bends around the surge to calm Gardens & loops back later — saving 18 min.',
+              bodyAr: 'ينحني المسار بهدوء نحو الحدائق ويعود لاحقاً بدون انتظار — توفير ١٨ دقيقة.',
+              ctaEn: mockState.detourAccepted ? 'Calm Detour Active ✓' : 'Apply Calm Detour',
+              ctaAr: mockState.detourAccepted ? 'تم تفعيل المسار الهادئ ✓' : 'تفعيل المسار الهادئ',
+            },
+            interest: {
+              chipEn: 'New Interest', chipAr: 'شغف جديد',
+              stateEn: 'LIVING DNA SHIFT', stateAr: 'تطوّر البصمة الحية',
+              titleEn: 'Curious about Engineering', titleAr: 'فضول نحو الهندسة القديمة',
+              bodyEn: '“You seem curious about ancient engineering. We’ve added Conservation Lab Overlook to your route.”',
+              bodyAr: '«يبدو أنك شغوف بالهندسة القديمة — أضفنا شرفة معامل الترميم لمسارك القادم.»',
+              ctaEn: 'Keep Upgraded Stop ✓', ctaAr: 'اعتماد المحطة الجديدة ✓',
+            },
+            tired: {
+              chipEn: 'Tired', chipAr: 'تعب / إرهاق',
+              stateEn: 'COMFORT STATE', stateAr: 'حالة الراحة',
+              titleEn: 'Shaded Rest Prioritized', titleAr: 'أولوية الاستراحة والظل',
+              bodyEn: 'Inserts a 15-min Giza Terrace pause and trims walking distance while keeping completed stops.',
+              bodyAr: 'إضافة استراحة ١٥ دقيقة بإطلالة الأهرامات وتقليل المشي مع الحفاظ على محطاتك المكتملة.',
+              ctaEn: 'Calm Pace Active ✓', ctaAr: 'الإيقاع الهادئ مفعّل ✓',
+            },
+            less_time: {
+              chipEn: 'Less Time', chipAr: 'وقت أقل',
+              stateEn: 'TIME COMPRESSION', stateAr: 'تقليص الوقت',
+              titleEn: 'Visit Trimmed by 30 Min', titleAr: 'اختصار الرحلة ٣٠ دقيقة',
+              bodyEn: 'Preserves completed discoveries and focuses remaining time on highest-affinity highlights.',
+              bodyAr: 'يحفظ جميع اكتشافاتك المكتملة ويركّز الوقت المتبقي على أهم المحطات.',
+              ctaEn: 'Compact Route Active ✓', ctaAr: 'المسار المختصر مفعّل ✓',
+            },
+            conflict: {
+              chipEn: 'Group Split', chipAr: 'تباين الجروب',
+              stateEn: 'GROUP HARMONY', stateAr: 'توافق العائلة',
+              titleEn: 'Crossroads + Your Moment', titleAr: 'تقاطع + لحظة خاصة',
+              bodyEn: 'Balances John & Adam’s Boat stop with Sarah & Emma’s Royal Gold — reuniting everyone at Ramses II.',
+              bodyAr: 'يوازن بين مركب خوفو لـ جون وآدم والكنوز لـ سارة وإيما مع محطة مشتركة للجميع.',
+              ctaEn: 'Harmony Balanced ✓', ctaAr: 'تمت موازنة التوافق ✓',
+            },
+          };
+          const cur = scenarios[mockState.adaptScenario] || scenarios.crowd;
           el.innerHTML = `
-            <div class="m-card" style="border-color:#C8A25A">
-              <div class="m-eyebrow">11:45 AM · 28-Min Surge Detected</div>
-              <div class="m-h">Tutankhamun is busy right now</div>
-              <div class="m-kpi-grid">
-                <div class="m-kpi"><div class="m-kpi-val">28 min</div><div class="m-kpi-lbl">Current line</div></div>
-                <div class="m-kpi"><div class="m-kpi-val">2 min</div><div class="m-kpi-lbl">Calm Gardens</div></div>
-              </div>
-              <button class="m-btn" data-mock-action="accept-detour">${mockState.detourAccepted ? 'Calm Detour Active (Save 18m)' : 'Take Calm Detour (Save 18m)'}</button>
+            <div class="m-eyebrow">${isAr ? 'جرّب ٥ حالات تكيّف حي' : 'Test 5 Live Adaptation States'}</div>
+            <div class="m-chips">
+              ${Object.keys(scenarios).map((k) => `<button type="button" class="m-chip ${mockState.adaptScenario === k ? 'sel' : ''}" data-adapt-scenario="${k}">${isAr ? scenarios[k].chipAr : scenarios[k].chipEn}</button>`).join('')}
             </div>
-            <div class="m-nav"><span class="on">Now</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+            <div class="m-card" style="border-color:#C8A25A">
+              <div class="m-eyebrow">${isAr ? cur.stateAr : cur.stateEn}</div>
+              <div class="m-h">${isAr ? cur.titleAr : cur.titleEn}</div>
+              <div class="m-sub" style="color:#F5EFE6">${isAr ? cur.bodyAr : cur.bodyEn}</div>
+              <button type="button" class="m-btn" data-mock-action="accept-detour">${isAr ? cur.ctaAr : cur.ctaEn}</button>
+            </div>
+            <div class="m-nav"><span class="on">${isAr ? 'الآن' : 'Now'}</span><span>${isAr ? 'الخريطة' : 'Map'}</span><span>${isAr ? 'المنشور' : 'Prism'}</span><span>${isAr ? 'الراحة' : 'Comfort'}</span></div>`;
         } else if (kind === 'demo') {
           el.innerHTML = `
             <div class="m-eyebrow">Working MVP · 56/56 Tests</div>
@@ -2232,6 +2278,16 @@
           mockState.familyVotes[cid] = cur.includes(mid) ? cur.filter((x) => x !== mid) : [...cur, mid];
           playChime('step');
           renderPhoneMockup('physical-ticket');
+          return;
+        }
+        const adaptBtn = e.target.closest('[data-adapt-scenario]');
+        if (adaptBtn) {
+          mockState.adaptScenario = adaptBtn.getAttribute('data-adapt-scenario');
+          playChime('snap');
+          if (mockState.adaptScenario === 'tired') VISITORS.family.targetProgress = 0.88;
+          else if (mockState.adaptScenario === 'crowd') VISITORS.family.targetProgress = 0.72;
+          else if (mockState.adaptScenario === 'conflict') VISITORS.family.targetProgress = 0.43;
+          renderPhoneMockup('detour');
           return;
         }
         const gBtn = e.target.closest('[data-mock-gate]');
