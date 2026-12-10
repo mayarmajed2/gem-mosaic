@@ -484,11 +484,16 @@ export function ContextualJourneyStage({
                     {isAr ? 'اتجاه المشي' : 'Walking Guidance'}
                   </div>
                   <p className="text-sm text-[#F6F1E7] leading-relaxed">
-                    {currentStop.directionsFromPrev.instruction}
+                    {currentStop.directionsFromPrev.summary}
                   </p>
-                  {currentStop.directionsFromPrev.accessibilityNote && (
-                    <p className="text-xs text-emerald-300/90 pt-1">
-                      {currentStop.directionsFromPrev.accessibilityNote}
+                  {currentStop.directionsFromPrev.signageCue && (
+                    <p className="text-xs text-[#E7D4B0]/85 pt-0.5">
+                      {currentStop.directionsFromPrev.signageCue}
+                    </p>
+                  )}
+                  {currentStop.directionsFromPrev.floorChange && (
+                    <p className="text-xs text-emerald-300/90 pt-0.5">
+                      {currentStop.directionsFromPrev.floorChange}
                     </p>
                   )}
                 </div>
@@ -672,11 +677,16 @@ export function ContextualJourneyStage({
             </div>
 
             {/* Eyes-Up Look Up Prompt */}
-            <div className="rounded-2xl bg-[#C8A25A]/10 border border-[#C8A25A]/35 p-4 space-y-1.5">
+            <div className="rounded-2xl bg-[#C8A25A]/10 border border-[#C8A25A]/35 p-4 space-y-2">
               <p className="font-display text-lg sm:text-xl text-[#F6F1E7] leading-snug">
-                “{currentStop.stop.lookUpPrompt}”
+                “{isGroup ? currentStop.stop.lookUp.groupQuestion : currentStop.stop.lookUp.soloQuestion}”
               </p>
-              <p className="text-xs text-[#B8AC99]">
+              {currentStop.stop.lookUp.visualDetailHint && (
+                <p className="text-xs text-[#E7D4B0]/90">
+                  {currentStop.stop.lookUp.visualDetailHint}
+                </p>
+              )}
+              <p className="text-[11px] text-[#B8AC99]">
                 {isAr
                   ? 'ضع هاتفك جانباً للحظة وتأمل التفاصيل أمامك.'
                   : 'Lower your phone for a moment and spot this detail in person.'}
