@@ -201,6 +201,32 @@ function saveStaticRewardsWallet(journeyId: string, wallet: JourneyRewardsWallet
   saveState();
 }
 
+function findStaticJourneyRecord(id: string): StoredJourneyRecord | undefined {
+  const s = getState();
+  if (s.journeys[id]) return s.journeys[id];
+  try {
+    const raw = localStorage.getItem(`gem-journey-${id}`);
+    if (raw) {
+      const journey = JSON.parse(raw) as JourneyData;
+      if (journey && journey.id) {
+        const hydrated: StoredJourneyRecord = {
+          id: journey.id,
+          journey,
+          replanTriggers: [],
+          chapterTwoCode: `GEM-${id.slice(-4).toUpperCase()}`,
+          createdAt: journey.createdAt || new Date().toISOString(),
+        };
+        s.journeys[id] = hydrated;
+        saveState();
+        return hydrated;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return undefined;
+}
+
 function getLivingMosaicState(journeyId: string): LivingMosaicJourneyState {
   const s = getState();
   let lm = s.livingMosaic[journeyId];
@@ -438,7 +464,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const journeyGetMatch = method === 'GET' ? apiPath.match(/^\/journeys\/([^/]+)$/) : null;
   if (journeyGetMatch) {
     const id = decodeURIComponent(journeyGetMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     return jsonResponse(rec.journey);
   }
@@ -447,7 +473,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const elasticMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/elastic$/) : null;
   if (elasticMatch) {
     const id = decodeURIComponent(elasticMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const pulse = parseElasticPulseBody(body);
     const result = computeElasticRipple(rec.journey, pulse);
@@ -471,7 +497,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const replanPreviewMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/replan\/preview$/) : null;
   if (replanPreviewMatch) {
     const id = decodeURIComponent(replanPreviewMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const result = previewDynamicReplan(rec.journey, body as unknown as Parameters<typeof previewDynamicReplan>[1]);
     return jsonResponse(result);
@@ -481,7 +507,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const replanMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/replan$/) : null;
   if (replanMatch) {
     const id = decodeURIComponent(replanMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const { proposedJourney: updated, preview } = previewDynamicReplan(
       rec.journey,
@@ -502,7 +528,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const gateMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/gate$/) : null;
   if (gateMatch) {
     const id = decodeURIComponent(gateMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const entryGateId =
       typeof body.entryGateId === 'string'
@@ -524,7 +550,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   if (interactMatch) {
     const id = decodeURIComponent(interactMatch[1]);
     const stopId = decodeURIComponent(interactMatch[2]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     if (!rec.journey.stops.some((st) => st.stopId === stopId)) {
       return jsonResponse({ error: 'Stop not found in this journey' }, 404);
@@ -540,7 +566,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const lmGetMatch = method === 'GET' ? apiPath.match(/^\/journeys\/([^/]+)\/living-mosaic$/) : null;
   if (lmGetMatch) {
     const id = decodeURIComponent(lmGetMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const lm = getLivingMosaicState(id);
     const topDim = topDimensionOf(rec.journey.evolvedVector);
@@ -569,7 +595,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const bridgeMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/living-mosaic\/bridge-add$/) : null;
   if (bridgeMatch) {
     const id = decodeURIComponent(bridgeMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const sourceStopId = typeof body.sourceStopId === 'string' ? body.sourceStopId : '';
     const bridge = getLivingBridgeForStop(sourceStopId);
@@ -646,7 +672,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const lockTileMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/living-mosaic\/lock-tile$/) : null;
   if (lockTileMatch) {
     const id = decodeURIComponent(lockTileMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const stopId = typeof body.stopId === 'string' ? body.stopId : '';
     if (!stopId) return jsonResponse({ error: 'stopId is required' }, 400);
@@ -665,7 +691,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const passEchoMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/living-mosaic\/pass-echo$/) : null;
   if (passEchoMatch) {
     const id = decodeURIComponent(passEchoMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const stopId = typeof body.stopId === 'string' ? body.stopId : '';
     const echoId = typeof body.echoId === 'string' ? body.echoId : '';
@@ -693,7 +719,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const mutateDnaMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/living-mosaic\/mutate-dna$/) : null;
   if (mutateDnaMatch) {
     const id = decodeURIComponent(mutateDnaMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const lm = getLivingMosaicState(id);
 
@@ -722,7 +748,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const detourMatch = method === 'POST' ? apiPath.match(/^\/journeys\/([^/]+)\/living-mosaic\/detour-deal$/) : null;
   if (detourMatch) {
     const id = decodeURIComponent(detourMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const congestedStopId = typeof body.congestedStopId === 'string' ? body.congestedStopId : null;
     const action = body.action === 'accept' ? 'accept' : 'preview';
@@ -749,7 +775,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const keepsakeMatch = method === 'GET' ? apiPath.match(/^\/journeys\/([^/]+)\/keepsake$/) : null;
   if (keepsakeMatch) {
     const id = decodeURIComponent(keepsakeMatch[1]);
-    const rec = s.journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     return jsonResponse(buildMosaicKeepsake(rec.journey, rec.chapterTwoCode));
   }
@@ -887,7 +913,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const crowdStatusMatch = apiPath.match(/^\/journeys\/([^/]+)\/crowd-status(?:\?.*)?$/);
   if (crowdStatusMatch && method === 'GET') {
     const id = decodeURIComponent(crowdStatusMatch[1]);
-    const rec = getState().journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const provider = getStaticCrowdProvider(id);
     const wallet = getStaticRewardsWallet(id, rec.journey.mode);
@@ -919,7 +945,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const crowdScenarioMatch = apiPath.match(/^\/journeys\/([^/]+)\/crowd-scenario$/);
   if (crowdScenarioMatch && method === 'POST') {
     const id = decodeURIComponent(crowdScenarioMatch[1]);
-    const rec = getState().journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const validScenarios: CrowdDemoScenarioId[] = [
       'normal',
@@ -972,7 +998,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const crowdAcceptMatch = apiPath.match(/^\/journeys\/([^/]+)\/crowd-redistribution\/accept$/);
   if (crowdAcceptMatch && method === 'POST') {
     const id = decodeURIComponent(crowdAcceptMatch[1]);
-    const rec = getState().journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const chosenStopId = typeof body.chosenStopId === 'string' ? body.chosenStopId : '';
     const active =
@@ -1012,7 +1038,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const crowdDeclineMatch = apiPath.match(/^\/journeys\/([^/]+)\/crowd-redistribution\/decline$/);
   if (crowdDeclineMatch && method === 'POST') {
     const id = decodeURIComponent(crowdDeclineMatch[1]);
-    const rec = getState().journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const active =
       rec.journey.stops.find((s) => s.status === 'current') ??
@@ -1033,7 +1059,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const rewardVerifyMatch = apiPath.match(/^\/journeys\/([^/]+)\/rewards\/verify-checkin$/);
   if (rewardVerifyMatch && method === 'POST') {
     const id = decodeURIComponent(rewardVerifyMatch[1]);
-    const rec = getState().journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const stopId = typeof body.stopId === 'string' ? body.stopId : '';
     const bypassCooldownForDemo = body.bypassCooldownForDemo === true;
@@ -1063,7 +1089,7 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   const rewardRedeemMatch = apiPath.match(/^\/journeys\/([^/]+)\/rewards\/redeem$/);
   if (rewardRedeemMatch && method === 'POST') {
     const id = decodeURIComponent(rewardRedeemMatch[1]);
-    const rec = getState().journeys[id];
+    const rec = findStaticJourneyRecord(id);
     if (!rec) return jsonResponse({ error: 'Journey not found' }, 404);
     const rewardOfferId = typeof body.rewardOfferId === 'string' ? body.rewardOfferId : '';
     const wallet = getStaticRewardsWallet(id, rec.journey.mode);

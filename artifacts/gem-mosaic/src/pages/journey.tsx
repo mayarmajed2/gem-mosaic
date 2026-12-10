@@ -34,13 +34,14 @@ import { compareWithStandardTour } from '@api-lib/personalizationProof';
 import { JuryDemoModal } from '@/components/jury-demo-panel';
 import { CrowdRedistributionCard } from '@/components/crowd-redistribution-card';
 import { GemRewardsDrawer } from '@/components/gem-rewards-drawer';
-import type {
-  CrowdAlternativeOption,
-  CrowdDemoScenarioId,
-  CrowdRedistributionAdvisory,
-  GemDemoRewardOffer,
-  JourneyRewardsWallet,
-  ReturnToGalleryPrompt,
+import {
+  GEM_DEMO_REWARDS,
+  type CrowdAlternativeOption,
+  type CrowdDemoScenarioId,
+  type CrowdRedistributionAdvisory,
+  type GemDemoRewardOffer,
+  type JourneyRewardsWallet,
+  type ReturnToGalleryPrompt,
 } from '@api-lib/crowdRewardsEngine';
 import { cn } from '@/lib/utils';
 
@@ -142,7 +143,7 @@ export default function JourneyPage() {
   const [crowdAdvisory, setCrowdAdvisory] = useState<CrowdRedistributionAdvisory | null>(null);
   const [returnPrompt, setReturnPrompt] = useState<ReturnToGalleryPrompt | null>(null);
   const [rewardsWallet, setRewardsWallet] = useState<JourneyRewardsWallet | null>(null);
-  const [demoRewardsCatalog, setDemoRewardsCatalog] = useState<GemDemoRewardOffer[]>([]);
+  const [demoRewardsCatalog, setDemoRewardsCatalog] = useState<GemDemoRewardOffer[]>(GEM_DEMO_REWARDS);
   const [crowdScenario, setCrowdScenario] = useState<CrowdDemoScenarioId>('normal');
   const [rewardsDrawerOpen, setRewardsDrawerOpen] = useState(false);
   const [crowdBusy, setCrowdBusy] = useState(false);
