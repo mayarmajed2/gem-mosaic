@@ -672,6 +672,20 @@ export default function JourneyPage() {
                             doReplan(trigger);
                           }
                         }}
+                        onSkipCurrentStop={(sid) => {
+                          quickInteract.mutate(
+                            { id: journey.id, stopId: sid, data: { action: 'skip', memberName: null } },
+                            {
+                              onSuccess: (r) => {
+                                setJourney(r.journey);
+                                setManualPhase('walking');
+                              },
+                            },
+                          );
+                        }}
+                        onAddEventToJourney={(evt) => {
+                          doReplan('swap_stop', { swapStopId: null, replacementStopId: evt.linkedStopId });
+                        }}
                         onOpenAccessibilityDrawer={() => setComfortOpen(true)}
                         onAcceptDetour={() => void handleAcceptDetour()}
                         onDismissDetour={() => setDetourDeal(null)}

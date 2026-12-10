@@ -14,6 +14,7 @@ import {
   LEGACY_PROGRAM_ACTIVITIES,
 } from "../lib/gemData";
 import { GEM_ACCESS_GATES } from "../lib/accessGate";
+import { GEM_DAILY_EVENTS, GEM_AMENITIES } from "../lib/gemExperiences";
 
 const router: IRouter = Router();
 
@@ -57,6 +58,22 @@ router.get("/access-gates", (_req, res): void => {
 
 router.get("/sources", (_req, res): void => {
   res.json(ListSourcesResponse.parse(SOURCE_REGISTRY));
+});
+
+router.get("/events", (_req, res): void => {
+  res.json({
+    events: GEM_DAILY_EVENTS,
+    dataDisclaimer:
+      "Daily events, timings, availability, and pricing are clearly labeled demonstration schedules until connected to live GEM ticketing and programming APIs.",
+  });
+});
+
+router.get("/amenities", (_req, res): void => {
+  res.json({
+    amenities: GEM_AMENITIES,
+    dataDisclaimer:
+      "Dining hours, price ranges, and facility notes are clearly labeled demonstration data grounded in verified GEM campus zones.",
+  });
 });
 
 export default router;

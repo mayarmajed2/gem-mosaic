@@ -3,7 +3,9 @@ import { Link } from 'wouter';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
+  Baby,
   BookOpen,
+  CalendarClock,
   Check,
   ChevronDown,
   ChevronUp,
@@ -15,9 +17,12 @@ import {
   Footprints,
   Heart,
   Map as MapIcon,
+  MapPin,
   Pause,
   Play,
   Repeat,
+  Shuffle,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -25,6 +30,12 @@ import {
   X,
 } from 'lucide-react';
 import type { Journey, JourneyReplanInputTrigger, JourneyStop } from '@workspace/api-client-react';
+import {
+  classifyStopPriority,
+  findNearbyAmenities,
+  recommendDailyEvents,
+  type GemDailyEvent,
+} from '@api-lib/gemExperiences';
 import { img } from '@/lib/gem';
 import { useI18n } from '@/lib/i18n';
 import { getAvatarSpec, VOTING_AVATARS } from '@/lib/visual-voting';
@@ -60,6 +71,8 @@ interface ContextualJourneyStageProps {
   onOpenComfort: () => void;
   onCloseComfort: () => void;
   onReplanTrigger: (trigger: JourneyReplanInputTrigger) => void;
+  onSkipCurrentStop: (stopId: string) => void;
+  onAddEventToJourney: (event: GemDailyEvent) => void;
   onOpenAccessibilityDrawer: () => void;
   onAcceptDetour: () => void;
   onDismissDetour: () => void;
@@ -89,6 +102,8 @@ export function ContextualJourneyStage({
   onOpenComfort,
   onCloseComfort,
   onReplanTrigger,
+  onSkipCurrentStop,
+  onAddEventToJourney,
   onOpenAccessibilityDrawer,
   onAcceptDetour,
   onDismissDetour,
@@ -106,6 +121,43 @@ export function ContextualJourneyStage({
   const [activeMemberIdx, setActiveMemberIdx] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   const [fascinatedLocal, setFascinatedLocal] = useState(false);
+  const [comfortSubView, setComfortSubView] = useState<'actions' | 'restroom' | 'events'>('actions');
+  const [bookedEventIds, setBookedEventIds] = useState<string[]>([]);
+
+  const hasChildMember = journey.members.some((m) => m.ageGroup === 'child');
+  const currentFloor = (currentStop?.stop.floorId === 'L2' ? 'L2' : 'L1') as 'L1' | 'L2';
+  const remainingMins = journey.stops
+    .filter((s) => s.status === 'current' || s.status === 'upcoming')
+    .reduce((acc, s) => acc + s.walkingMinutesFromPrev + s.estimatedMinutes, 0);
+
+  const nearbyRestrooms = findNearbyAmenities({
+    category: 'restroom',
+    currentFloor,
+    wheelchairOnly: Boolean(journey.accessibility?.wheelchairFriendly || journey.accessibility?.stepFreeRequired),
+  });
+  const recommendedEvents = recommendDailyEvents({
+    vector: journey.evolvedVector,
+    remainingMinutes: Math.max(25, remainingMins),
+    withChildren: hasChildMember || Boolean(journey.accessibility?.childFriendly),
+    wheelchairOnly: Boolean(journey.accessibility?.wheelchairFriendly || journey.accessibility?.stepFreeRequired),
+    bookedEventIds,
+  }).slice(0, 4);
+
+  const priorityTier = currentStop
+    ? classifyStopPriority(currentStop.stop, Math.max(0, currentStop.order - 1))
+    : 'recommended';
+  const priorityLabel =
+    priorityTier === 'must_see'
+      ? isAr
+        ? 'محطة أساسية'
+        : 'Must-See'
+      : priorityTier === 'optional'
+        ? isAr
+          ? 'اكتشاف اختياري'
+          : 'Optional Gem'
+        : isAr
+          ? 'موصى بها لك'
+          : 'Recommended';
 
   useEffect(() => {
     setStoryOpen(false);
@@ -299,43 +351,169 @@ export function ContextualJourneyStage({
                 : 'Tap what you need and we will gently reshape what comes next while keeping your progress.'}
             </p>
 
-            <div className="grid sm:grid-cols-2 gap-2.5">
+            <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: 'tired', en: 'Need a Rest & Shade', ar: 'أحتاج استراحة وجلوس', subEn: 'Add calm pause & shorter walks', subAr: 'إضافة استراحة وتقليل المشي' },
-                  { id: 'hungry', en: 'Ready for Coffee or Dining', ar: 'وقت القهوة أو الغداء', subEn: 'Route toward Giza-view dining', subAr: 'التوجيه نحو المطاعم والمقاهي' },
-                  { id: 'less_time', en: 'Less Time Available', ar: 'وقتي أصبح أقل', subEn: 'Trim to highest-impact stops', subAr: 'التركيز على أهم المحطات فقط' },
-                  { id: 'avoid_crowds', en: 'Prefer Quieter Galleries', ar: 'أفضل قاعات أهدأ', subEn: 'Steer around peak queues', subAr: 'الابتعاد عن القاعات المزدحمة' },
+                  { id: 'actions', en: 'Adjust Route', ar: 'تعديل المسار' },
+                  { id: 'events', en: "What's On Today", ar: 'فعاليات اليوم' },
+                  { id: 'restroom', en: 'Nearest Restroom', ar: 'أقرب دورة مياه' },
                 ] as const
-              ).map((opt) => (
+              ).map((tab) => (
                 <button
-                  key={opt.id}
+                  key={tab.id}
                   type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    onCloseComfort();
-                    onReplanTrigger(opt.id);
-                  }}
-                  data-testid={`comfort-trigger-${opt.id}`}
-                  className="rounded-2xl bg-white/[0.04] hover:bg-[#C8A25A]/15 border border-white/12 hover:border-[#C8A25A]/55 p-3.5 text-start transition-all"
+                  onClick={() => setComfortSubView(tab.id)}
+                  data-testid={`comfort-tab-${tab.id}`}
+                  className={cn(
+                    'rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors',
+                    comfortSubView === tab.id
+                      ? 'bg-[#C8A25A] text-[#0B0D12] border-[#C8A25A]'
+                      : 'bg-white/[0.04] text-[#D9CFC0] border-white/12 hover:border-[#C8A25A]/50',
+                  )}
                 >
-                  <div className="text-sm font-semibold text-[#F6F1E7]">{isAr ? opt.ar : opt.en}</div>
-                  <div className="text-[11px] text-[#B8AC99] mt-0.5">{isAr ? opt.subAr : opt.subEn}</div>
+                  {isAr ? tab.ar : tab.en}
                 </button>
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                onCloseComfort();
-                onOpenAccessibilityDrawer();
-              }}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-[#C8A25A]/35 py-3 text-xs font-semibold text-[#E7D4B0] hover:bg-[#C8A25A]/10"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>{isAr ? 'إعدادات المصاعد وإتاحة الحركة' : 'Step-Free & Accessibility Settings'}</span>
-            </button>
+            {comfortSubView === 'actions' && (
+              <>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { id: 'tired', en: 'I Need a Break', ar: 'أحتاج استراحة وجلوس', subEn: 'Add shaded oasis pause & shorter walks', subAr: 'إضافة استراحة وتقليل المشي' },
+                      { id: 'hungry', en: "I'm Hungry / Café", ar: 'جائع / مقهى أو مطعم', subEn: 'Route toward Giza dining or Atrium Café', subAr: 'التوجيه نحو المطاعم أو مقهى البهو' },
+                      { id: 'less_time', en: 'I Have Less Time', ar: 'وقتي أصبح أقل', subEn: 'Trim to must-see stops within time', subAr: 'التركيز على المحطات الأساسية فقط' },
+                      { id: 'more_time', en: 'I Have More Time', ar: 'لدي وقت إضافي', subEn: 'Add a hidden gem or garden stop', subAr: 'إضافة محطة مميزة لمسارك' },
+                      { id: 'avoid_crowds', en: 'Prefer Quieter Galleries', ar: 'أفضل قاعات أهدأ', subEn: 'Steer around peak queues', subAr: 'الابتعاد عن القاعات المزدحمة' },
+                      ...(hasChildMember
+                        ? [{ id: 'child_tired' as const, en: 'My Children Are Tired', ar: 'الأطفال متعبون', subEn: 'Switch to calm family rest & shorter walks', subAr: 'استراحة عائلية هادئة وتقليل المشي' }]
+                        : []),
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        onCloseComfort();
+                        onReplanTrigger(opt.id);
+                      }}
+                      data-testid={`comfort-trigger-${opt.id}`}
+                      className="rounded-2xl bg-white/[0.04] hover:bg-[#C8A25A]/15 border border-white/12 hover:border-[#C8A25A]/55 p-3.5 text-start transition-all"
+                    >
+                      <div className="text-sm font-semibold text-[#F6F1E7]">{isAr ? opt.ar : opt.en}</div>
+                      <div className="text-[11px] text-[#B8AC99] mt-0.5">{isAr ? opt.subAr : opt.subEn}</div>
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCloseComfort();
+                    onOpenAccessibilityDrawer();
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-[#C8A25A]/35 py-3 text-xs font-semibold text-[#E7D4B0] hover:bg-[#C8A25A]/10"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>{isAr ? 'إعدادات المصاعد وإتاحة الحركة' : 'Step-Free & Accessibility Settings'}</span>
+                </button>
+              </>
+            )}
+
+            {comfortSubView === 'restroom' && (
+              <div className="space-y-2.5" data-testid="panel-nearest-restrooms">
+                <p className="text-xs text-[#B8AC99]">
+                  {isAr
+                    ? `أقرب دورات المياه الميسّرة لموقعك الحالي (${currentFloor}):`
+                    : `Nearest accessible & family restrooms to your current level (${currentFloor}):`}
+                </p>
+                {nearbyRestrooms.map((r) => (
+                  <div
+                    key={r.id}
+                    className="rounded-2xl bg-white/[0.04] border border-[#C8A25A]/30 p-3.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-[#F6F1E7] inline-flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-[#C8A25A]" />
+                        {isAr ? r.nameAr : r.nameEn}
+                      </span>
+                      <span className="font-mono text-[10px] text-[#C8A25A]">{r.floorId}</span>
+                    </div>
+                    <div className="text-xs text-[#E7D4B0]">{isAr ? r.locationAr : r.locationEn}</div>
+                    <div className="text-[11px] text-[#B8AC99]">{isAr ? r.noteAr : r.noteEn}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {comfortSubView === 'events' && (
+              <div className="space-y-2.5" data-testid="panel-whats-on-today">
+                <p className="text-xs text-[#B8AC99]">
+                  {isAr
+                    ? 'فعاليات اليوم المقترحة حسب شغفك ووقتك المتبقي (جدول تجريبي للعرض):'
+                    : "Today's events matched to your interests & remaining time (demonstration schedule):"}
+                </p>
+                {recommendedEvents.map(({ event, conflictWarning, alternativeEvent }) => {
+                  const isAdded = bookedEventIds.includes(event.id);
+                  return (
+                    <div
+                      key={event.id}
+                      className="rounded-2xl bg-white/[0.04] border border-white/12 p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono text-[10px] text-[#C8A25A] inline-flex items-center gap-1.5">
+                            <CalendarClock className="h-3 w-3" />
+                            <span>{event.startTime} · {event.durationMinutes}m</span>
+                          </div>
+                          <div className="text-sm font-semibold text-[#F6F1E7] leading-snug mt-0.5">
+                            {isAr ? event.titleAr : event.titleEn}
+                          </div>
+                        </div>
+                        {!conflictWarning ? (
+                          <button
+                            type="button"
+                            disabled={busy || isAdded}
+                            onClick={() => {
+                              setBookedEventIds((prev) => [...prev, event.id]);
+                              onCloseComfort();
+                              onAddEventToJourney(event);
+                            }}
+                            data-testid={`button-add-event-${event.id}`}
+                            className="shrink-0 rounded-full bg-[#C8A25A] text-[#0B0D12] px-3 py-1.5 text-[11px] font-bold hover:bg-[#D8B46C]"
+                          >
+                            {isAdded ? (isAr ? 'مضاف ✓' : 'Added ✓') : (isAr ? '+ أضف لمساري' : '+ Add')}
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="text-[11px] text-[#B8AC99]">
+                        {isAr ? event.locationAr : event.locationEn} · {isAr ? event.additionalCostAr : event.additionalCostEn}
+                      </div>
+                      {conflictWarning && (
+                        <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                          <span>{conflictWarning}</span>
+                          {alternativeEvent && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBookedEventIds((prev) => [...prev, alternativeEvent.id]);
+                                onCloseComfort();
+                                onAddEventToJourney(alternativeEvent);
+                              }}
+                              className="underline font-semibold text-[#F5DC9B]"
+                            >
+                              {isAr ? `جرّب: ${alternativeEvent.titleAr}` : `Try: ${alternativeEvent.titleEn}`}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </motion.section>
         )}
 
@@ -447,7 +625,11 @@ export function ContextualJourneyStage({
                 </span>
               </div>
               <div className="absolute bottom-4 inset-x-5">
-                <div className="text-xs text-[#C8A25A] font-medium">{currentStop.stop.zone}</div>
+                <div className="flex items-center gap-2 text-xs text-[#C8A25A] font-medium">
+                  <span>{currentStop.stop.zone}</span>
+                  <span className="opacity-50">·</span>
+                  <span className="text-[#E8DDC8]/90">{priorityLabel}</span>
+                </div>
                 <h2 className="font-display text-2xl sm:text-3xl text-[#F6F1E7] leading-tight">
                   {stopName(currentStop)}
                 </h2>
@@ -774,25 +956,47 @@ export function ContextualJourneyStage({
               </div>
             )}
 
-            {/* Primary Completion CTA */}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onCompleteDiscovery}
-              data-testid="button-complete-discovery"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#C8A25A] text-[#0B0D12] py-4 text-sm font-bold hover:bg-[#D8B46C] active:scale-[0.99] transition-all"
-            >
-              <Check className="h-4 w-4" />
-              <span>
-                {nextStop
-                  ? isAr
-                    ? 'أتممت الاكتشاف'
-                    : 'Complete Discovery'
-                  : isAr
-                    ? 'إنهاء الرحلة وفتح التذكار'
-                    : 'Complete Final Discovery'}
-              </span>
-            </button>
+            {/* Primary Completion CTA + Skip / Show Similar */}
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onCompleteDiscovery}
+                data-testid="button-complete-discovery"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#C8A25A] text-[#0B0D12] py-4 text-sm font-bold hover:bg-[#D8B46C] active:scale-[0.99] transition-all"
+              >
+                <Check className="h-4 w-4" />
+                <span>
+                  {nextStop
+                    ? isAr
+                      ? 'أتممت الاكتشاف'
+                      : 'Complete Discovery'
+                    : isAr
+                      ? 'إنهاء الرحلة وفتح التذكار'
+                      : 'Complete Final Discovery'}
+                </span>
+              </button>
+              <div className="flex items-center justify-center gap-4 text-xs text-[#B8AC99]">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onSkipCurrentStop(currentStop.stopId)}
+                  className="inline-flex items-center gap-1 hover:text-[#E8DDC8] transition-colors"
+                >
+                  <SkipForward className="h-3.5 w-3.5" />
+                  <span>{isAr ? 'تخطي المحطة' : 'Skip this stop'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onReplanTrigger('something_different')}
+                  className="inline-flex items-center gap-1 hover:text-[#C8A25A] transition-colors"
+                >
+                  <Shuffle className="h-3.5 w-3.5" />
+                  <span>{isAr ? 'اقترح شيئاً مشابهاً' : 'Show something similar'}</span>
+                </button>
+              </div>
+            </div>
           </motion.section>
         )}
       </AnimatePresence>

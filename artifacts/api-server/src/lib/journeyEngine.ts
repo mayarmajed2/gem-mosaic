@@ -1056,15 +1056,18 @@ export function generateJourneyPlan(params: {
         ? essentialBreakReserve
         : 0;
 
+    const exitBufferMinutes = availableMinutes >= 45 ? Math.min(8, Math.max(3, resolvedExitGate.walkMinutes ?? 4)) : 0;
+    const effectiveBudget = Math.max(15, availableMinutes - exitBufferMinutes);
+
     if (finalStops.length === 0) {
-      // Always fit at least 1 stop strictly within availableMinutes
-      if (walkMin + estMin > availableMinutes) {
-        estMin = Math.max(5, availableMinutes - walkMin);
+      // Always fit at least 1 stop strictly within effectiveBudget
+      if (walkMin + estMin > effectiveBudget) {
+        estMin = Math.max(5, effectiveBudget - walkMin);
       }
-    } else if (totalPlannedMinutes + walkMin + estMin + remainingNeededForEssential > availableMinutes) {
+    } else if (totalPlannedMinutes + walkMin + estMin + remainingNeededForEssential > effectiveBudget) {
       // If this is an essential rest and we can still fit it in a compact window, compress its dwell slightly
-      if (item.isEssentialRest && totalPlannedMinutes + walkMin + 8 <= availableMinutes) {
-        estMin = Math.max(8, availableMinutes - totalPlannedMinutes - walkMin);
+      if (item.isEssentialRest && totalPlannedMinutes + walkMin + 8 <= effectiveBudget) {
+        estMin = Math.max(8, effectiveBudget - totalPlannedMinutes - walkMin);
       } else {
         continue;
       }

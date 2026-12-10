@@ -7,6 +7,7 @@ import {
   type DnaVector,
 } from '@api-lib/gemData';
 import { GEM_ACCESS_GATES } from '@api-lib/accessGate';
+import { GEM_DAILY_EVENTS, GEM_AMENITIES } from '@api-lib/gemExperiences';
 import {
   estimatePosterior,
   selectNextPair,
@@ -281,6 +282,24 @@ async function handleStaticApi(apiPath: string, method: string, body: Record<str
   // GET /sources
   if (method === 'GET' && apiPath === '/sources') {
     return jsonResponse(SOURCE_REGISTRY);
+  }
+
+  // GET /events
+  if (method === 'GET' && apiPath === '/events') {
+    return jsonResponse({
+      events: GEM_DAILY_EVENTS,
+      dataDisclaimer:
+        'Daily events, timings, availability, and pricing are clearly labeled demonstration schedules until connected to live GEM ticketing and programming APIs.',
+    });
+  }
+
+  // GET /amenities
+  if (method === 'GET' && apiPath === '/amenities') {
+    return jsonResponse({
+      amenities: GEM_AMENITIES,
+      dataDisclaimer:
+        'Dining hours, price ranges, and facility notes are clearly labeled demonstration data grounded in verified GEM campus zones.',
+    });
   }
 
   // POST /dna/next-pair

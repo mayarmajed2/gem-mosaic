@@ -52,6 +52,7 @@ function defaultDraftsFor(group: QuickGroup, isAr: boolean): VotingMember[] {
 }
 
 const DURATION_OPTIONS = [
+  { minutes: 60, en: '60 Min', ar: '٦٠ دقيقة' },
   { minutes: 120, en: '2 Hours', ar: 'ساعتان' },
   { minutes: 240, en: 'Half Day', ar: 'نصف يوم' },
   { minutes: 360, en: 'Full Day', ar: 'يوم كامل' },
