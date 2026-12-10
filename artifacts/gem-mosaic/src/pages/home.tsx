@@ -20,6 +20,8 @@ import {
   ChevronUp,
   Loader2,
   FlaskConical,
+  Plus,
+  X,
 } from 'lucide-react';
 import { useGenerateJourney } from '@workspace/api-client-react';
 import type { DnaVector } from '@workspace/api-client-react';
@@ -34,6 +36,79 @@ import { cn } from '@/lib/utils';
 
 type QuickGroup = 'solo' | 'family' | 'adults';
 type ArrivalTransportId = 'uber' | 'car' | 'bus' | 'dining' | 'vip';
+type MemberInterestId = 'architecture' | 'royalty' | 'mysteries' | 'workshops' | 'artFood';
+type MemberAge = 'adult' | 'teen' | 'child';
+
+interface QuickMemberDraft {
+  id: string;
+  name: string;
+  ageGroup: MemberAge;
+  interest: MemberInterestId;
+}
+
+const MEMBER_INTERESTS: {
+  id: MemberInterestId;
+  en: string;
+  ar: string;
+  titleEn: string;
+  titleAr: string;
+  vec: DnaVector;
+}[] = [
+  {
+    id: 'architecture',
+    en: 'Architecture',
+    ar: 'العمارة والهندسة',
+    titleEn: 'Architecture Explorer',
+    titleAr: 'مستكشف العمارة',
+    vec: { monumentality: 0.9, artisticDetail: 0.55, mystery: 0.45, humanStories: 0.45, powerRoyalty: 0.65, engineeringInnovation: 0.88 },
+  },
+  {
+    id: 'royalty',
+    en: 'Royalty & Gold',
+    ar: 'الملوك والذهب',
+    titleEn: 'Royal Treasury Seeker',
+    titleAr: 'باحث عن كنوز الملوك',
+    vec: { monumentality: 0.72, artisticDetail: 0.9, mystery: 0.6, humanStories: 0.5, powerRoyalty: 0.92, engineeringInnovation: 0.45 },
+  },
+  {
+    id: 'mysteries',
+    en: 'Mysteries',
+    ar: 'الأسرار والرموز',
+    titleEn: 'Mystery Decoder',
+    titleAr: 'فكّاك الأسرار',
+    vec: { monumentality: 0.5, artisticDetail: 0.68, mystery: 0.94, humanStories: 0.62, powerRoyalty: 0.55, engineeringInnovation: 0.6 },
+  },
+  {
+    id: 'workshops',
+    en: 'Workshops & Play',
+    ar: 'الورش والتجارب',
+    titleEn: 'Hands-On Explorer',
+    titleAr: 'مستكشف بالتجربة',
+    vec: { monumentality: 0.48, artisticDetail: 0.72, mystery: 0.65, humanStories: 0.92, powerRoyalty: 0.45, engineeringInnovation: 0.7 },
+  },
+  {
+    id: 'artFood',
+    en: 'Art & Food',
+    ar: 'الفن والمطاعم',
+    titleEn: 'Art & Culture Lover',
+    titleAr: 'محب الفن والثقافة',
+    vec: { monumentality: 0.55, artisticDetail: 0.92, mystery: 0.5, humanStories: 0.86, powerRoyalty: 0.55, engineeringInnovation: 0.48 },
+  },
+];
+
+function defaultDraftsFor(group: QuickGroup, isAr: boolean): QuickMemberDraft[] {
+  if (group === 'family') {
+    return [
+      { id: 'm1', name: isAr ? 'الأب / الأم' : 'Parent', ageGroup: 'adult', interest: 'architecture' },
+      { id: 'm2', name: isAr ? 'الشريك' : 'Partner', ageGroup: 'adult', interest: 'royalty' },
+      { id: 'm3', name: isAr ? 'الطفل (٨)' : 'Child (8)', ageGroup: 'child', interest: 'workshops' },
+    ];
+  }
+  return [
+    { id: 'm1', name: isAr ? 'أنت' : 'You', ageGroup: 'adult', interest: 'architecture' },
+    { id: 'm2', name: isAr ? 'صديقك' : 'Friend', ageGroup: 'adult', interest: 'mysteries' },
+  ];
+}
 
 const ARRIVAL_OPTIONS: {
   id: ArrivalTransportId;
@@ -187,6 +262,7 @@ export default function Home() {
   const [transportId, setTransportId] = useState<ArrivalTransportId>('uber');
   const [driverCopied, setDriverCopied] = useState(false);
   const [quickGroup, setQuickGroup] = useState<QuickGroup>('solo');
+  const [groupDrafts, setGroupDrafts] = useState<QuickMemberDraft[]>(() => defaultDraftsFor('family', false));
   const [quickMinutes, setQuickMinutes] = useState<number>(120);
   const [pairIdx, setPairIdx] = useState<number>(0);
   const [vector, setVector] = useState<DnaVector>({
@@ -217,53 +293,42 @@ export default function Home() {
 
   const launchJourney = (finalVec: DnaVector) => {
     const mode: 'solo' | 'group' = quickGroup === 'solo' ? 'solo' : 'group';
-    if (quickGroup === 'family') {
+    const hasChildMember = mode === 'group' && groupDrafts.some((m) => m.ageGroup === 'child');
+    if (quickGroup === 'family' || hasChildMember) {
       updatePrefs({ childFriendly: true });
     }
+
+    const blendWith = (base: DnaVector): DnaVector => ({
+      monumentality: Math.min(0.98, Math.max(0.15, base.monumentality * 0.65 + finalVec.monumentality * 0.35)),
+      artisticDetail: Math.min(0.98, Math.max(0.15, base.artisticDetail * 0.65 + finalVec.artisticDetail * 0.35)),
+      mystery: Math.min(0.98, Math.max(0.15, base.mystery * 0.65 + finalVec.mystery * 0.35)),
+      humanStories: Math.min(0.98, Math.max(0.15, base.humanStories * 0.65 + finalVec.humanStories * 0.35)),
+      powerRoyalty: Math.min(0.98, Math.max(0.15, base.powerRoyalty * 0.65 + finalVec.powerRoyalty * 0.35)),
+      engineeringInnovation: Math.min(0.98, Math.max(0.15, base.engineeringInnovation * 0.65 + finalVec.engineeringInnovation * 0.35)),
+    });
+
     const members =
-      quickGroup === 'family'
-        ? [
+      mode === 'group'
+        ? groupDrafts.map((draft, idx) => {
+            const spec = MEMBER_INTERESTS.find((i) => i.id === draft.interest) ?? MEMBER_INTERESTS[0];
+            const fallbackName = isAr ? `زائر ${idx + 1}` : `Guest ${idx + 1}`;
+            return {
+              name: draft.name.trim() || fallbackName,
+              ageGroup: draft.ageGroup,
+              profileId: null,
+              vector: blendWith(spec.vec),
+              title: isAr ? spec.titleAr : spec.titleEn,
+            };
+          })
+        : [
             {
-              name: isAr ? 'الوالد' : 'Parent',
+              name: isAr ? 'أنت' : 'You',
               ageGroup: 'adult' as const,
               profileId: null,
               vector: finalVec,
-              title: 'Family Guide',
+              title: isAr ? 'مستكشف' : 'Explorer',
             },
-            {
-              name: isAr ? 'المستكشف الصغير' : 'Young Explorer',
-              ageGroup: 'child' as const,
-              profileId: null,
-              vector: { ...finalVec, humanStories: Math.min(0.95, finalVec.humanStories + 0.15) },
-              title: 'Young Explorer',
-            },
-          ]
-        : quickGroup === 'adults'
-          ? [
-              {
-                name: isAr ? 'أنت' : 'You',
-                ageGroup: 'adult' as const,
-                profileId: null,
-                vector: finalVec,
-                title: 'Explorer',
-              },
-              {
-                name: isAr ? 'صديقك' : 'Friend',
-                ageGroup: 'adult' as const,
-                profileId: null,
-                vector: { ...finalVec, artisticDetail: Math.min(0.95, finalVec.artisticDetail + 0.12) },
-                title: 'Companion',
-              },
-            ]
-          : [
-              {
-                name: isAr ? 'أنت' : 'You',
-                ageGroup: 'adult' as const,
-                profileId: null,
-                vector: finalVec,
-                title: 'Explorer',
-              },
-            ];
+          ];
 
     setSession({
       mode,
@@ -275,7 +340,7 @@ export default function Home() {
       groupOption: quickGroup === 'family' ? 'family' : quickGroup === 'adults' ? 'friends' : 'solo',
       visitorContext: {
         companionType: quickGroup === 'family' ? 'family_with_kids' : quickGroup === 'adults' ? 'friends' : 'solo',
-        withChildren: quickGroup === 'family',
+        withChildren: quickGroup === 'family' || hasChildMember,
         language: lang,
       },
     });
@@ -291,13 +356,13 @@ export default function Home() {
           previousVisits: 0,
           accessibility: {
             ...accessibilityPayload,
-            childFriendly: quickGroup === 'family' ? true : accessibilityPayload.childFriendly,
+            childFriendly: quickGroup === 'family' || hasChildMember ? true : accessibilityPayload.childFriendly,
           },
           includeDining: true,
-          visitMode: quickGroup === 'family' ? 'family_kids' : 'first_time_highlights',
+          visitMode: quickGroup === 'family' || hasChildMember ? 'family_kids' : 'first_time_highlights',
           visitorContext: {
             companionType: quickGroup === 'family' ? 'family_with_kids' : quickGroup === 'adults' ? 'friends' : 'solo',
-            withChildren: quickGroup === 'family',
+            withChildren: quickGroup === 'family' || hasChildMember,
             language: lang,
           },
         },
@@ -562,7 +627,12 @@ export default function Home() {
                           <button
                             key={g.id}
                             type="button"
-                            onClick={() => setQuickGroup(g.id)}
+                            onClick={() => {
+                              setQuickGroup(g.id);
+                              if (g.id !== 'solo') {
+                                setGroupDrafts(defaultDraftsFor(g.id, isAr));
+                              }
+                            }}
                             data-testid={`button-quick-${g.id}`}
                             className={cn(
                               'rounded-2xl py-4 px-2 text-sm font-semibold border flex flex-col items-center gap-2 transition-all active:scale-95',
@@ -577,6 +647,133 @@ export default function Home() {
                         );
                       })}
                     </div>
+
+                    {/* LIGHTWEIGHT "WHO'S COMING?" GROUP BUILDER (Groups Only — Hidden for Solo!) */}
+                    <AnimatePresence initial={false}>
+                      {quickGroup !== 'solo' && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="overflow-hidden"
+                          data-testid="card-group-builder"
+                        >
+                          <div className="rounded-2xl bg-[#0B0D12]/80 border border-[#D4AF37]/30 p-3.5 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold text-[#F2D06B] flex items-center gap-1.5">
+                                <Users className="h-3.5 w-3.5" />
+                                {t('ux.whosComing')}
+                              </span>
+                              {groupDrafts.length < 4 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextIdx = groupDrafts.length + 1;
+                                    const nextInterest = MEMBER_INTERESTS[(nextIdx - 1) % MEMBER_INTERESTS.length].id;
+                                    setGroupDrafts((prev) => [
+                                      ...prev,
+                                      {
+                                        id: `m-${Date.now()}`,
+                                        name: isAr ? `زائر ${nextIdx}` : `Guest ${nextIdx}`,
+                                        ageGroup: 'adult',
+                                        interest: nextInterest,
+                                      },
+                                    ]);
+                                  }}
+                                  data-testid="button-add-group-person"
+                                  className="inline-flex items-center gap-1 rounded-full bg-white/10 hover:bg-white/20 px-2.5 py-1 text-[11px] font-medium text-[#F2D06B] transition-colors"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  <span>{t('ux.addPerson').replace(/^\+\s*/, '')}</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="space-y-2">
+                              {groupDrafts.map((member, idx) => (
+                                <div
+                                  key={member.id}
+                                  data-testid={`group-member-row-${idx}`}
+                                  className="rounded-xl bg-white/[0.04] border border-white/10 p-2.5 space-y-2"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="text"
+                                      value={member.name}
+                                      onChange={(e) =>
+                                        setGroupDrafts((prev) =>
+                                          prev.map((m) => (m.id === member.id ? { ...m, name: e.target.value } : m))
+                                        )
+                                      }
+                                      placeholder={isAr ? `الاسم ${idx + 1}` : `Name ${idx + 1}`}
+                                      aria-label={isAr ? 'الاسم' : 'Member name'}
+                                      className="flex-1 min-w-0 rounded-lg bg-[#0B0D12] border border-white/15 px-2.5 py-1 text-xs text-[#F6F1E7] focus:outline-none focus:border-[#D4AF37]"
+                                    />
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {(['adult', 'teen', 'child'] as const).map((ag) => (
+                                        <button
+                                          key={ag}
+                                          type="button"
+                                          onClick={() =>
+                                            setGroupDrafts((prev) =>
+                                              prev.map((m) => (m.id === member.id ? { ...m, ageGroup: ag } : m))
+                                            )
+                                          }
+                                          className={cn(
+                                            'rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors',
+                                            member.ageGroup === ag
+                                              ? 'bg-[#D4AF37] text-[#0B0D12] border-[#F2D06B]'
+                                              : 'bg-transparent text-[#F6F1E7]/70 border-white/15 hover:border-white/30'
+                                          )}
+                                        >
+                                          {ag === 'adult' ? t('ux.ageAdult') : ag === 'teen' ? t('ux.ageTeen') : t('ux.ageChild')}
+                                        </button>
+                                      ))}
+                                    </div>
+                                    {groupDrafts.length > 2 && (
+                                      <button
+                                        type="button"
+                                        aria-label="Remove person"
+                                        onClick={() =>
+                                          setGroupDrafts((prev) => prev.filter((m) => m.id !== member.id))
+                                        }
+                                        className="p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10"
+                                      >
+                                        <X className="h-3.5 w-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap gap-1">
+                                    {MEMBER_INTERESTS.map((intr) => {
+                                      const picked = member.interest === intr.id;
+                                      return (
+                                        <button
+                                          key={intr.id}
+                                          type="button"
+                                          onClick={() =>
+                                            setGroupDrafts((prev) =>
+                                              prev.map((m) => (m.id === member.id ? { ...m, interest: intr.id } : m))
+                                            )
+                                          }
+                                          className={cn(
+                                            'rounded-full px-2.5 py-0.5 text-[10px] font-medium border transition-colors',
+                                            picked
+                                              ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A]'
+                                              : 'bg-white/[0.03] text-[#F6F1E7]/75 border-white/10 hover:border-[#D4AF37]/40'
+                                          )}
+                                        >
+                                          {isAr ? intr.ar : intr.en}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
 
                     <div className="grid grid-cols-3 gap-2.5">
                       {DURATION_OPTIONS.map((d) => {

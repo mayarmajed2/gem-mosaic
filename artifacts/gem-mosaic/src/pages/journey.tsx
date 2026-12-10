@@ -121,6 +121,7 @@ export default function JourneyPage() {
   const [aiExplainOpen, setAiExplainOpen] = useState(false);
   const [demoStepConsumed, setDemoStepConsumed] = useState(false);
   const [gatePickerOpen, setGatePickerOpen] = useState(false);
+  const [harmonySheetOpen, setHarmonySheetOpen] = useState(false);
   const [gateSwitching, setGateSwitching] = useState(false);
   const replan = useReplanJourney();
   const quickInteract = useInteractWithStop();
@@ -542,33 +543,20 @@ export default function JourneyPage() {
               {journey.narrativeThread.title}
             </h1>
           </div>
-          {(() => {
-            const topKey = topDim(journey.evolvedVector);
-            const pct = Math.round((journey.evolvedVector[topKey] ?? 0.5) * 100);
+          {isGroup && (() => {
+            const harmonyPct = Math.round(
+              journey.fairnessHarmonyIndex * (journey.fairnessHarmonyIndex <= 1 ? 100 : 1)
+            );
             return (
-              <div
-                data-testid="living-dna-reaction-bar"
-                className={cn(
-                  'shrink-0 rounded-xl bg-white/[0.04] border px-3 py-1.5 text-end transition-all',
-                  dnaShift ? 'border-[#F2D06B] shadow-[0_0_16px_rgba(242,208,107,0.35)]' : 'border-amber-200/15'
-                )}
+              <button
+                type="button"
+                onClick={() => setHarmonySheetOpen(true)}
+                data-testid="button-group-harmony-pill"
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/60 px-3 py-1.5 text-xs font-semibold text-[#F2D06B] shadow-[0_0_18px_rgba(212,175,55,0.22)] transition-all active:scale-95"
               >
-                <div className="text-[9px] font-mono uppercase tracking-wider text-[#F2D06B] flex items-center justify-end gap-1">
-                  <Activity className={cn('h-3 w-3', dnaShift && 'animate-pulse')} />
-                  <span>{t('lm.liveDnaBar')}</span>
-                </div>
-                <div className="text-xs font-semibold text-[#F7F3EA] mt-0.5">
-                  {pct}% {topKey.replace(/([A-Z])/g, ' $1').trim()}
-                </div>
-                <div className="mt-1 h-1 w-24 rounded-full bg-white/10 overflow-hidden">
-                  <motion.div
-                    initial={false}
-                    animate={{ width: `${pct}%` }}
-                    transition={{ type: 'spring', stiffness: 180, damping: 22 }}
-                    className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B]"
-                  />
-                </div>
-              </div>
+                <Sparkles className="h-3.5 w-3.5 text-[#F2D06B]" />
+                <span>{t('ux.groupHarmonyPill', { pct: harmonyPct })}</span>
+              </button>
             );
           })()}
         </div>
@@ -964,6 +952,122 @@ export default function JourneyPage() {
         onClose={() => setJuryModalOpen(false)}
         activeScenarioId={activeJuryMeta?.scenarioId ?? null}
       />
+
+      {/* CLEAN HUMAN-FRIENDLY GROUP HARMONY SHEET (Groups Only) */}
+      <AnimatePresence>
+        {isGroup && harmonySheetOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setHarmonySheetOpen(false)}
+            data-testid="sheet-group-harmony"
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          >
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 280, damping: 30 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#0E121B]/98 backdrop-blur-2xl border-t sm:border border-[#D4AF37]/40 shadow-2xl p-6 pb-8 max-h-[82dvh] overflow-y-auto dark-scroll text-[#F6F1E7] space-y-5"
+            >
+              <div className="w-10 h-1 rounded-full bg-white/20 mx-auto sm:hidden" />
+
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2D06B]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>
+                      {t('ux.groupHarmonyPill', {
+                        pct: Math.round(
+                          journey.fairnessHarmonyIndex * (journey.fairnessHarmonyIndex <= 1 ? 100 : 1)
+                        ),
+                      })}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-2xl text-[#F6F1E7] mt-1">{t('ux.groupHarmonyTitle')}</h3>
+                  <p className="text-xs text-[#F6F1E7]/70 mt-1">{t('ux.groupHarmonySubtitle')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHarmonySheetOpen(false)}
+                  aria-label="Close"
+                  className="p-2 rounded-full hover:bg-white/10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {journey.members.map((member, mIdx) => {
+                  const fairnessRow = journey.fairnessScores.find((f) => f.memberName === member.name);
+                  const rawSat =
+                    fairnessRow?.satisfactionScore ??
+                    journey.fairnessHarmonyIndex ??
+                    0.92;
+                  const pct = Math.max(70, Math.min(99, Math.round(rawSat <= 1 ? rawSat * 100 : rawSat)));
+
+                  const memberStops = journey.stops
+                    .filter(
+                      (js) =>
+                        js.assignedToMember === member.name ||
+                        js.memberPerspectives.some((p) => p.memberName === member.name)
+                    )
+                    .slice(0, 2);
+                  const fallbackStops =
+                    memberStops.length > 0
+                      ? memberStops
+                      : journey.stops.slice(mIdx % Math.max(1, journey.stops.length), (mIdx % Math.max(1, journey.stops.length)) + 2);
+                  const stopNames = fallbackStops
+                    .map((js) => (lang === 'ar' ? js.stop.arabicName : js.stop.name))
+                    .join(lang === 'ar' ? '، ' : ' & ');
+
+                  return (
+                    <div
+                      key={member.name}
+                      data-testid={`harmony-member-${member.name}`}
+                      className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-sm text-[#F6F1E7] truncate">{member.name}</span>
+                          {member.ageGroup && (
+                            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-[#F6F1E7]/75">
+                              {member.ageGroup === 'child'
+                                ? t('ux.ageChild')
+                                : member.ageGroup === 'teen'
+                                  ? t('ux.ageTeen')
+                                  : t('ux.ageAdult')}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-sm font-bold text-[#F2D06B]">{pct}%</span>
+                      </div>
+
+                      <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#E87722] to-[#F2D06B]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+
+                      {stopNames && (
+                        <p className="text-xs text-[#F6F1E7]/75 leading-relaxed">
+                          <span className="text-[#F2D06B]/90 font-medium">
+                            {t('ux.pickedForMember', { name: member.name })}{' '}
+                          </span>
+                          {stopNames}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* CLEAN 4-TAB BOTTOM NAVIGATION: Now | Map | My Prism | Comfort */}
       <nav
