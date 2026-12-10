@@ -109,11 +109,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const { t, lang } = useI18n();
   const { setDrawerOpen, activeCount } = useComfort();
   return (
-    <div className={cn('min-h-[100dvh] flex flex-col bg-[#0B0D12] text-[#F6F1E7]', lang === 'ar' && 'font-ar')}>
+    <div className={cn('min-h-[100dvh] flex flex-col bg-[#141719] text-[#E8DDC8]', lang === 'ar' && 'font-ar')}>
       <a href="#main-content" className="skip-to-content">
         {t('a11y.skipToMain')}
       </a>
-      <header className="sticky top-0 z-40 no-print border-b border-[#C8A25A]/15 bg-[#0B0D12]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 no-print border-b border-[#C9A45C]/18 bg-[#141719]/88 backdrop-blur-xl">
         <div className="mx-auto max-w-6xl px-4 md:px-5 h-16 flex items-center justify-between gap-2.5">
           <Logo />
           <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">

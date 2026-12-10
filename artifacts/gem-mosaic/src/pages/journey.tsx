@@ -470,7 +470,7 @@ export default function JourneyPage() {
   }, [dnaShift]);
 
   return (
-    <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-32">
+    <div className="mx-auto max-w-6xl px-4 md:px-6 py-5 pb-32">
       {/* Offline Mode Banner when browsing cached journey without signal */}
       {isOfflineView && (
         <div
@@ -628,56 +628,115 @@ export default function JourneyPage() {
                     )
                   : null;
                 return (
-                  <ContextualJourneyStage
-                    phase={resolvedPhase}
-                    journey={journey}
-                    currentStop={currentStop}
-                    nextStop={nextStop}
-                    justCompletedStop={justCompletedStop}
-                    doneCount={done}
-                    totalStops={stops.length}
-                    livingWhisper={livingWhisper}
-                    replanNotice={note}
-                    detourSummary={
-                      detourDeal
-                        ? {
-                            congestedName: lang === 'ar' ? detourDeal.congestedStopArabicName : detourDeal.congestedStopName,
-                            waitMinutes: detourDeal.currentWaitMinutes,
-                            detourName: lang === 'ar' ? detourDeal.detourStop.arabicName : detourDeal.detourStop.name,
-                            minutesSaved: detourDeal.minutesSaved,
-                            hook: lang === 'ar' ? detourDeal.bonusHookAr : detourDeal.bonusHookEn,
+                  <div className="grid lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-8">
+                      <ContextualJourneyStage
+                        phase={resolvedPhase}
+                        journey={journey}
+                        currentStop={currentStop}
+                        nextStop={nextStop}
+                        justCompletedStop={justCompletedStop}
+                        doneCount={done}
+                        totalStops={stops.length}
+                        livingWhisper={livingWhisper}
+                        replanNotice={note}
+                        detourSummary={
+                          detourDeal
+                            ? {
+                                congestedName: lang === 'ar' ? detourDeal.congestedStopArabicName : detourDeal.congestedStopName,
+                                waitMinutes: detourDeal.currentWaitMinutes,
+                                detourName: lang === 'ar' ? detourDeal.detourStop.arabicName : detourDeal.detourStop.name,
+                                minutesSaved: detourDeal.minutesSaved,
+                                hook: lang === 'ar' ? detourDeal.bonusHookAr : detourDeal.bonusHookEn,
+                              }
+                            : null
+                        }
+                        busy={quickInteract.isPending || replan.isPending || livingBusy}
+                        onArrive={() => setManualPhase('arrival')}
+                        onBeginDiscovery={() => {
+                          setManualPhase('discovery');
+                          stampCurrentLookUp();
+                        }}
+                        onCompleteDiscovery={completeCurrentAndAdvance}
+                        onContinueToNext={() => {
+                          setJustCompletedStop(null);
+                          setManualPhase('walking');
+                        }}
+                        onOpenMap={() => { setView('map'); setAutoStartMapNav(true); }}
+                        onOpenComfort={() => setComfortActive(true)}
+                        onCloseComfort={() => setComfortActive(false)}
+                        onReplanTrigger={(trigger) => {
+                          if (trigger === 'avoid_crowds') {
+                            void handlePreviewDetour();
+                          } else {
+                            doReplan(trigger);
                           }
-                        : null
-                    }
-                    busy={quickInteract.isPending || replan.isPending || livingBusy}
-                    onArrive={() => setManualPhase('arrival')}
-                    onBeginDiscovery={() => {
-                      setManualPhase('discovery');
-                      stampCurrentLookUp();
-                    }}
-                    onCompleteDiscovery={completeCurrentAndAdvance}
-                    onContinueToNext={() => {
-                      setJustCompletedStop(null);
-                      setManualPhase('walking');
-                    }}
-                    onOpenMap={() => { setView('map'); setAutoStartMapNav(true); }}
-                    onOpenComfort={() => setComfortActive(true)}
-                    onCloseComfort={() => setComfortActive(false)}
-                    onReplanTrigger={(trigger) => {
-                      if (trigger === 'avoid_crowds') {
-                        void handlePreviewDetour();
-                      } else {
-                        doReplan(trigger);
-                      }
-                    }}
-                    onOpenAccessibilityDrawer={() => setComfortOpen(true)}
-                    onAcceptDetour={() => void handleAcceptDetour()}
-                    onDismissDetour={() => setDetourDeal(null)}
-                    onDismissReplan={() => setNote(null)}
-                    onFascinated={(sid) => void handleMutateDna(sid, 'amazed')}
-                    onDeepDive={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
-                    onUndoWhisper={() => void handleUndoDnaShift()}
-                  />
+                        }}
+                        onOpenAccessibilityDrawer={() => setComfortOpen(true)}
+                        onAcceptDetour={() => void handleAcceptDetour()}
+                        onDismissDetour={() => setDetourDeal(null)}
+                        onDismissReplan={() => setNote(null)}
+                        onFascinated={(sid) => void handleMutateDna(sid, 'amazed')}
+                        onDeepDive={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
+                        onUndoWhisper={() => void handleUndoDnaShift()}
+                      />
+                    </div>
+
+                    {/* Desktop Architectural Route Progression Rail */}
+                    <aside className="hidden lg:block lg:col-span-4 rounded-3xl bg-[#191D20] border border-[#C9A45C]/22 p-5 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#C9A45C]">
+                          {lang === 'ar' ? 'تسلسل محطاتك' : 'Your Living Trail'}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#B49A76]">
+                          ~{remainingMinutes} {lang === 'ar' ? 'د' : 'min'}
+                        </span>
+                      </div>
+                      <ol className="space-y-2">
+                        {stops.map((s, idx) => {
+                          const isCurrent = currentStop?.stopId === s.stopId;
+                          const isDone = s.status === 'completed';
+                          return (
+                            <li key={s.stopId}>
+                              <button
+                                type="button"
+                                onClick={() => setOpenStop(s.stopId)}
+                                className={cn(
+                                  'w-full flex items-center gap-3 rounded-2xl p-2.5 text-start border transition-all',
+                                  isCurrent
+                                    ? 'bg-[#C9A45C]/14 border-[#C9A45C]/60'
+                                    : isDone
+                                      ? 'bg-emerald-500/8 border-emerald-500/25 opacity-80'
+                                      : 'bg-white/[0.02] border-white/8 hover:border-[#C9A45C]/35',
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-mono font-bold',
+                                    isDone
+                                      ? 'bg-emerald-500/20 text-emerald-300'
+                                      : isCurrent
+                                        ? 'bg-[#C9A45C] text-[#141719]'
+                                        : 'bg-white/8 text-[#B49A76]',
+                                  )}
+                                >
+                                  {isDone ? <Check className="h-3.5 w-3.5" /> : idx + 1}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-xs font-semibold text-[#E8DDC8]">
+                                    {lang === 'ar' ? s.stop.arabicName || s.stop.name : s.stop.name}
+                                  </div>
+                                  <div className="text-[10px] text-[#B49A76]">
+                                    {s.walkingMinutesFromPrev}m · {s.stop.zone}
+                                  </div>
+                                </div>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </aside>
+                  </div>
                 );
               })()}
             </motion.div>

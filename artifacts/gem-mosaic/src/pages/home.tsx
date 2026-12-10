@@ -6,27 +6,17 @@ import {
   ArrowLeft,
   User,
   Users,
-  Baby,
   Compass,
   Sparkles,
-  Car,
-  Bus,
-  Utensils,
-  Crown,
-  Copy,
-  Check,
-  Navigation,
   Ticket,
   Plus,
   X,
+  Clock,
 } from 'lucide-react';
 import { useGenerateJourney } from '@workspace/api-client-react';
-import type { DnaVector } from '@workspace/api-client-react';
+import type { DnaVector, Journey } from '@workspace/api-client-react';
 import { cacheJourney, DIMS, setSession } from '@/lib/gem';
-import {
-  resolveFrontendGate,
-  type AccessGateId,
-} from '@/lib/accessGates';
+import { resolveFrontendGate } from '@/lib/accessGates';
 import { useI18n } from '@/lib/i18n';
 import { useComfort } from '@/lib/comfort';
 import { cn } from '@/lib/utils';
@@ -40,18 +30,19 @@ import {
   type VisualVoteMap,
 } from '@/lib/visual-voting';
 import { parseTicketEntryParams } from '@/lib/journey-state';
+import { ArrivalMapStage, ARRIVAL_OPTIONS, type ArrivalTransportId } from '@/components/arrival-map-stage';
 import { MosaicTogetherVoting } from '@/components/mosaic-together-voting';
+import { MosaicAssemblyReveal } from '@/components/mosaic-assembly-reveal';
 
 type QuickGroup = 'solo' | 'family' | 'adults';
-type ArrivalTransportId = 'uber' | 'car' | 'bus' | 'dining' | 'vip';
 
 function defaultDraftsFor(group: QuickGroup, isAr: boolean): VotingMember[] {
   if (group === 'family') {
     return [
-      { id: 'm1', name: isAr ? 'الأب / الأم' : 'John', ageGroup: 'adult', avatarId: VOTING_AVATARS[0].id },
-      { id: 'm2', name: isAr ? 'الشريك' : 'Sarah', ageGroup: 'adult', avatarId: VOTING_AVATARS[1].id },
-      { id: 'm3', name: isAr ? 'الطفل ١' : 'Adam', ageGroup: 'child', avatarId: VOTING_AVATARS[2].id },
-      { id: 'm4', name: isAr ? 'الطفل ٢' : 'Emma', ageGroup: 'child', avatarId: VOTING_AVATARS[3].id },
+      { id: 'm1', name: isAr ? 'جون' : 'John', ageGroup: 'adult', avatarId: VOTING_AVATARS[0].id },
+      { id: 'm2', name: isAr ? 'سارة' : 'Sarah', ageGroup: 'adult', avatarId: VOTING_AVATARS[1].id },
+      { id: 'm3', name: isAr ? 'آدم' : 'Adam', ageGroup: 'child', avatarId: VOTING_AVATARS[2].id },
+      { id: 'm4', name: isAr ? 'إيما' : 'Emma', ageGroup: 'child', avatarId: VOTING_AVATARS[3].id },
     ];
   }
   return [
@@ -59,68 +50,6 @@ function defaultDraftsFor(group: QuickGroup, isAr: boolean): VotingMember[] {
     { id: 'm2', name: isAr ? 'صديقك' : 'Friend', ageGroup: 'adult', avatarId: VOTING_AVATARS[1].id },
   ];
 }
-
-const ARRIVAL_OPTIONS: {
-  id: ArrivalTransportId;
-  gateId: AccessGateId;
-  labelEn: string;
-  labelAr: string;
-  noteEn: string;
-  noteAr: string;
-  driverEn: string;
-  driverAr: string;
-}[] = [
-  {
-    id: 'uber',
-    gateId: 'gate-2',
-    labelEn: 'Uber',
-    labelAr: 'أوبر',
-    noteEn: 'saves ~12 min walking',
-    noteAr: 'توفّر ~١٢ دقيقة مشياً',
-    driverEn: 'Drop-off: Grand Egyptian Museum — Gate 2 (Uber & Visitor Drop-off)',
-    driverAr: 'نقطة النزول: المتحف المصري الكبير — بوابة ٢ (أوبر وتوصيل الزوار)',
-  },
-  {
-    id: 'car',
-    gateId: 'gate-3-4',
-    labelEn: 'My Car',
-    labelAr: 'سيارتي',
-    noteEn: 'East visitor parking (P1)',
-    noteAr: 'موقف الزوار الشرقي (P1)',
-    driverEn: 'Parking: Grand Egyptian Museum — Gates 3 & 4 (EGOTH 1 / P1)',
-    driverAr: 'الموقف: المتحف المصري الكبير — بوابتي ٣ و٤ (موقف إيجوث ١)',
-  },
-  {
-    id: 'bus',
-    gateId: 'zone-10',
-    labelEn: 'Tour Bus',
-    labelAr: 'حافلة سياحية',
-    noteEn: 'direct via The Village & Glass Court',
-    noteAr: 'مباشرة عبر القرية والساحة الزجاجية',
-    driverEn: 'Coach Drop-off: Grand Egyptian Museum — Zone 10 (Bus Pick-up / The Village)',
-    driverAr: 'الحافلات: المتحف المصري الكبير — منطقة ١٠ (الحافلات والقرية)',
-  },
-  {
-    id: 'dining',
-    gateId: 'gate-7',
-    labelEn: 'Dining / Evening',
-    labelAr: 'المطاعم / المساء',
-    noteEn: '2 min to Giza-view Fine Dining',
-    noteAr: 'دقيقتان إلى المطاعم بإطلالة الجيزة',
-    driverEn: 'Drop-off: Grand Egyptian Museum — Gate 7 (Fine Dining South Access)',
-    driverAr: 'نقطة النزول: المتحف المصري الكبير — بوابة ٧ (مدخل المطاعم الجنوبي)',
-  },
-  {
-    id: 'vip',
-    gateId: 'gate-9',
-    labelEn: 'Event / VIP',
-    labelAr: 'فعالية / VIP',
-    noteEn: 'Art Cairo, GEM Talks & RiseUp',
-    noteAr: 'آرت كايرو وحوارات المتحف ورايز أب',
-    driverEn: 'Drop-off: Grand Egyptian Museum — Gate 9 (VIP & Events Entrance)',
-    driverAr: 'نقطة النزول: المتحف المصري الكبير — بوابة ٩ (الفعاليات وكبار الشخصيات)',
-  },
-];
 
 const DURATION_OPTIONS = [
   { minutes: 120, en: '2 Hours', ar: 'ساعتان' },
@@ -130,68 +59,77 @@ const DURATION_OPTIONS = [
 
 interface VisualPair {
   id: string;
+  promptEn: string;
+  promptAr: string;
   left: { titleEn: string; titleAr: string; img: string; boost: Partial<DnaVector> };
   right: { titleEn: string; titleAr: string; img: string; boost: Partial<DnaVector> };
 }
 
-/** 4 fast, uncluttered visual pair cards — zero jargon! */
 const QUICK_VISUAL_PAIRS: VisualPair[] = [
   {
     id: 'scale-vs-detail',
+    promptEn: 'What pulls your gaze first?',
+    promptAr: 'ما الذي يخطف عينيك أولاً؟',
     left: {
-      titleEn: 'Towering Statues',
-      titleAr: 'تماثيل شاهقة',
+      titleEn: 'Towering Granite Colossi',
+      titleAr: 'تماثيل جرانيتية شاهقة',
       img: 'images/stop-grand-hall-ramses.png',
       boost: { monumentality: 0.24, powerRoyalty: 0.14 },
     },
     right: {
-      titleEn: 'Intricate Gold Craft',
-      titleAr: 'تفاصيل ذهبية دقيقة',
+      titleEn: 'Millimeter-Fine Gold & Lapis',
+      titleAr: 'نقوش الذهب واللازورد الدقيقة',
       img: 'images/stop-tutankhamun.png',
       boost: { artisticDetail: 0.24, powerRoyalty: 0.14 },
     },
   },
   {
     id: 'engineering-vs-human',
+    promptEn: 'Which story would you rather uncover?',
+    promptAr: 'أي حكاية تفضل اكتشافها؟',
     left: {
-      titleEn: 'Ancient Engineering',
-      titleAr: 'عبقرية الهندسة',
+      titleEn: '43m Ship Built Without Nails',
+      titleAr: 'سفينة عملاقة بدون مسامير',
       img: 'images/stop-khufu-boat.png',
       boost: { engineeringInnovation: 0.26, monumentality: 0.1 },
     },
     right: {
-      titleEn: 'Everyday Life & Letters',
-      titleAr: 'حياة الناس اليومية',
+      titleEn: 'Everyday Letters & Sketches',
+      titleAr: 'رسائل ورسومات الحياة اليومية',
       img: 'images/stop-daily-life.png',
       boost: { humanStories: 0.26, artisticDetail: 0.1 },
     },
   },
   {
     id: 'mystery-vs-views',
+    promptEn: 'Where do you want to linger?',
+    promptAr: 'أين تحب أن تطيل الوقوف؟',
     left: {
-      titleEn: 'Hidden Tombs & Secrets',
-      titleAr: 'أسرار المقابر والرموز',
+      titleEn: 'Afterlife Games & Hidden Spells',
+      titleAr: 'أسرار المقابر ولعبة السنت',
       img: 'images/stop-senet-mystery.png',
       boost: { mystery: 0.26, artisticDetail: 0.1 },
     },
     right: {
-      titleEn: 'Pyramids & Open Views',
-      titleAr: 'إطلالة الأهرامات',
+      titleEn: 'Open Horizon Facing the Pyramids',
+      titleAr: 'إطلالة بانورامية على الأهرامات',
       img: 'images/stop-giza-window.png',
       boost: { monumentality: 0.22, humanStories: 0.12 },
     },
   },
   {
     id: 'hands-on-vs-science',
+    promptEn: 'How do you like to connect with the past?',
+    promptAr: 'كيف تحب أن تتواصل مع الماضي؟',
     left: {
-      titleEn: 'Hands-On & Stories',
-      titleAr: 'تجارب وورش حية',
+      titleEn: 'Hands-On Craft & Living Stories',
+      titleAr: 'ورش وتجارب تفاعلية حية',
       img: 'images/stop-children-museum.png',
       boost: { humanStories: 0.22, artisticDetail: 0.14 },
     },
     right: {
-      titleEn: 'Live Conservation Labs',
-      titleAr: 'معامل الترميم الحية',
+      titleEn: 'Lasers & Conservation Science',
+      titleAr: 'معامل الترميم والعلوم الحديثة',
       img: 'images/stop-conservation-window.png',
       boost: { engineeringInnovation: 0.24, mystery: 0.12 },
     },
@@ -216,8 +154,8 @@ export default function Home() {
   const heroImageY = useTransform(scrollYProgress, [0, 1], ['0%', prefersReducedMotion ? '0%' : '18%']);
   const heroImageScale = useTransform(scrollYProgress, [0, 1], [1.03, prefersReducedMotion ? 1.03 : 1.12]);
 
-  // 0 = Cinematic Museum Entrance, 1 = Arrival Gate, 2 = Solo or Group, 3 = Visual DNA / Mosaic Together
-  const [wizardStep, setWizardStep] = useState<0 | 1 | 2 | 3>(0);
+  // 0 = Hero, 1 = Interactive Arrival Map, 2 = Solo vs Together Portals, 3 = Visual DNA / Mosaic Together, 4 = Tangible Mosaic Assembly
+  const [wizardStep, setWizardStep] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [transportId, setTransportId] = useState<ArrivalTransportId>('uber');
   const [driverCopied, setDriverCopied] = useState(false);
   const [quickGroup, setQuickGroup] = useState<QuickGroup>(() =>
@@ -231,6 +169,7 @@ export default function Home() {
   const [skippedCards, setSkippedCards] = useState<string[]>(() => persistedVoting?.skippedCardIds ?? []);
   const [quickMinutes, setQuickMinutes] = useState<number>(120);
   const [pairIdx, setPairIdx] = useState<number>(0);
+  const [assembledJourney, setAssembledJourney] = useState<Journey | null>(null);
   const [vector, setVector] = useState<DnaVector>({
     monumentality: 0.5,
     artisticDetail: 0.5,
@@ -242,9 +181,24 @@ export default function Home() {
 
   const selectedTransport = useMemo(
     () => ARRIVAL_OPTIONS.find((o) => o.id === transportId) ?? ARRIVAL_OPTIONS[0],
-    [transportId]
+    [transportId],
   );
   const selectedGate = useMemo(() => resolveFrontendGate(selectedTransport.gateId), [selectedTransport]);
+
+  // Dynamic ambient backdrop responds to the active stage & visitor selection
+  const ambientBackdrop = useMemo(() => {
+    if (wizardStep === 1) return selectedTransport.ambientImage;
+    if (wizardStep === 2) {
+      return quickGroup === 'solo' ? 'images/stop-hanging-obelisk.png' : 'images/stop-khufu-boat.png';
+    }
+    if (wizardStep === 3) {
+      return quickGroup === 'solo'
+        ? QUICK_VISUAL_PAIRS[pairIdx % QUICK_VISUAL_PAIRS.length].left.img
+        : 'images/stop-grand-hall-ramses.png';
+    }
+    if (wizardStep === 4) return 'images/stop-giza-window.png';
+    return 'images/gem-aerial-hero.png';
+  }, [wizardStep, selectedTransport, quickGroup, pairIdx]);
 
   const copyDriverNote = () => {
     try {
@@ -259,7 +213,7 @@ export default function Home() {
   const launchJourney = (
     finalVec: DnaVector,
     votedMap?: VisualVoteMap,
-    votedSkipped: string[] = []
+    votedSkipped: string[] = [],
   ) => {
     const mode: 'solo' | 'group' = quickGroup === 'solo' ? 'solo' : 'group';
     const hasChildMember = mode === 'group' && groupDrafts.some((m) => m.ageGroup === 'child');
@@ -295,6 +249,9 @@ export default function Home() {
       },
     });
 
+    setAssembledJourney(null);
+    setWizardStep(4);
+
     gen.mutate(
       {
         data: {
@@ -320,17 +277,16 @@ export default function Home() {
       {
         onSuccess: (journey) => {
           cacheJourney(journey);
-          nav(`/journey/${journey.id}`);
+          setAssembledJourney(journey);
         },
         onError: () => {
           nav('/discover');
         },
-      }
+      },
     );
   };
 
   const isGroupWizard = quickGroup !== 'solo';
-  const totalStep3Turns = QUICK_VISUAL_PAIRS.length;
   const currentPair = QUICK_VISUAL_PAIRS[pairIdx % QUICK_VISUAL_PAIRS.length];
 
   const handleVisualPick = (boost: Partial<DnaVector>) => {
@@ -351,112 +307,136 @@ export default function Home() {
     }
   };
 
+  // Physical ticket scans inside the museum skip pre-arrival transport questions!
+  const skipArrivalForPhysicalTicket = ticketEntry.fromTicket && ticketEntry.ticketType === 'physical';
+
   return (
-    <div className="min-h-[calc(100dvh-64px)] bg-[#0B0D12] text-[#F6F1E7] flex flex-col">
-      {/* CINEMATIC MUSEUM ENTRANCE HERO OR FLUID 3-STEP ONBOARDING */}
+    <div className="min-h-[calc(100dvh-64px)] bg-[#141719] text-[#E8DDC8] flex flex-col">
       <section
         ref={heroRef}
-        className="relative min-h-[calc(100dvh-64px)] flex items-center justify-center px-5 py-12 md:py-16 overflow-hidden"
+        className="relative min-h-[calc(100dvh-64px)] flex flex-col justify-center px-4 sm:px-6 lg:px-10 py-10 md:py-14 overflow-hidden"
       >
+        {/* Dynamic Reactive Ambient Museum Backdrop */}
         <motion.div
-          style={{ y: heroImageY, scale: heroImageScale }}
+          style={wizardStep === 0 ? { y: heroImageY, scale: heroImageScale } : undefined}
           className="absolute inset-0 pointer-events-none"
         >
-          <img
-            src={`${import.meta.env.BASE_URL}images/gem-aerial-hero.png`}
-            alt="Grand Egyptian Museum facing the Pyramids of Giza"
-            className="h-full w-full object-cover opacity-45"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D12]/60 via-[#0B0D12]/68 to-[#0B0D12]" />
+          <AnimatePresence mode="sync">
+            <motion.img
+              key={ambientBackdrop}
+              src={`${import.meta.env.BASE_URL}${ambientBackdrop}`}
+              alt="Grand Egyptian Museum"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: wizardStep === 0 ? 0.44 : 0.22 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.7 }}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          </AnimatePresence>
+          <div className="absolute inset-0 bg-gradient-to-b from-[#141719]/75 via-[#141719]/72 to-[#141719]" />
         </motion.div>
 
-        {/* Subtle geometric GEM mosaic fragments inspired by the alabaster facade */}
-        {!prefersReducedMotion && (
-          <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-            <motion.svg
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.14, y: [0, -10, 0] }}
-              transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-              className="absolute top-12 end-[8%] w-40 h-40 text-[#C8A25A]"
-              viewBox="0 0 120 120"
-              fill="none"
+        {/* Subtle Architectural Stage Progress Bar (Steps 1-3) */}
+        {wizardStep >= 1 && wizardStep <= 3 && (
+          <div className="relative z-10 w-full max-w-5xl mx-auto mb-6 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                if (wizardStep === 3 && !isGroupWizard && pairIdx > 0) {
+                  setPairIdx(pairIdx - 1);
+                } else if (wizardStep === 2 && skipArrivalForPhysicalTicket) {
+                  setWizardStep(0);
+                } else {
+                  setWizardStep((wizardStep - 1) as 0 | 1 | 2);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#141719]/80 px-3.5 py-1.5 text-xs text-[#B49A76] hover:text-[#E8DDC8] hover:border-[#C9A45C]/45 transition-colors"
             >
-              <polygon points="60,8 112,102 8,102" stroke="currentColor" strokeWidth="1" />
-              <polygon points="60,34 86,82 34,82" stroke="currentColor" strokeWidth="0.7" fill="currentColor" fillOpacity="0.08" />
-            </motion.svg>
-            <motion.svg
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.1, y: [0, 12, 0] }}
-              transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
-              className="absolute bottom-20 start-[6%] w-32 h-32 text-[#C8A25A]"
-              viewBox="0 0 120 120"
-              fill="none"
-            >
-              <polygon points="60,12 108,98 12,98" stroke="currentColor" strokeWidth="1" />
-            </motion.svg>
+              <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+              <span>{isAr ? 'رجوع' : 'Back'}</span>
+            </button>
+
+            <div className="flex items-center gap-2" aria-label={`Step ${wizardStep} of 3`}>
+              {[1, 2, 3].map((n) => (
+                <span
+                  key={n}
+                  className={cn(
+                    'h-1.5 rounded-full transition-all duration-300',
+                    n === wizardStep ? 'w-10 bg-[#C9A45C]' : n < wizardStep ? 'w-4 bg-[#C9A45C]/55' : 'w-3 bg-white/15',
+                  )}
+                />
+              ))}
+            </div>
+
+            <span className="font-mono text-xs text-[#C9A45C]" dir="ltr">
+              0{wizardStep} / 03
+            </span>
           </div>
         )}
 
-        <div className="relative z-10 w-full max-w-xl mx-auto">
+        <div className="relative z-10 w-full">
           <AnimatePresence mode="wait">
+            {/* ============================================================
+                STAGE 0: CINEMATIC MUSEUM ENTRANCE
+                ============================================================ */}
             {wizardStep === 0 && (
               <motion.div
-                key="hero-calm"
+                key="stage-hero"
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -14 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="text-center space-y-7"
+                className="max-w-3xl mx-auto text-center space-y-7"
               >
                 {ticketEntry.fromTicket ? (
                   <div
                     data-testid="banner-ticket-recognized"
-                    className="inline-flex items-center gap-2 rounded-full bg-[#C8A25A]/15 border border-[#C8A25A]/55 px-4 py-1.5 text-xs text-[#F5DC9B]"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#C9A45C]/15 border border-[#C9A45C]/55 px-4 py-1.5 text-xs text-[#E8DDC8]"
                   >
-                    <Ticket className="h-3.5 w-3.5 text-[#C8A25A]" />
+                    <Ticket className="h-3.5 w-3.5 text-[#C9A45C]" />
                     <span>
                       {isAr
                         ? ticketEntry.ticketType === 'digital'
-                          ? 'تم التعرف على تذكرتك الرقمية · مرحباً بك في المتحف'
-                          : 'تم مسح تذكرة المتحف المصري الكبير · مرحباً بك'
+                          ? 'تم التعرف على تذكرتك الرقمية · خطط رحلتك قبل الوصول'
+                          : 'تم مسح تذكرة المتحف · أنت بالفعل داخل المتحف'
                         : ticketEntry.ticketType === 'digital'
-                          ? 'GEM Digital Ticket Recognized · Ready Before Arrival'
-                          : 'GEM Ticket Scanned · Welcome to the Museum'}
+                          ? 'GEM Digital Ticket Recognized · Plan Before Arrival'
+                          : 'GEM Ticket Scanned · Welcome Inside the Museum'}
                     </span>
                   </div>
                 ) : (
-                  <div className="inline-flex items-center gap-2 rounded-full bg-[#0B0D12]/70 border border-[#C8A25A]/30 px-4 py-1.5 text-xs tracking-wide text-[#E7D4B0]">
-                    <Sparkles className="h-3.5 w-3.5 text-[#C8A25A]" />
+                  <div className="inline-flex items-center gap-2 rounded-full bg-[#141719]/75 border border-[#C9A45C]/30 px-4 py-1.5 text-xs tracking-wider uppercase font-mono text-[#B49A76]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#C9A45C]" />
                     <span>{isAr ? 'المتحف المصري الكبير · الجيزة' : 'Grand Egyptian Museum · Giza'}</span>
                   </div>
                 )}
 
-                <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-light leading-[1.06] text-[#F6F1E7] tracking-tight">
+                <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-light leading-[1.04] text-[#E8DDC8] tracking-tight">
                   {isAr ? (
                     <>
                       رحلة{' '}
-                      <span className="font-semibold text-[#D8B46C]">تتطوّر معك.</span>
+                      <span className="font-semibold text-[#C9A45C]">تتطوّر معك.</span>
                     </>
                   ) : (
                     <>
                       A Journey That{' '}
-                      <span className="font-semibold text-[#D8B46C]">Evolves With You.</span>
+                      <span className="font-semibold text-[#C9A45C]">Evolves With You.</span>
                     </>
                   )}
                 </h1>
 
-                <p className="text-base sm:text-lg text-[#D9CFC0]/85 max-w-md mx-auto leading-relaxed">
+                <p className="text-base sm:text-lg text-[#B49A76] max-w-xl mx-auto leading-relaxed">
                   {isAr
-                    ? 'من تذكرتك مباشرة إلى قلب المتحف — دليل حي يلتقط فضولك، يجمع العائلة، وينحني بهدوء مع خطواتك.'
-                    : 'From your museum ticket straight into the galleries — a living companion shaped around what moves you.'}
+                    ? 'من تذكرتك مباشرة إلى قلب القاعات — تجربة حية تتشكل حول فضولك، تجمع العائلة، وتتكيف مع خطواتك.'
+                    : 'From your ticket straight into the galleries — a living museum companion shaped around your curiosity.'}
                 </p>
 
                 <div className="pt-2 flex flex-col items-center gap-3.5">
                   <button
                     type="button"
-                    onClick={() => setWizardStep(ticketEntry.fromTicket ? 2 : 1)}
+                    onClick={() => setWizardStep(skipArrivalForPhysicalTicket ? 2 : 1)}
                     data-testid="button-plan-my-visit"
-                    className="w-full sm:w-auto min-w-[260px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#C8A25A] text-[#0B0D12] px-8 py-4 text-base font-bold shadow-[0_14px_38px_rgba(200,162,90,0.34)] hover:bg-[#D8B46C] active:scale-[0.98] transition-all"
+                    className="w-full sm:w-auto min-w-[260px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#C9A45C] text-[#141719] px-9 py-4 text-base font-bold shadow-[0_14px_40px_rgba(201,164,92,0.3)] hover:bg-[#D8B46C] active:scale-[0.98] transition-all"
                   >
                     <span>{isAr ? 'ابدأ رحلتك' : 'Start Your Journey'}</span>
                     <ArrowRight className="h-5 w-5 rtl:rotate-180" />
@@ -466,308 +446,312 @@ export default function Home() {
                     <Link
                       href={`/journey/${last}`}
                       data-testid="link-resume-journey"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#C8A25A]/35 bg-[#0B0D12]/60 px-4 py-2 text-xs text-[#E7D4B0] hover:border-[#C8A25A] hover:text-white font-medium transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#C9A45C]/35 bg-[#141719]/70 px-4 py-2 text-xs text-[#E8DDC8] hover:border-[#C9A45C] font-medium transition-colors"
                     >
-                      <Compass className="h-3.5 w-3.5 text-[#C8A25A]" /> {t('home.resume')}
+                      <Compass className="h-3.5 w-3.5 text-[#C9A45C]" /> {t('home.resume')}
                     </Link>
                   )}
                 </div>
               </motion.div>
             )}
 
-            {wizardStep > 0 && (
+            {/* ============================================================
+                STAGE 1: INTERACTIVE ARRIVAL MAP EXPERIENCE
+                ============================================================ */}
+            {wizardStep === 1 && (
               <motion.div
-                key={`step-${wizardStep}`}
-                initial={{ opacity: 0, y: 14 }}
+                key="stage-arrival"
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
-                data-testid={`wizard-step-${wizardStep}`}
-                className="rounded-3xl bg-[#111520]/95 backdrop-blur-2xl border border-[#D4AF37]/35 p-6 sm:p-8 shadow-2xl space-y-6"
+                transition={{ duration: 0.35 }}
+                data-testid="wizard-step-1"
               >
-                {/* Clean 1 • 2 • 3 Progress Dots */}
-                <div className="flex items-center justify-between">
+                <ArrivalMapStage
+                  transportId={transportId}
+                  driverCopied={driverCopied}
+                  onSelectTransport={setTransportId}
+                  onCopyDriver={copyDriverNote}
+                  onContinue={() => setWizardStep(2)}
+                />
+              </motion.div>
+            )}
+
+            {/* ============================================================
+                STAGE 2: SOLO JOURNEY vs TOGETHER JOURNEY PORTALS
+                ============================================================ */}
+            {wizardStep === 2 && (
+              <motion.div
+                key="stage-mode"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.35 }}
+                className="w-full max-w-5xl mx-auto space-y-6"
+                data-testid="wizard-step-2"
+              >
+                <div className="space-y-1.5 text-center sm:text-start">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#C9A45C]">
+                    {isAr ? '٠٢ · اختر مغامرتك' : '02 · Choose Your Adventure'}
+                  </div>
+                  <h2 className="font-display text-3xl sm:text-4xl text-[#E8DDC8]">
+                    {isAr ? 'كيف تستكشف المتحف اليوم؟' : 'How are you exploring today?'}
+                  </h2>
+                </div>
+
+                {/* Two Expressive Photographic Adventure Portals */}
+                <div className="grid md:grid-cols-2 gap-4 sm:gap-5">
+                  <button
+                    type="button"
+                    onClick={() => setQuickGroup('solo')}
+                    data-testid="button-quick-solo"
+                    className={cn(
+                      'group relative h-52 sm:h-60 rounded-3xl overflow-hidden border text-start transition-all',
+                      quickGroup === 'solo'
+                        ? 'border-[#C9A45C] ring-2 ring-[#C9A45C]/40'
+                        : 'border-white/12 hover:border-[#C9A45C]/50',
+                    )}
+                  >
+                    <img
+                      src={`${import.meta.env.BASE_URL}images/stop-hanging-obelisk.png`}
+                      alt="Solo museum exploration"
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#141719] via-[#141719]/50 to-transparent" />
+                    <div className="relative h-full p-6 flex flex-col justify-between">
+                      <span
+                        className={cn(
+                          'w-fit inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border',
+                          quickGroup === 'solo'
+                            ? 'bg-[#C9A45C] text-[#141719] border-[#C9A45C]'
+                            : 'bg-[#141719]/75 text-[#E8DDC8] border-white/20',
+                        )}
+                      >
+                        <User className="h-3.5 w-3.5" />
+                        <span>{isAr ? 'رحلة فردية' : 'Solo Journey'}</span>
+                      </span>
+                      <div className="space-y-1">
+                        <div className="font-display text-2xl sm:text-3xl text-[#E8DDC8]">
+                          {isAr ? 'استكشف على إيقاعك' : 'Follow your own curiosity'}
+                        </div>
+                        <p className="text-xs sm:text-sm text-[#B49A76]">
+                          {isAr
+                            ? 'مسار شخصي مرن يناسب وقتك وشغفك وحدك.'
+                            : 'A tailored path shaped purely around what moves you.'}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => {
-                      if (wizardStep === 3 && pairIdx > 0) {
-                        setPairIdx(pairIdx - 1);
-                      } else {
-                        setWizardStep((wizardStep - 1) as 0 | 1 | 2);
+                      if (quickGroup === 'solo') {
+                        setQuickGroup('family');
+                        setGroupDrafts(defaultDraftsFor('family', isAr));
+                        setGroupVotes({});
+                        setSkippedCards([]);
                       }
                     }}
-                    className="inline-flex items-center gap-1 text-xs text-[#F6F1E7]/70 hover:text-white"
+                    data-testid="button-quick-family"
+                    className={cn(
+                      'group relative h-52 sm:h-60 rounded-3xl overflow-hidden border text-start transition-all',
+                      quickGroup !== 'solo'
+                        ? 'border-[#C9A45C] ring-2 ring-[#C9A45C]/40'
+                        : 'border-white/12 hover:border-[#C9A45C]/50',
+                    )}
                   >
-                    <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
-                    {isAr ? 'رجوع' : 'Back'}
-                  </button>
-
-                  <div className="flex items-center gap-2" aria-label={`Step ${wizardStep} of 3`}>
-                    {[1, 2, 3].map((n) => (
+                    <img
+                      src={`${import.meta.env.BASE_URL}images/stop-khufu-boat.png`}
+                      alt="Family and group museum exploration"
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#141719] via-[#141719]/50 to-transparent" />
+                    <div className="relative h-full p-6 flex flex-col justify-between">
                       <span
-                        key={n}
                         className={cn(
-                          'h-2 rounded-full transition-all',
-                          n === wizardStep
-                            ? 'w-7 bg-[#E87722]'
-                            : n < wizardStep
-                              ? 'w-2 bg-[#D4AF37]'
-                              : 'w-2 bg-white/20'
+                          'w-fit inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border',
+                          quickGroup !== 'solo'
+                            ? 'bg-[#C9A45C] text-[#141719] border-[#C9A45C]'
+                            : 'bg-[#141719]/75 text-[#E8DDC8] border-white/20',
                         )}
-                      />
-                    ))}
-                  </div>
-
-                  <span className="font-mono text-xs text-[#F2D06B]">
-                    {wizardStep} / 3
-                  </span>
+                      >
+                        <Users className="h-3.5 w-3.5" />
+                        <span>{isAr ? 'رحلة معاً · عائلة أو أصحاب' : 'Together Journey'}</span>
+                      </span>
+                      <div className="space-y-1">
+                        <div className="font-display text-2xl sm:text-3xl text-[#E8DDC8]">
+                          {isAr ? 'شاشة واحدة.. لكل صوت مكان' : 'Shared & individual moments'}
+                        </div>
+                        <p className="text-xs sm:text-sm text-[#B49A76]">
+                          {isAr
+                            ? 'تصويت بصري ممتع معاً يجمع الكبار والأطفال في مغامرة واحدة.'
+                            : 'Collaborative visual voting that balances adults and children in one trail.'}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
                 </div>
 
-                {/* STEP 1: HOW ARE YOU GETTING HERE? */}
-                {wizardStep === 1 && (
-                  <div className="space-y-5">
-                    <h2 className="font-display text-3xl text-[#F6F1E7]">
-                      {t('ux.howGettingHere')}
-                    </h2>
-
-                    <div className="flex flex-wrap gap-2">
-                      {ARRIVAL_OPTIONS.map((opt) => {
-                        const active = transportId === opt.id;
-                        const Icon =
-                          opt.id === 'uber'
-                            ? Navigation
-                            : opt.id === 'car'
-                              ? Car
-                              : opt.id === 'bus'
-                                ? Bus
-                                : opt.id === 'dining'
-                                  ? Utensils
-                                  : Crown;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setTransportId(opt.id)}
-                            data-testid={`transport-chip-${opt.id}`}
-                            className={cn(
-                              'inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold border transition-all active:scale-95',
-                              active
-                                ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A] shadow-lg'
-                                : 'bg-white/[0.04] text-[#F6F1E7]/85 border-white/15 hover:border-[#D4AF37]/60'
-                            )}
-                          >
-                            <Icon className="h-4 w-4" />
-                            <span>{isAr ? opt.labelAr : opt.labelEn}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Simple, reassuring 1-line Gate card + small Copy for driver */}
-                    <div
-                      data-testid="card-pre-arrival-gate-pass"
-                      className="rounded-2xl bg-[#0B0D12] border border-[#D4AF37]/35 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+                {/* Contextual Group Members Strip (only when Together is selected) */}
+                <AnimatePresence initial={false}>
+                  {quickGroup !== 'solo' && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="overflow-hidden"
+                      data-testid="card-group-builder"
                     >
-                      <div className="text-sm text-[#F6F1E7]">
-                        <span className="text-[#F6F1E7]/70">{t('ux.bestEntrance')} </span>
-                        <strong className="text-[#F2D06B]">
-                          {isAr ? selectedGate.gateNumberAr : selectedGate.gateNumberEn}
-                        </strong>
-                        <span className="text-[#F6F1E7]/70">
-                          {' '}
-                          ({isAr ? selectedTransport.noteAr : selectedTransport.noteEn})
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={copyDriverNote}
-                        data-testid="button-copy-driver-instructions"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-medium text-[#F2D06B] transition-colors"
-                      >
-                        {driverCopied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
-                        <span>{driverCopied ? (isAr ? 'تم النسخ' : 'Copied') : t('ux.copyForDriver')}</span>
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setWizardStep(2)}
-                      data-testid="button-wizard-next-1"
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E87722] to-[#D4AF37] text-[#0B0D12] py-3.5 text-sm font-bold hover:brightness-105 active:scale-[0.99] transition-all"
-                    >
-                      <span>{isAr ? 'التالي' : 'Next'}</span>
-                      <ArrowRight className="h-4 w-4 rtl:rotate-180" />
-                    </button>
-                  </div>
-                )}
-
-                {/* STEP 2: WHO'S VISITING & HOW LONG? */}
-                {wizardStep === 2 && (
-                  <div className="space-y-6">
-                    <h2 className="font-display text-3xl text-[#F6F1E7]">
-                      {t('ux.whoAndHowLong')}
-                    </h2>
-
-                    <div className="grid grid-cols-3 gap-2.5">
-                      {(
-                        [
-                          { id: 'solo', icon: User, en: 'Just Me', ar: 'وحدي' },
-                          { id: 'family', icon: Baby, en: 'Family', ar: 'عائلة' },
-                          { id: 'adults', icon: Users, en: 'Friends', ar: 'أصدقاء' },
-                        ] as const
-                      ).map((g) => {
-                        const Icon = g.icon;
-                        const active = quickGroup === g.id;
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => {
-                              setQuickGroup(g.id);
-                              if (g.id !== 'solo') {
-                                setGroupDrafts(defaultDraftsFor(g.id, isAr));
-                                setGroupVotes({});
-                                setSkippedCards([]);
-                              }
-                            }}
-                            data-testid={`button-quick-${g.id}`}
-                            className={cn(
-                              'rounded-2xl py-4 px-2 text-sm font-semibold border flex flex-col items-center gap-2 transition-all active:scale-95',
-                              active
-                                ? 'bg-[#D4AF37] text-[#0B0D12] border-[#F2D06B]'
-                                : 'bg-white/[0.04] border-white/15 text-[#F6F1E7]/85 hover:bg-white/[0.08]'
-                            )}
-                          >
-                            <Icon className="h-5 w-5" />
-                            <span>{isAr ? g.ar : g.en}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* LIGHTWEIGHT "WHO'S COMING?" GROUP BUILDER (Groups Only — Hidden for Solo!) */}
-                    <AnimatePresence initial={false}>
-                      {quickGroup !== 'solo' && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={{ opacity: 0, height: 0 }}
-                          className="overflow-hidden"
-                          data-testid="card-group-builder"
-                        >
-                          <div className="rounded-2xl bg-[#0B0D12]/80 border border-[#D4AF37]/30 p-3.5 space-y-2.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-semibold text-[#F2D06B] flex items-center gap-1.5">
-                                <Users className="h-3.5 w-3.5" />
-                                {t('ux.whosComing')}
-                              </span>
-                              {groupDrafts.length < 6 && (
+                      <div className="rounded-3xl bg-[#141719]/92 border border-[#C9A45C]/30 p-5 space-y-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-[#C9A45C] flex items-center gap-1.5">
+                              <Users className="h-3.5 w-3.5" />
+                              {t('ux.whosComing')}
+                            </span>
+                            <div className="inline-flex rounded-full bg-white/[0.04] p-0.5 border border-white/10">
+                              {(
+                                [
+                                  { id: 'family', en: 'Family', ar: 'عائلة' },
+                                  { id: 'adults', en: 'Friends', ar: 'أصحاب' },
+                                ] as const
+                              ).map((preset) => (
                                 <button
+                                  key={preset.id}
                                   type="button"
                                   onClick={() => {
-                                    const nextIdx = groupDrafts.length + 1;
-                                    const nextAvatar = VOTING_AVATARS[(nextIdx - 1) % VOTING_AVATARS.length].id;
-                                    setGroupDrafts((prev) => [
-                                      ...prev,
-                                      {
-                                        id: `m-${Date.now()}`,
-                                        name: isAr ? `زائر ${nextIdx}` : `Guest ${nextIdx}`,
-                                        ageGroup: 'adult',
-                                        avatarId: nextAvatar,
-                                      },
-                                    ]);
+                                    setQuickGroup(preset.id);
+                                    setGroupDrafts(defaultDraftsFor(preset.id, isAr));
+                                    setGroupVotes({});
+                                    setSkippedCards([]);
                                   }}
-                                  data-testid="button-add-group-person"
-                                  className="inline-flex items-center gap-1 rounded-full bg-white/10 hover:bg-white/20 px-2.5 py-1 text-[11px] font-medium text-[#F2D06B] transition-colors"
+                                  className={cn(
+                                    'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+                                    quickGroup === preset.id
+                                      ? 'bg-[#C9A45C] text-[#141719]'
+                                      : 'text-[#B49A76] hover:text-[#E8DDC8]',
+                                  )}
                                 >
-                                  <Plus className="h-3 w-3" />
-                                  <span>{t('ux.addPerson').replace(/^\+\s*/, '')}</span>
+                                  {isAr ? preset.ar : preset.en}
                                 </button>
-                              )}
-                            </div>
-
-                            <div className="space-y-2">
-                              {groupDrafts.map((member, idx) => {
-                                const av = getAvatarSpec(member.avatarId, idx);
-                                const initial = (member.name.trim() || `G${idx + 1}`).slice(0, 1).toUpperCase();
-                                return (
-                                  <div
-                                    key={member.id}
-                                    data-testid={`group-member-row-${idx}`}
-                                    className="rounded-xl bg-white/[0.04] border border-white/10 p-2.5"
-                                  >
-                                    <div className="flex items-center gap-2">
-                                      <button
-                                        type="button"
-                                        title={isAr ? 'تبديل لون الرمز' : 'Switch avatar color'}
-                                        onClick={() => {
-                                          const curAvIdx = VOTING_AVATARS.findIndex((a) => a.id === member.avatarId);
-                                          const nextAv = VOTING_AVATARS[(curAvIdx + 1) % VOTING_AVATARS.length].id;
-                                          setGroupDrafts((prev) =>
-                                            prev.map((m) => (m.id === member.id ? { ...m, avatarId: nextAv } : m)),
-                                          );
-                                        }}
-                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold border border-white/20 transition-transform active:scale-95"
-                                        style={{ backgroundColor: av.bg, color: av.text }}
-                                      >
-                                        {initial}
-                                      </button>
-                                      <input
-                                        type="text"
-                                        value={member.name}
-                                        onChange={(e) =>
-                                          setGroupDrafts((prev) =>
-                                            prev.map((m) => (m.id === member.id ? { ...m, name: e.target.value } : m))
-                                          )
-                                        }
-                                        placeholder={isAr ? `الاسم ${idx + 1}` : `Name ${idx + 1}`}
-                                        aria-label={isAr ? 'الاسم' : 'Member name'}
-                                        className="flex-1 min-w-0 rounded-lg bg-[#0B0D12] border border-white/15 px-2.5 py-1 text-xs text-[#F6F1E7] focus:outline-none focus:border-[#D4AF37]"
-                                      />
-                                      <div className="flex items-center gap-1 shrink-0">
-                                        {(['adult', 'teen', 'child'] as const).map((ag) => (
-                                          <button
-                                            key={ag}
-                                            type="button"
-                                            onClick={() =>
-                                              setGroupDrafts((prev) =>
-                                                prev.map((m) => (m.id === member.id ? { ...m, ageGroup: ag } : m))
-                                              )
-                                            }
-                                            className={cn(
-                                              'rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors',
-                                              member.ageGroup === ag
-                                                ? 'bg-[#D4AF37] text-[#0B0D12] border-[#F2D06B]'
-                                                : 'bg-transparent text-[#F6F1E7]/70 border-white/15 hover:border-white/30'
-                                            )}
-                                          >
-                                            {ag === 'adult' ? t('ux.ageAdult') : ag === 'teen' ? t('ux.ageTeen') : t('ux.ageChild')}
-                                          </button>
-                                        ))}
-                                      </div>
-                                      {groupDrafts.length > 2 && (
-                                        <button
-                                          type="button"
-                                          aria-label="Remove person"
-                                          onClick={() => {
-                                            setGroupDrafts((prev) => prev.filter((m) => m.id !== member.id));
-                                            setGroupVotes((prev) => removeMemberFromVotes(prev, member.id));
-                                          }}
-                                          className="p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10"
-                                        >
-                                          <X className="h-3.5 w-3.5" />
-                                        </button>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
+                              ))}
                             </div>
                           </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
 
-                    <div className="grid grid-cols-3 gap-2.5">
+                          {groupDrafts.length < 6 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextIdx = groupDrafts.length + 1;
+                                const nextAvatar = VOTING_AVATARS[(nextIdx - 1) % VOTING_AVATARS.length].id;
+                                setGroupDrafts((prev) => [
+                                  ...prev,
+                                  {
+                                    id: `m-${Date.now()}`,
+                                    name: isAr ? `زائر ${nextIdx}` : `Guest ${nextIdx}`,
+                                    ageGroup: 'adult',
+                                    avatarId: nextAvatar,
+                                  },
+                                ]);
+                              }}
+                              data-testid="button-add-group-person"
+                              className="inline-flex items-center gap-1 rounded-full bg-[#C9A45C]/15 hover:bg-[#C9A45C]/25 border border-[#C9A45C]/35 px-3 py-1 text-xs font-medium text-[#E8DDC8] transition-colors"
+                            >
+                              <Plus className="h-3 w-3 text-[#C9A45C]" />
+                              <span>{t('ux.addPerson').replace(/^\+\s*/, '')}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          {groupDrafts.map((member, idx) => {
+                            const av = getAvatarSpec(member.avatarId, idx);
+                            const initial = (member.name.trim() || `G${idx + 1}`).slice(0, 1).toUpperCase();
+                            return (
+                              <div
+                                key={member.id}
+                                data-testid={`group-member-row-${idx}`}
+                                className="flex items-center gap-2 rounded-2xl bg-white/[0.04] border border-white/10 p-2.5"
+                              >
+                                <button
+                                  type="button"
+                                  title={isAr ? 'تبديل لون الرمز' : 'Switch avatar color'}
+                                  onClick={() => {
+                                    const curAvIdx = VOTING_AVATARS.findIndex((a) => a.id === member.avatarId);
+                                    const nextAv = VOTING_AVATARS[(curAvIdx + 1) % VOTING_AVATARS.length].id;
+                                    setGroupDrafts((prev) =>
+                                      prev.map((m) => (m.id === member.id ? { ...m, avatarId: nextAv } : m)),
+                                    );
+                                  }}
+                                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold border border-white/20"
+                                  style={{ backgroundColor: av.bg, color: av.text }}
+                                >
+                                  {initial}
+                                </button>
+                                <input
+                                  type="text"
+                                  value={member.name}
+                                  onChange={(e) =>
+                                    setGroupDrafts((prev) =>
+                                      prev.map((m) => (m.id === member.id ? { ...m, name: e.target.value } : m)),
+                                    )
+                                  }
+                                  placeholder={isAr ? `الاسم ${idx + 1}` : `Name ${idx + 1}`}
+                                  aria-label={isAr ? 'الاسم' : 'Member name'}
+                                  className="flex-1 min-w-0 rounded-lg bg-[#0F1214] border border-white/12 px-2.5 py-1.5 text-xs text-[#E8DDC8] focus:outline-none focus:border-[#C9A45C]"
+                                />
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {(['adult', 'child'] as const).map((ag) => (
+                                    <button
+                                      key={ag}
+                                      type="button"
+                                      onClick={() =>
+                                        setGroupDrafts((prev) =>
+                                          prev.map((m) => (m.id === member.id ? { ...m, ageGroup: ag } : m)),
+                                        )
+                                      }
+                                      className={cn(
+                                        'rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors',
+                                        member.ageGroup === ag
+                                          ? 'bg-[#C9A45C] text-[#141719] border-[#C9A45C]'
+                                          : 'bg-transparent text-[#B49A76] border-white/15',
+                                      )}
+                                    >
+                                      {ag === 'adult' ? t('ux.ageAdult') : t('ux.ageChild')}
+                                    </button>
+                                  ))}
+                                </div>
+                                {groupDrafts.length > 2 && (
+                                  <button
+                                    type="button"
+                                    aria-label="Remove person"
+                                    onClick={() => {
+                                      setGroupDrafts((prev) => prev.filter((m) => m.id !== member.id));
+                                      setGroupVotes((prev) => removeMemberFromVotes(prev, member.id));
+                                    }}
+                                    className="p-1 rounded-full text-white/45 hover:text-white"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Duration Bar + Continue CTA */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-1">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#B49A76] shrink-0">
+                      <Clock className="h-3.5 w-3.5 text-[#C9A45C]" />
+                      <span>{isAr ? 'مدة الزيارة:' : 'Time:'}</span>
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       {DURATION_OPTIONS.map((d) => {
                         const active = quickMinutes === d.minutes;
                         return (
@@ -776,10 +760,10 @@ export default function Home() {
                             type="button"
                             onClick={() => setQuickMinutes(d.minutes)}
                             className={cn(
-                              'rounded-2xl py-3.5 text-sm font-semibold border transition-all active:scale-95',
+                              'rounded-full px-4 py-2 text-xs font-semibold border transition-all',
                               active
-                                ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A]'
-                                : 'bg-white/[0.04] border-white/15 text-[#F6F1E7]/80 hover:bg-white/[0.08]'
+                                ? 'bg-[#174A48] text-[#E8DDC8] border-[#C9A45C]'
+                                : 'bg-[#141719]/80 border-white/12 text-[#B49A76] hover:border-[#C9A45C]/45',
                             )}
                           >
                             {isAr ? d.ar : d.en}
@@ -787,133 +771,150 @@ export default function Home() {
                         );
                       })}
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPairIdx(0);
-                        setWizardStep(3);
-                      }}
-                      data-testid="button-wizard-next-2"
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E87722] to-[#D4AF37] text-[#0B0D12] py-3.5 text-sm font-bold hover:brightness-105 active:scale-[0.99] transition-all"
-                    >
-                      <span>{isAr ? 'التالي' : 'Next'}</span>
-                      <ArrowRight className="h-4 w-4 rtl:rotate-180" />
-                    </button>
                   </div>
-                )}
 
-                {/* STEP 3: SOLO = 4 VISUAL PICKS | GROUP = MOSAIC TOGETHER — VISUAL VOTING */}
-                {wizardStep === 3 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPairIdx(0);
+                      setWizardStep(3);
+                    }}
+                    data-testid="button-wizard-next-2"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#C9A45C] text-[#141719] px-8 py-3.5 text-sm font-bold hover:bg-[#D8B46C] active:scale-[0.98] transition-all shrink-0"
+                  >
+                    <span>
+                      {isGroupWizard
+                        ? isAr
+                          ? 'ابدأ التصويت البصري معاً'
+                          : 'Start Visual Voting Together'
+                        : isAr
+                          ? 'اكتشف بصمتك البصرية'
+                          : 'Shape Your Visual DNA'}
+                    </span>
+                    <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+
+            {/* ============================================================
+                STAGE 3: SOLO VISUAL DNA OR MOSAIC TOGETHER VOTING
+                ============================================================ */}
+            {wizardStep === 3 && (
+              <motion.div
+                key="stage-dna"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.35 }}
+                className="w-full max-w-3xl mx-auto rounded-3xl bg-[#141719]/92 border border-[#C9A45C]/30 p-5 sm:p-7"
+                data-testid="wizard-step-3"
+              >
+                {isGroupWizard ? (
+                  <MosaicTogetherVoting
+                    members={groupDrafts}
+                    initialVotes={groupVotes}
+                    initialSkipped={skippedCards}
+                    isSubmitting={gen.isPending}
+                    onBackToSetup={() => setWizardStep(2)}
+                    onComplete={(finalVotes, finalSkipped) => {
+                      setGroupVotes(finalVotes);
+                      setSkippedCards(finalSkipped);
+                      launchJourney(vector, finalVotes, finalSkipped);
+                    }}
+                  />
+                ) : (
                   <div className="space-y-5">
-                    {isGroupWizard ? (
-                      <MosaicTogetherVoting
-                        members={groupDrafts}
-                        initialVotes={groupVotes}
-                        initialSkipped={skippedCards}
-                        isSubmitting={gen.isPending}
-                        onBackToSetup={() => setWizardStep(2)}
-                        onComplete={(finalVotes, finalSkipped) => {
-                          setGroupVotes(finalVotes);
-                          setSkippedCards(finalSkipped);
-                          launchJourney(vector, finalVotes, finalSkipped);
-                        }}
-                      />
-                    ) : (
-                      <>
-                        <div className="flex items-baseline justify-between gap-3">
-                          <h2 className="font-display text-2xl sm:text-3xl text-[#F6F1E7]">
-                            {t('ux.pickWhatCatchesEye')}
-                          </h2>
-                          <span className="font-mono text-xs text-[#F2D06B] shrink-0 whitespace-nowrap">
-                            {pairIdx + 1} / {totalStep3Turns}
-                          </span>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <div>
+                        <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#C9A45C]">
+                          {isAr ? 'البصمة البصرية الفردية' : 'Your Visual DNA'}
                         </div>
+                        <h2 className="font-display text-2xl sm:text-3xl text-[#E8DDC8] mt-0.5">
+                          {isAr ? currentPair.promptAr : currentPair.promptEn}
+                        </h2>
+                      </div>
+                      <span className="font-mono text-xs text-[#C9A45C] shrink-0" dir="ltr">
+                        {pairIdx + 1} / {QUICK_VISUAL_PAIRS.length}
+                      </span>
+                    </div>
 
-                        {gen.isPending ? (
-                          <div className="py-14 flex flex-col items-center justify-center gap-4 text-[#E7D4B0]">
-                            <motion.svg
-                              animate={prefersReducedMotion ? undefined : { rotate: 360 }}
-                              transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
-                              width="56"
-                              height="56"
-                              viewBox="0 0 64 64"
-                              fill="none"
-                            >
-                              <polygon points="32,6 58,54 6,54" stroke="#C8A25A" strokeWidth="1.8" fill="rgba(200,162,90,0.12)" />
-                              <polygon points="32,20 45,46 19,46" stroke="#F5DC9B" strokeWidth="1.2" fill="rgba(200,162,90,0.35)" />
-                            </motion.svg>
-                            <div className="text-center space-y-1">
-                              <p className="font-display text-xl text-[#F6F1E7]">
-                                {isAr ? 'نشكّل رحلتك داخل المتحف...' : 'Constructing your museum journey…'}
-                              </p>
-                              <p className="text-xs text-[#B8AC99]">
-                                {isAr ? 'نرتّب القاعات والاتجاهات حسب فضولك' : 'Weaving galleries, pacing, and stories around your curiosity'}
-                              </p>
+                    {/* Emerging Visual DNA strip */}
+                    <div className="grid grid-cols-6 gap-2" aria-label="Emerging Visual DNA">
+                      {DIMS.map((d) => {
+                        const val = Math.round(vector[d.key] * 100);
+                        return (
+                          <div key={d.key} className="space-y-1">
+                            <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+                              <motion.div
+                                className="h-full rounded-full bg-[#C9A45C]"
+                                animate={{ width: `${val}%` }}
+                                transition={{ duration: 0.35 }}
+                              />
+                            </div>
+                            <div className="text-[9px] text-center text-[#B49A76] truncate">
+                              {isAr ? d.ar : d.short}
                             </div>
                           </div>
-                        ) : (
-                          <div className="space-y-4">
-                            {/* Subtle emerging Visual DNA construction strip */}
-                            <div className="grid grid-cols-6 gap-1.5" aria-label="Emerging Visual DNA">
-                              {DIMS.map((d) => {
-                                const val = Math.round(vector[d.key] * 100);
-                                return (
-                                  <div key={d.key} className="space-y-1">
-                                    <div className="h-1 rounded-full bg-white/10 overflow-hidden">
-                                      <motion.div
-                                        className="h-full rounded-full bg-[#C8A25A]"
-                                        animate={{ width: `${val}%` }}
-                                        transition={{ duration: 0.35 }}
-                                      />
-                                    </div>
-                                    <div className="text-[9px] text-center text-[#B8AC99] truncate">
-                                      {isAr ? d.ar : d.short}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                        );
+                      })}
+                    </div>
 
-                            <div className="grid grid-cols-2 gap-3.5">
-                              {[currentPair.left, currentPair.right].map((choice, idx) => (
-                                <motion.button
-                                  key={`${pairIdx}-${choice.titleEn}`}
-                                  type="button"
-                                  whileTap={{ scale: 0.97 }}
-                                  onClick={() => handleVisualPick(choice.boost)}
-                                  data-testid={`visual-choice-${pairIdx}-${idx}`}
-                                  className="group relative h-52 sm:h-60 rounded-2xl overflow-hidden border border-[#C8A25A]/35 hover:border-[#F5DC9B] text-start transition-colors"
-                                >
-                                  <img
-                                    src={`${import.meta.env.BASE_URL}${choice.img}`}
-                                    alt={choice.titleEn}
-                                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                  />
-                                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/35 to-transparent" />
-                                  <div className="absolute bottom-3.5 inset-x-3.5">
-                                    <div className="font-display text-lg sm:text-xl text-[#F6F1E7] leading-snug">
-                                      {isAr ? choice.titleAr : choice.titleEn}
-                                    </div>
-                                  </div>
-                                </motion.button>
-                              ))}
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      {[currentPair.left, currentPair.right].map((choice, idx) => (
+                        <motion.button
+                          key={`${pairIdx}-${choice.titleEn}`}
+                          type="button"
+                          whileTap={{ scale: 0.98 }}
+                          onClick={() => handleVisualPick(choice.boost)}
+                          data-testid={`visual-choice-${pairIdx}-${idx}`}
+                          className="group relative h-56 sm:h-72 rounded-2xl overflow-hidden border border-[#C9A45C]/30 hover:border-[#C9A45C] text-start transition-colors"
+                        >
+                          <img
+                            src={`${import.meta.env.BASE_URL}${choice.img}`}
+                            alt={choice.titleEn}
+                            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#141719] via-[#141719]/30 to-transparent" />
+                          <div className="absolute bottom-4 inset-x-4">
+                            <div className="font-display text-xl sm:text-2xl text-[#E8DDC8] leading-snug">
+                              {isAr ? choice.titleAr : choice.titleEn}
                             </div>
                           </div>
-                        )}
-                      </>
-                    )}
+                        </motion.button>
+                      ))}
+                    </div>
                   </div>
                 )}
+              </motion.div>
+            )}
+
+            {/* ============================================================
+                STAGE 4: TANGIBLE MOSAIC ASSEMBLY SEQUENCE
+                ============================================================ */}
+            {wizardStep === 4 && (
+              <motion.div
+                key="stage-assembly"
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.35 }}
+              >
+                <MosaicAssemblyReveal
+                  journey={assembledJourney}
+                  onEnterJourney={() => {
+                    if (assembledJourney) nav(`/journey/${assembledJourney.id}`);
+                  }}
+                />
               </motion.div>
             )}
           </AnimatePresence>
         </div>
       </section>
 
-      {/* SCROLL-DRIVEN 3-ACT EDITORIAL MUSEUM STORY (ONLY ON LANDING HERO) */}
+      {/* SCROLL-DRIVEN 3-ACT EDITORIAL MUSEUM STORY (ONLY ON LANDING) */}
       {wizardStep === 0 && (
-        <section className="mx-auto w-full max-w-5xl px-5 py-16 space-y-12">
+        <section className="mx-auto w-full max-w-6xl px-5 py-16">
           <div className="grid md:grid-cols-3 gap-6">
             {[
               {
@@ -950,25 +951,25 @@ export default function Home() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.25 }}
                 transition={{ duration: 0.45, delay: i * 0.08 }}
-                className="group rounded-3xl overflow-hidden bg-[#12141A] border border-[#C8A25A]/20 flex flex-col"
+                className="group rounded-3xl overflow-hidden bg-[#191D20] border border-[#C9A45C]/20 flex flex-col"
               >
-                <div className="relative h-48 overflow-hidden">
+                <div className="relative h-52 overflow-hidden">
                   <img
                     src={`${import.meta.env.BASE_URL}${act.img}`}
                     alt={isAr ? act.titleAr : act.titleEn}
                     loading="lazy"
                     className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#12141A] via-transparent to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#191D20] via-transparent to-transparent" />
                 </div>
-                <div className="p-5 space-y-2 flex-1">
-                  <div className="font-mono text-[10px] tracking-widest uppercase text-[#C8A25A]">
+                <div className="p-6 space-y-2 flex-1">
+                  <div className="font-mono text-[10px] tracking-[0.16em] uppercase text-[#C9A45C]">
                     {isAr ? act.eyebrowAr : act.eyebrowEn}
                   </div>
-                  <h2 className="font-display text-2xl text-[#F6F1E7]">
+                  <h2 className="font-display text-2xl text-[#E8DDC8]">
                     {isAr ? act.titleAr : act.titleEn}
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#B8AC99] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#B49A76] leading-relaxed">
                     {isAr ? act.descAr : act.descEn}
                   </p>
                 </div>

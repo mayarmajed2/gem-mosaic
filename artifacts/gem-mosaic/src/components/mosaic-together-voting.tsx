@@ -296,7 +296,7 @@ export function MosaicTogetherVoting({
                 type="button"
                 onClick={handleNext}
                 data-testid="button-vote-next"
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E87722] to-[#D4AF37] text-[#0B0D12] py-3 px-4 text-sm font-bold hover:brightness-105 active:scale-[0.99] transition-all"
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#C9A45C] text-[#141719] py-3 px-4 text-sm font-bold hover:bg-[#D8B46C] active:scale-[0.99] transition-all"
               >
                 <span>
                   {cardIdx === VISUAL_VOTING_CARDS.length - 1
@@ -392,7 +392,7 @@ export function MosaicTogetherVoting({
                 type="button"
                 onClick={() => onComplete(votes, skippedCardIds)}
                 data-testid="button-launch-voted-journey"
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E87722] to-[#D4AF37] text-[#0B0D12] py-3.5 px-5 text-sm font-bold hover:brightness-105 active:scale-[0.99] transition-all"
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#C9A45C] text-[#141719] py-3.5 px-5 text-sm font-bold hover:bg-[#D8B46C] active:scale-[0.99] transition-all"
               >
                 <Sparkles className="h-4 w-4" />
                 <span>{isAr ? 'ابدأ رحلتنا المشتركة' : 'Start Our Shared Journey'}</span>
