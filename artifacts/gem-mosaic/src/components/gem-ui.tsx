@@ -109,11 +109,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const { t, lang } = useI18n();
   const { setDrawerOpen, activeCount } = useComfort();
   return (
-    <div className={cn('min-h-[100dvh] flex flex-col pb-20 md:pb-0', lang === 'ar' && 'font-ar')}>
+    <div className={cn('min-h-[100dvh] flex flex-col bg-[#0B0D12] text-[#F6F1E7]', lang === 'ar' && 'font-ar')}>
       <a href="#main-content" className="skip-to-content">
         {t('a11y.skipToMain')}
       </a>
-      <header className="sticky top-0 z-40 no-print border-b border-amber-200/15 bg-[#090B10]/82 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 no-print border-b border-[#D4AF37]/20 bg-[#0B0D12]/88 backdrop-blur-xl">
         <div className="mx-auto max-w-6xl px-4 md:px-5 h-16 flex items-center justify-between gap-2.5">
           <Logo />
           <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
@@ -141,10 +141,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link
               href="/jury"
               data-testid="link-header-jury-showcase"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/12 hover:bg-[#D4AF37]/22 px-3 py-1.5 text-xs font-semibold text-[#F2D06B] transition-all shadow-[0_0_14px_rgba(212,175,55,0.18)]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/30 bg-white/[0.04] hover:bg-[#D4AF37]/15 px-2.5 py-1 text-[11px] font-medium text-[#F2D06B]/85 transition-colors"
             >
-              <FlaskConical className="h-3.5 w-3.5" />
-              <span>{t('lm.juryShowcasePill')}</span>
+              <FlaskConical className="h-3 w-3" />
+              <span>{lang === 'ar' ? 'عرض' : 'Demo'}</span>
             </Link>
             <button
               type="button"

@@ -517,6 +517,9 @@ export interface JourneyGenerateInput {
      */
   availableMinutes: number;
   entryGate: string;
+  entryGateId?: string | null;
+  exitGateId?: string | null;
+  exitGateCue?: string | null;
   /** @minimum 0 */
   previousVisits: number;
   accessibility: AccessibilityPreferences;
@@ -680,6 +683,9 @@ export interface Journey {
   minMemberSatisfaction?: number;
   replanPreview?: ReplanPreviewSummary;
   entryGate: string;
+  entryGateId?: string | null;
+  exitGateId?: string | null;
+  exitGateCue?: string | null;
   availableMinutes: number;
   totalPlannedMinutes: number;
   previousVisits: number;

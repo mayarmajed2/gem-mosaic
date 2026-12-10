@@ -165,7 +165,19 @@ export function JuryDemoPanel({
             </h3>
           </div>
         </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <button
+            type="button"
+            disabled={gen.isPending}
+            onClick={() => nav('/')}
+            data-testid="button-showcase-step-1-gate"
+            className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-[#E87722]/45 p-3 transition-colors"
+          >
+            <div className="text-[10px] font-mono text-[#FFB37A]">STEP 1 · PRE-ARRIVAL GATE</div>
+            <div className="text-xs font-semibold text-white mt-0.5">
+              {isAr ? 'بوابة ٢ (أوبر) + تصريح الوصول' : 'Uber → Gate 2 Arrival Pass & Map'}
+            </div>
+          </button>
           <button
             type="button"
             disabled={gen.isPending}
@@ -173,33 +185,9 @@ export function JuryDemoPanel({
             data-testid="button-showcase-step-1-family"
             className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 p-3 transition-colors"
           >
-            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 1A · GROUP</div>
+            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 2 · TILE + BRIDGE</div>
             <div className="text-xs font-semibold text-white mt-0.5">
-              {isAr ? 'قفل قطعة الموزاييك (عائلة)' : 'Asymmetric Tile Lock (Family)'}
-            </div>
-          </button>
-          <button
-            type="button"
-            disabled={gen.isPending}
-            onClick={() => launchShowcaseStep('international-tourist-90m', 'tile')}
-            data-testid="button-showcase-step-1-solo"
-            className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 p-3 transition-colors"
-          >
-            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 1B · SOLO</div>
-            <div className="text-xs font-semibold text-white mt-0.5">
-              {isAr ? 'صدى توأم البصمة + تمرير الشعلة' : 'Solo DNA-Twin Echo & Torch'}
-            </div>
-          </button>
-          <button
-            type="button"
-            disabled={gen.isPending}
-            onClick={() => launchShowcaseStep('international-tourist-90m', 'mutate')}
-            data-testid="button-showcase-step-2-mutate"
-            className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 p-3 transition-colors"
-          >
-            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 2 · LIVE DNA</div>
-            <div className="text-xs font-semibold text-white mt-0.5">
-              {isAr ? 'تحوّل بصمة حي + ترقية محطة' : 'Live DNA Mutation & Upgrade'}
+              {isAr ? 'قفل القطعة + جسر الحاضر (عائلة)' : 'Tile Lock + Past→Present Workshop'}
             </div>
           </button>
           <button
@@ -209,21 +197,44 @@ export function JuryDemoPanel({
             data-testid="button-showcase-step-3-detour"
             className="text-start rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 p-3 transition-colors"
           >
-            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 3 · ANTI-QUEUE</div>
+            <div className="text-[10px] font-mono text-[hsl(39_85%_72%)]">STEP 3 · DNA + DETOUR</div>
             <div className="text-xs font-semibold text-white mt-0.5">
-              {isAr ? 'زحام توت عنخ آمون ← مسار بديل' : 'Tutankhamun Surge → Detour'}
+              {isAr ? 'تحوّل بصمة + مسار بديل للزحام' : 'Live DNA + Tutankhamun Detour'}
+            </div>
+          </button>
+          <button
+            type="button"
+            disabled={gen.isPending}
+            onClick={() => nav('/insights')}
+            data-testid="button-showcase-step-4-ops"
+            className="text-start rounded-xl bg-[#E87722]/25 hover:bg-[#E87722]/35 border border-[#E87722]/60 p-3 transition-colors"
+          >
+            <div className="text-[10px] font-mono text-[#F2D06B]">STEP 4 · PRISM & IMPACT</div>
+            <div className="text-xs font-semibold text-white mt-0.5">
+              {isAr ? 'المنشور الـ ١٢ وجهاً + أثر الحلقات الثلاث' : '12-Facet Prism & 3-Ring Uplift →'}
             </div>
           </button>
         </div>
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             type="button"
-            onClick={() => nav('/insights')}
-            data-testid="button-showcase-step-4-ops"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_55%_12%)] px-4 py-1.5 text-xs font-semibold hover:opacity-95"
+            disabled={gen.isPending}
+            onClick={() => launchShowcaseStep('international-tourist-90m', 'tile')}
+            data-testid="button-showcase-step-1-solo"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3.5 py-1.5 text-xs font-medium"
+          >
+            <User className="h-3.5 w-3.5 text-[#F2D06B]" />
+            {isAr ? 'بدّل لتجربة الفردي (صدى توأم البصمة)' : 'Toggle Solo DNA-Twin Echo Demo'}
+          </button>
+          <button
+            type="button"
+            disabled={gen.isPending}
+            onClick={() => launchShowcaseStep('international-tourist-90m', 'mutate')}
+            data-testid="button-showcase-step-2-mutate"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/45 text-[#F2D06B] px-3.5 py-1.5 text-xs font-semibold"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            {isAr ? 'الخطوة ٤: لوحة الأثر التشغيلي للمتحف →' : 'Step 4: Open GEM Operations Impact →'}
+            {isAr ? 'إطلاق تحوّل البصمة الحي' : 'Trigger Live DNA Mutation'}
           </button>
         </div>
       </div>

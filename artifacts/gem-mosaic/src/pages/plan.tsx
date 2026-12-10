@@ -17,6 +17,7 @@ import {
 import { useListGates, useGenerateJourney } from '@workspace/api-client-react';
 import type { VisitMode } from '@workspace/api-client-react';
 import { getSession, NEUTRAL, MEMBER_COLORS, cacheJourney, setSession } from '@/lib/gem';
+import { resolveFrontendGate } from '@/lib/accessGates';
 import { loadVisitorHistory } from '@/lib/returning-visitor';
 import { VISITOR_SEGMENTS, VISITOR_SEGMENT_BY_ID, type VisitorSegment } from '@/lib/visitorSegments';
 import { useI18n } from '@/lib/i18n';
@@ -132,6 +133,7 @@ export default function Plan() {
           members,
           availableMinutes: minutes,
           entryGate: chosenGate,
+          entryGateId: resolveFrontendGate(chosenGate).id,
           previousVisits: visits,
           accessibility: accessibilityPayload,
           includeDining: dining,

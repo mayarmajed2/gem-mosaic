@@ -1,5 +1,9 @@
 import {
   STOP_ENRICHMENTS,
+  LEGACY_RING_BY_STOP,
+  LEGACY_PROGRAM_ACTIVITIES,
+  type LegacyRing,
+  type LegacyProgramActivity,
   type VisitMode,
   type ContentDepthLevel,
   type WalkingPace,
@@ -11,6 +15,10 @@ import {
 
 export {
   VISIT_MODES,
+  LEGACY_RING_BY_STOP,
+  LEGACY_PROGRAM_ACTIVITIES,
+  type LegacyRing,
+  type LegacyProgramActivity,
   type VisitMode,
   type ContentDepthLevel,
   type WalkingPace,
@@ -97,6 +105,7 @@ export interface MuseumStopData {
   restAndFatigue: StopRestAndFatigueMetadata;
   thematicTags: string[];
   recommendedVisitModes: VisitMode[];
+  legacyRing?: LegacyRing;
 }
 
 type RawMuseumStopData = Omit<
@@ -1433,6 +1442,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = RAW_MUSEUM_STOPS.map((raw) => {
   return {
     ...raw,
     ...enrichment,
+    legacyRing: LEGACY_RING_BY_STOP[raw.id] ?? "heritage_archaeology",
   };
 });
 

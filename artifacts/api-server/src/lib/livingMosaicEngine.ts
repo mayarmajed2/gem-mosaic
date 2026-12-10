@@ -19,7 +19,6 @@ import {
   type JourneyStopData,
 } from "./journeyEngine";
 import { estimateWalkingMeters } from "./elasticEngine";
-import { resolveAccessGate, type GemAccessGateProfile } from "./accessGateIntelligence";
 
 export interface ElasticSplitBranch {
   memberName: string;
@@ -365,17 +364,25 @@ export function buildSmartDetourDeal(
     },
     dnaMatchPercent,
     bonusHookEn:
-      detour.id === "conservation-center-overlook"
-        ? "Skip the 28m queue → 15m 'Assemble the Chariot' Workshop + Conservation Window (quiet window right now)."
-        : detour.id === "hololens-immersion"
-          ? "Zero wait slot open now—step inside 1:1 holographic reconstructions & GEM Discovery Challenge."
-          : `Calm gallery right now (${walkMinutes} min away) with a ${dnaMatchPercent}% match to your Mosaic DNA.`,
+      congested.id === "tutankhamun-galleries" && detour.id === "conservation-center-overlook"
+        ? "Skip the 28m queue → 15m 'Assemble the Chariot' Workshop + Conservation Window right now (2 min away)."
+        : detour.id === "conservation-center-overlook"
+          ? "Rare quiet window right now—watch conservators scan 3,000-year-old wood live + 'Assemble the Chariot' STEM demo."
+          : detour.id === "children-museum"
+            ? "Zero wait at GEM Learning Studios—try 'Write Like an Ancient Egyptian (Clay Cartouche)' & Pigment Making."
+            : detour.id === "hololens-immersion"
+              ? "Zero wait slot open now—step inside 1:1 holographic reconstructions & Art Cairo / GEM Talks hub."
+              : `Calm gallery right now (${walkMinutes} min away) with a ${dnaMatchPercent}% match to your Mosaic DNA.`,
     bonusHookAr:
-      detour.id === "conservation-center-overlook"
-        ? "تجاوز طابور ٢٨ دقيقة ← ورشة «تجميع العجلة الحربية» ١٥ دقيقة + نافذة مركز الترميم (هادئة الآن)."
-        : detour.id === "hololens-immersion"
-          ? "دخول فوري بدون انتظار — اختبر إعادة بناء ثلاثية الأبعاد وتحدي استكشاف المتحف."
-          : `قاعة هادئة الآن (على بُعد ${walkMinutes} دقائق) بتطابق ${dnaMatchPercent}٪ مع بصمتك.`,
+      congested.id === "tutankhamun-galleries" && detour.id === "conservation-center-overlook"
+        ? "تجاوز طابور ٢٨ دقيقة ← ورشة «ركّب العربة الحربية» (١٥ د) + نافذة مركز الترميم الآن (على بُعد دقيقتين)."
+        : detour.id === "conservation-center-overlook"
+          ? "نافذة هادئة نادرة الآن — شاهد خبراء الترميم يعملون على آثار عمرها ٣٠٠٠ عام مع عرض «ركّب العربة»."
+          : detour.id === "children-museum"
+            ? "بدون انتظار في استوديوهات التعلم — جرّب «اكتب كمصري قديم (خرطوش الطين)» وصناعة الألوان."
+            : detour.id === "hololens-immersion"
+              ? "دخول فوري بدون انتظار — اختبر إعادة بناء ثلاثية الأبعاد وفعاليات آرت كايرو وحوارات المتحف."
+              : `قاعة هادئة الآن (على بُعد ${walkMinutes} دقائق) بتطابق ${dnaMatchPercent}٪ مع بصمتك.`,
     minutesSaved,
     isCommercialOrAmenity,
   };
@@ -467,88 +474,4 @@ export function applySmartDetourDeal(journey: JourneyData, deal: SmartDetourDeal
     replanCount: journey.replanCount + 1,
     lastReplanReason: `Accepted Smart Detour to ${deal.detourStop.name} (${deal.dnaMatchPercent}% DNA match) — saved ~${deal.minutesSaved} min while ${deal.congestedStopName} clears.`,
   };
-}
-
-/**
- * Gate-Aware Dynamic Journey Re-Anchoring:
- * Anchors the journey origin to an official GEM Access Gate (Gates 2-10),
- * recalculates first-leg approach minutes & step-free guidance, and naturally
- * adapts the opening unvisited stop sequence to match the chosen gate.
- */
-export function reanchorJourneyToGate(
-  journey: JourneyData,
-  entryGateId: string
-): {
-  updatedJourney: JourneyData;
-  gateProfile: GemAccessGateProfile;
-} {
-  const gateProfile = resolveAccessGate(entryGateId);
-  const ordered = [...journey.stops].sort((a, b) => a.order - b.order);
-  const completed = ordered.filter((s) => s.status === "completed");
-  const skipped = ordered.filter((s) => s.status === "skipped");
-  const remaining = ordered.filter((s) => s.status === "current" || s.status === "upcoming");
-
-  // Naturally bring a preferred opening stop for this gate to the front if present in remaining
-  if (completed.length === 0 && remaining.length > 1) {
-    const prefIdx = remaining.findIndex((s) => gateProfile.preferredOpeningStopIds.includes(s.stopId));
-    if (prefIdx > 0) {
-      const [chosen] = remaining.splice(prefIdx, 1);
-      remaining.unshift(chosen);
-    }
-  }
-
-  const combined = [...completed, ...remaining, ...skipped];
-  let assignedCurrent = false;
-  let totalPlannedMinutes = 0;
-
-  const updatedStops = combined.map((js, idx) => {
-    if (js.status === "completed") {
-      totalPlannedMinutes += js.walkingMinutesFromPrev + js.estimatedMinutes;
-      return { ...js, order: idx + 1 };
-    }
-    if (js.status === "skipped") {
-      return { ...js, order: idx + 1, walkingMinutesFromPrev: 0 };
-    }
-    const isFirstActive = !assignedCurrent;
-    assignedCurrent = true;
-    const prevStop = idx > 0 ? combined[idx - 1].stop : null;
-
-    // Gate-specific first-leg approach time
-    const walkMinutes =
-      idx === 0
-        ? gateProfile.baseApproachMinutes +
-          (journey.effectiveConstraints.stepFreeRequired ? 1 : 0)
-        : js.walkingMinutesFromPrev;
-
-    totalPlannedMinutes += walkMinutes + js.estimatedMinutes;
-
-    const dirs = buildDirectionsFromPrev(prevStop, js.stop, gateProfile.gateNumber, journey.accessibility);
-    const updatedDirs =
-      idx === 0
-        ? {
-            ...dirs,
-            summary: `Enter via ${gateProfile.labelEn} (~${walkMinutes} min walk to ${js.stop.name}).`,
-            signageCue: `${gateProfile.shortEn} → ${js.stop.zone}`,
-            accessibleRouteNote: gateProfile.stepFreeNoteEn,
-          }
-        : dirs;
-
-    return {
-      ...js,
-      order: idx + 1,
-      status: isFirstActive ? ("current" as const) : ("upcoming" as const),
-      walkingMinutesFromPrev: walkMinutes,
-      directionsFromPrev: updatedDirs,
-    };
-  });
-
-  const updatedJourney: JourneyData = {
-    ...journey,
-    entryGate: gateProfile.id,
-    stops: updatedStops,
-    totalPlannedMinutes,
-    lastReplanReason: `Anchored arrival to ${gateProfile.labelEn} (~${gateProfile.baseApproachMinutes} min approach).`,
-  };
-
-  return { updatedJourney, gateProfile };
 }

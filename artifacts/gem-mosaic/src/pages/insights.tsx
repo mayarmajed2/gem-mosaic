@@ -21,6 +21,11 @@ export default function Insights() {
       avgMinutesSavedPerDetour: number;
       minutesSavedTotal: number;
       commercialRedirections: number;
+      workshopsBridged?: number;
+      diningCommercialBridged?: number;
+      heritageToWorkshopsPct?: number;
+      heritageToDiningCraftsPct?: number;
+      queueHoursConverted?: number;
       tilesLocked: number;
       echoesPassed: number;
       dnaMutationsTriggered: number;
@@ -66,6 +71,34 @@ export default function Insights() {
               <div className="text-[11px] text-white/75">Eyes-Up Engagement</div>
               <div className="font-display text-3xl text-[hsl(39_85%_72%)] mt-1">{ops.eyesUpEngagementRate}%</div>
               <div className="text-[10px] text-white/65 mt-0.5">{ops.tilesLocked} tiles · {ops.echoesPassed} echoes</div>
+            </div>
+          </div>
+
+          {/* 3-RING CULTURAL & COMMERCIAL UPLIFT (LEGACY SUSTAINABILITY KPIs) */}
+          <div className="pt-3 border-t border-white/15 space-y-2.5" data-testid="panel-three-ring-uplift">
+            <div className="eyebrow text-[#FFB37A]">{t('prism.threeRingUpliftTitle')}</div>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div className="rounded-2xl bg-[#E87722]/15 border border-[#E87722]/40 p-4">
+                <div className="text-[11px] text-[#F6F1E7]/80">{t('prism.upliftWorkshops')}</div>
+                <div className="font-display text-3xl text-[#FFB37A] mt-1">{ops.heritageToWorkshopsPct ?? 39}%</div>
+                <div className="text-[10px] text-[#F6F1E7]/65 mt-0.5">
+                  {ops.workshopsBridged ?? 9} bridged to Learning Studios & STEM
+                </div>
+              </div>
+              <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/40 p-4">
+                <div className="text-[11px] text-[#F6F1E7]/80">{t('prism.upliftDiningCrafts')}</div>
+                <div className="font-display text-3xl text-emerald-300 mt-1">{ops.heritageToDiningCraftsPct ?? 54}%</div>
+                <div className="text-[10px] text-[#F6F1E7]/65 mt-0.5">
+                  {ops.diningCommercialBridged ?? 7} bridged to Fine Dining, CCB & HoloLens
+                </div>
+              </div>
+              <div className="rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 p-4">
+                <div className="text-[11px] text-[#F6F1E7]/80">{t('prism.upliftQueueHours')}</div>
+                <div className="font-display text-3xl text-[#F2D06B] mt-1">{ops.queueHoursConverted ?? 3.3}h</div>
+                <div className="text-[10px] text-[#F6F1E7]/65 mt-0.5">
+                  {ops.minutesSavedTotal} min converted from queues into active revenue
+                </div>
+              </div>
             </div>
           </div>
         </section>

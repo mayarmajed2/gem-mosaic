@@ -38,6 +38,8 @@ export interface LivingMosaicOperationalMetrics {
   detoursAccepted: number;
   minutesSavedTotal: number;
   commercialRedirections: number;
+  workshopsBridged: number;
+  diningCommercialBridged: number;
   tilesLocked: number;
   echoesPassed: number;
   dnaMutationsTriggered: number;
@@ -49,6 +51,8 @@ const operationalMetrics: LivingMosaicOperationalMetrics = {
   detoursAccepted: 11,
   minutesSavedTotal: 198,
   commercialRedirections: 6,
+  workshopsBridged: 9,
+  diningCommercialBridged: 7,
   tilesLocked: 29,
   echoesPassed: 23,
   dnaMutationsTriggered: 17,
@@ -70,6 +74,8 @@ export function recordOperationalMetric(
   if (patch.detoursAccepted) operationalMetrics.detoursAccepted += patch.detoursAccepted;
   if (patch.minutesSavedTotal) operationalMetrics.minutesSavedTotal += patch.minutesSavedTotal;
   if (patch.commercialRedirections) operationalMetrics.commercialRedirections += patch.commercialRedirections;
+  if (patch.workshopsBridged) operationalMetrics.workshopsBridged += patch.workshopsBridged;
+  if (patch.diningCommercialBridged) operationalMetrics.diningCommercialBridged += patch.diningCommercialBridged;
   if (patch.tilesLocked) operationalMetrics.tilesLocked += patch.tilesLocked;
   if (patch.echoesPassed) operationalMetrics.echoesPassed += patch.echoesPassed;
   if (patch.dnaMutationsTriggered) operationalMetrics.dnaMutationsTriggered += patch.dnaMutationsTriggered;

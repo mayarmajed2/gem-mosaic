@@ -9,10 +9,11 @@ import {
   ChevronDown,
   ChevronUp,
   Users,
-  GitBranch,
   Accessibility,
   Baby,
   Heart,
+  Plus,
+  ArrowUpRight,
 } from 'lucide-react';
 import type { Journey, JourneyStop } from '@workspace/api-client-react';
 import { MEMBER_COLORS } from '@/lib/gem';
@@ -83,10 +84,29 @@ export interface ElasticSplitOffer {
   };
 }
 
+export interface LivingBridgeExtension {
+  stopId: string;
+  targetStopId: string;
+  ringTag: 'programming_learning' | 'dining_contemporary';
+  ringLabelEn: string;
+  ringLabelAr: string;
+  presentExtensionEn: string;
+  presentExtensionAr: string;
+  futureExtensionEn: string;
+  futureExtensionAr: string;
+  ageFitEn: string;
+  ageFitAr: string;
+  durationMinutes: number;
+  walkMinutes: number;
+  quickHookEn: string;
+  quickHookAr: string;
+}
+
 export interface LivingMosaicPayload {
   journeyId: string;
   tilesByStop: Record<string, AsymmetricMosaicTileSet>;
   echoesByStop: Record<string, { primary: CuratedDnaEcho; alternatives: CuratedDnaEcho[] }>;
+  livingBridgesByStop?: Record<string, LivingBridgeExtension>;
   moodTags: { id: string; en: string; ar: string }[];
   elasticSplitOffer: ElasticSplitOffer | null;
   lockedTileStopIds: string[];
@@ -102,6 +122,7 @@ interface LivingMosaicCardProps {
   onPassEcho: (stopId: string, echoId: string, moodTag: string) => void;
   onGoDeeperSignal: (stopId: string) => void;
   onAmazedSignal: (stopId: string) => void;
+  onAddBridge?: (stopId: string) => void;
   onSpotDetail?: () => void;
   busy?: boolean;
 }
@@ -114,6 +135,7 @@ export function LivingMosaicCard({
   onPassEcho,
   onGoDeeperSignal,
   onAmazedSignal,
+  onAddBridge,
   onSpotDetail,
   busy = false,
 }: LivingMosaicCardProps) {
@@ -136,7 +158,12 @@ export function LivingMosaicCard({
   const [torchPickerOpen, setTorchPickerOpen] = useState(false);
   const [selectedEchoId, setSelectedEchoId] = useState<string>('');
   const [selectedMood, setSelectedMood] = useState<string>('awestruck');
-  const [splitOpen, setSplitOpen] = useState(false);
+  const [bridgeAddedForStop, setBridgeAddedForStop] = useState<string | null>(null);
+  const livingBridge = livingData?.livingBridgesByStop?.[stop.stopId] ?? null;
+  const bridgeUnlocked = isLocked || Boolean(alreadyPassedEcho);
+  const bridgeAlreadyInJourney = Boolean(
+    livingBridge && journey.stops.some((s) => s.stopId === livingBridge.targetStopId)
+  );
 
   useEffect(() => {
     setActiveTileIdx(0);
@@ -186,7 +213,7 @@ export function LivingMosaicCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 eyebrow text-[hsl(39_85%_72%)]">
               <Sparkles className="h-3.5 w-3.5" />
-              {t('lm.yourMissingTile')}
+              {t('ux.yourPieceOfStory')}
             </div>
             <div className="flex items-center gap-1.5">
               <span className="rounded-full bg-white/10 border border-[#D4AF37]/35 px-2.5 py-0.5 text-[10px] font-mono text-[#F2D06B]">
@@ -314,7 +341,7 @@ export function LivingMosaicCard({
               className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_55%_12%)] px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-75"
             >
               {isLocked ? <Check className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {isLocked ? t('lm.tileLocked') : t('lm.lockTile')}
+              {isLocked ? t('lm.tileLocked') : t('ux.unlockFullStory')}
             </button>
             <button
               type="button"
@@ -330,64 +357,6 @@ export function LivingMosaicCard({
         </div>
       )}
 
-      {/* ADULT-ONLY 15-MIN ELASTIC SPLIT (Strictly absent when any child is in group) */}
-      {isGroup && livingData?.elasticSplitOffer && (
-        <div
-          className="rounded-2xl bg-card border border-gold/45 p-3.5 space-y-2"
-          data-testid="card-adult-elastic-split"
-        >
-          <button
-            type="button"
-            onClick={() => setSplitOpen((v) => !v)}
-            className="w-full flex items-center justify-between gap-2 text-start"
-          >
-            <div className="flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-gold shrink-0" />
-              <div>
-                <div className="text-xs font-semibold text-foreground">{t('lm.adultSplitTitle')}</div>
-                <div className="text-[11px] text-muted-foreground">
-                  {isAr
-                    ? `اختلاف ذوق ${Math.round(livingData.elasticSplitOffer.divergenceScore * 100)}٪ — مساران متوازيان واللقاء عند ${livingData.elasticSplitOffer.reunionStopArabicName}`
-                    : `${Math.round(livingData.elasticSplitOffer.divergenceScore * 100)}% DNA divergence — parallel 15m loop reuniting at ${livingData.elasticSplitOffer.reunionStopName}`}
-                </div>
-              </div>
-            </div>
-            {splitOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
-          </button>
-          <AnimatePresence>
-            {splitOpen && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="overflow-hidden pt-2 border-t border-border space-y-2.5 text-xs"
-              >
-                <div className="grid sm:grid-cols-2 gap-2">
-                  {livingData.elasticSplitOffer.branches.map((b, idx) => (
-                    <div key={b.memberName} className="rounded-xl bg-secondary/60 border border-border p-2.5">
-                      <div className="font-semibold text-foreground flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full" style={{ background: MEMBER_COLORS[idx % 6] }} />
-                        {b.memberName} → {isAr ? b.stopArabicName : b.stopName}
-                      </div>
-                      <p className="text-[11px] text-muted-foreground mt-1">{isAr ? b.hookAr : b.hookEn}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="rounded-xl bg-gold/12 border border-gold/35 p-2.5">
-                  <div className="eyebrow text-gold">{t('lm.reunionCard')}</div>
-                  <p className="text-xs font-medium text-foreground mt-0.5">
-                    {isAr ? livingData.elasticSplitOffer.reunionCard.promptAr : livingData.elasticSplitOffer.reunionCard.promptEn}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    {isAr ? livingData.elasticSplitOffer.reunionCard.connectionAr : livingData.elasticSplitOffer.reunionCard.connectionEn}
-                  </p>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
-
       {/* SOLO MODE: DNA-Twin Echo + 1-Tap Pass the Torch */}
       {!isGroup && echoBundle?.primary && (
         <div
@@ -397,7 +366,7 @@ export function LivingMosaicCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 eyebrow text-[hsl(39_85%_72%)]">
               <Flame className="h-3.5 w-3.5" />
-              {t('lm.dnaTwinEcho', { pct: echoBundle.primary.matchPercent })}
+              {t('ux.tipFromSomeoneLikeYou')}
             </div>
             <span className="text-[10px] font-mono text-white/75">
               {isAr
@@ -428,7 +397,7 @@ export function LivingMosaicCard({
                   : 'bg-[#D4AF37]/20 hover:bg-[#D4AF37]/35 border border-[#D4AF37]/55 text-[#F2D06B]'
               )}
             >
-              {stop.lookUpDone ? t('lm.spottedDone') : t('lm.spottedIt')}
+              {stop.lookUpDone ? t('lm.spottedDone') : t('ux.iSpottedIt')}
             </button>
           </div>
 
@@ -446,9 +415,9 @@ export function LivingMosaicCard({
                 disabled={busy}
                 onClick={() => setTorchPickerOpen((v) => !v)}
                 data-testid="button-open-pass-torch"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_55%_12%)] px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/12 hover:bg-white/20 border border-white/20 text-white px-4 py-2 text-xs font-medium active:scale-[0.98] transition-all"
               >
-                <Flame className="h-3.5 w-3.5" /> {t('lm.passTorch')}
+                <Flame className="h-3.5 w-3.5 text-[#F2D06B]" /> {t('ux.shareTipForward')}
               </button>
             )}
             <button
@@ -528,6 +497,82 @@ export function LivingMosaicCard({
         </div>
       )}
 
+      {/* PAST -> PRESENT -> FUTURE LIVING BRIDGE (LEGACY 3-Ring Integration) */}
+      <AnimatePresence>
+        {livingBridge && bridgeUnlocked && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            data-testid="card-past-present-bridge"
+            className="rounded-2xl bg-gradient-to-br from-[#1B150E] via-[#121622] to-[#0B0D12] border border-[#E87722]/55 p-4 space-y-2.5 shadow-lg"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E87722] text-[#0B0D12] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase">
+                <ArrowUpRight className="h-3 w-3" />
+                {t('ux.tryThisNearby')}
+              </span>
+              <span className="rounded-full bg-white/10 border border-[#D4AF37]/30 px-2.5 py-0.5 text-[10px] font-mono text-[#F2D06B]">
+                {isAr ? livingBridge.ringLabelAr : livingBridge.ringLabelEn} · {livingBridge.walkMinutes}m
+              </span>
+            </div>
+
+            <p className="text-xs sm:text-sm font-medium text-[#F6F1E7] leading-snug">
+              {isAr ? livingBridge.quickHookAr : livingBridge.quickHookEn}
+            </p>
+
+            <div className="grid sm:grid-cols-2 gap-2 text-[11px]">
+              <div className="rounded-xl bg-white/[0.04] border border-[#E87722]/30 p-2.5">
+                <div className="font-mono text-[9px] uppercase text-[#FFB37A]">
+                  {isAr ? 'الحاضر · تجربة حية' : 'PRESENT · LIVE EXPERIENCE'}
+                </div>
+                <div className="text-[#F6F1E7] font-medium mt-0.5">
+                  {isAr ? livingBridge.presentExtensionAr : livingBridge.presentExtensionEn}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/[0.04] border border-[#D4AF37]/25 p-2.5">
+                <div className="font-mono text-[9px] uppercase text-[#F2D06B]">
+                  {isAr ? 'المستقبل · غمر وتصميم' : 'FUTURE · IMMERSION'}
+                </div>
+                <div className="text-[#F6F1E7]/90 font-medium mt-0.5">
+                  {isAr ? livingBridge.futureExtensionAr : livingBridge.futureExtensionEn}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[10px] font-mono text-[#F6F1E7]/65">
+                {isAr ? livingBridge.ageFitAr : livingBridge.ageFitEn} · ~{livingBridge.durationMinutes}m
+              </span>
+              {onAddBridge && (
+                <button
+                  type="button"
+                  disabled={busy || bridgeAlreadyInJourney || bridgeAddedForStop === stop.stopId}
+                  onClick={() => {
+                    setBridgeAddedForStop(stop.stopId);
+                    onAddBridge(stop.stopId);
+                  }}
+                  data-testid="button-add-bridge-to-journey"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#E87722] to-[#D4AF37] text-[#0B0D12] px-4 py-1.5 text-xs font-bold hover:brightness-105 active:scale-95 transition-all disabled:opacity-70"
+                >
+                  {bridgeAlreadyInJourney || bridgeAddedForStop === stop.stopId ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      {t('prism.bridgeAdded')}
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-3.5 w-3.5" />
+                      {t('prism.bridgeAddBtn')}
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Silent Auto-Adapted Base Note (Accessible or Young Explorer) + Single "Go Deeper" Toggle */}
       {stop.stop.contentLevels && (
         <div className="rounded-xl bg-secondary/50 border border-border px-3.5 py-2.5 space-y-2">
@@ -551,7 +596,7 @@ export function LivingMosaicCard({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            {deeperOpen ? t('lm.hideDeeper') : t('lm.goDeeper')}
+            {deeperOpen ? t('ux.hideMore') : t('ux.readMore')}
             {deeperOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
 

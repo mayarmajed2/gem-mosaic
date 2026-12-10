@@ -118,6 +118,15 @@ router.get("/analytics/summary", async (_req, res): Promise<void> => {
     96,
     Math.round(((ops.tilesLocked + ops.echoesPassed) / Math.max(1, totalJourneys * 3.1)) * 100)
   );
+  const heritageToWorkshopsPct = Math.min(
+    78,
+    Math.round((ops.workshopsBridged / Math.max(1, totalJourneys)) * 100)
+  );
+  const heritageToDiningCraftsPct = Math.min(
+    72,
+    Math.round(((ops.diningCommercialBridged + ops.commercialRedirections) / Math.max(1, totalJourneys)) * 100)
+  );
+  const queueHoursConverted = Number((ops.minutesSavedTotal / 60).toFixed(1));
 
   res.json({
     ...basePayload,
@@ -129,6 +138,11 @@ router.get("/analytics/summary", async (_req, res): Promise<void> => {
       avgMinutesSavedPerDetour,
       minutesSavedTotal: ops.minutesSavedTotal,
       commercialRedirections: ops.commercialRedirections,
+      workshopsBridged: ops.workshopsBridged,
+      diningCommercialBridged: ops.diningCommercialBridged,
+      heritageToWorkshopsPct,
+      heritageToDiningCraftsPct,
+      queueHoursConverted,
       tilesLocked: ops.tilesLocked,
       echoesPassed: ops.echoesPassed,
       dnaMutationsTriggered: ops.dnaMutationsTriggered,

@@ -12,6 +12,13 @@ import {
 } from "./gemData";
 import { deriveArchetype } from "./dnaEngine";
 import {
+  resolveAccessGate,
+  computeGateFirstLegMinutes,
+  getGateSpatialOrderScore,
+  buildGateEntryDirections,
+  type AccessGateId,
+} from "./accessGate";
+import {
   computeDnaAffinity,
   resolveEffectiveConstraints,
   resolveMemberContentDepth,
@@ -131,6 +138,9 @@ export interface JourneyData {
   minMemberSatisfaction: number;
   replanPreview?: ReplanPreviewSummary;
   entryGate: string;
+  entryGateId?: AccessGateId;
+  exitGateId?: AccessGateId;
+  exitGateCue?: string;
   availableMinutes: number;
   totalPlannedMinutes: number;
   previousVisits: number;
@@ -363,7 +373,8 @@ const RETURNING_NARRATIVE_THREADS: Record<
 export function computeWalkingMinutes(
   a: MuseumStopData | null,
   b: MuseumStopData,
-  constraintsOrAccessibility: EffectiveConstraints | AccessibilityPrefs
+  constraintsOrAccessibility: EffectiveConstraints | AccessibilityPrefs,
+  entryGate?: string
 ): number {
   const isEffective = "timeBudgetMinutes" in constraintsOrAccessibility;
   const stepFree = isEffective
@@ -379,10 +390,9 @@ export function computeWalkingMinutes(
   const timeBudget = isEffective ? constraintsOrAccessibility.timeBudgetMinutes : 120;
 
   if (!a) {
-    // From entrance gate to first stop
-    const gateBase = timeBudget <= 30 ? 2 : 4;
-    const paceAdj = pace === "gentle" ? 1 : pace === "brisk" ? -1 : 0;
-    return Math.max(1, gateBase + paceAdj);
+    // From selected GEM Access Gate to first stop
+    const gate = resolveAccessGate(entryGate);
+    return computeGateFirstLegMinutes(gate, b, { stepFree, pace, timeBudget });
   }
 
   const dist = Math.hypot(a.mapX - b.mapX, a.mapY - b.mapY);
@@ -431,28 +441,8 @@ export function buildDirectionsFromPrev(
   );
 
   if (!prev) {
-    const gateIntro = entryGate.includes("7")
-      ? `Enter through ${entryGate} on the southern campus side and follow the paved terrace walkway north toward the Entrance Courtyard.`
-      : entryGate.includes("3") || entryGate.includes("4") || entryGate.includes("5") || entryGate.includes("6")
-        ? `Walk west from ${entryGate} (P1 / EGOTH parking) along the shaded pedestrian promenade to the Ticketing Building.`
-        : `From ${entryGate}, walk straight west toward the Ticketing Building and pass through visitor security into the Entrance Courtyard.`;
-
-    const toFirst =
-      next.id === "hanging-obelisk"
-        ? "Continue straight into the open Entrance Courtyard — the suspended red granite Hanging Obelisk rises directly ahead."
-        : next.id === "grand-hall-ramses"
-          ? "Cross the Entrance Courtyard past the Hanging Obelisk and enter the soaring triangular Glass Facade into the Grand Hall."
-          : `Cross the Entrance Courtyard into the main campus spine and follow signage toward ${next.zone}.`;
-
-    return {
-      summary: `From ${entryGate} to ${next.name}`,
-      steps: [gateIntro, toFirst, `Landmark check: ${next.wayfindingLandmark}.`],
-      floorChange: next.floorId === "L2" ? "Ground Level → Upper Gallery Level" : null,
-      accessibleRouteNote: stepFree
-        ? "Step-free paved promenade and wide security lanes from the gate; confirm active lift locations with GEM Visitor Services before any floor change."
-        : "Wide shaded outdoor walkways lead straight into the climate-controlled Grand Hall.",
-      signageCue: `Follow signs: Ticketing → Entrance Courtyard → ${next.zone}`,
-    };
+    const gate = resolveAccessGate(entryGate);
+    return buildGateEntryDirections(gate, next, stepFree);
   }
 
   const sameZone = prev.zone === next.zone;
@@ -544,26 +534,8 @@ export function buildDirectionsFromPrev(
   };
 }
 
-/** Order stops smoothly from Entry Courtyard -> Grand Hall -> Museum Building -> West Pavilions -> Gardens/Dining */
-function spatialOrderScore(stop: MuseumStopData): number {
-  const orderMap: Record<string, number> = {
-    "hanging-obelisk": 1,
-    "grand-hall-ramses": 2,
-    "grand-staircase": 3,
-    "giza-panoramic-window": 4,
-    "tutankhamun-galleries": 5,
-    "royal-regalia-treasury": 6,
-    "daily-life-ostraca": 7,
-    "senet-afterlife-mysteries": 8,
-    "khufu-boats-museum": 9,
-    "hololens-immersion": 10,
-    "children-museum": 11,
-    "conservation-center-overlook": 12,
-    "land-of-egypt-gardens": 13,
-    "fine-dining-terrace": 14,
-    "glass-court-bazaar": 15,
-  };
-  return orderMap[stop.id] ?? 10;
+function spatialOrderScore(stop: MuseumStopData, entryGate?: string): number {
+  return getGateSpatialOrderScore(stop, resolveAccessGate(entryGate));
 }
 
 export function computeGroupFairness(
@@ -682,6 +654,8 @@ export function generateJourneyPlan(params: {
   members: GroupMember[];
   availableMinutes: number;
   entryGate: string;
+  entryGateId?: string | null;
+  exitGateId?: string | null;
   previousVisits: number;
   accessibility: AccessibilityPrefs;
   includeDining: boolean;
@@ -695,7 +669,6 @@ export function generateJourneyPlan(params: {
     id,
     mode,
     members,
-    entryGate,
     previousVisits,
     accessibility,
     includeDining,
@@ -704,6 +677,10 @@ export function generateJourneyPlan(params: {
     preferredContentDepth,
     completedStopIds = [],
   } = params;
+
+  const resolvedEntryGate = resolveAccessGate(params.entryGateId ?? params.entryGate);
+  const resolvedExitGate = resolveAccessGate(params.exitGateId ?? resolvedEntryGate.id);
+  const entryGate = params.entryGate?.trim() || resolvedEntryGate.shortLabelEn;
 
   const availableMinutes = Math.max(15, Math.min(480, Math.round(params.availableMinutes)));
   const visitMode = inferDefaultVisitMode({
@@ -1027,16 +1004,27 @@ export function generateJourneyPlan(params: {
     }
   }
 
-  // 6. Spatially order selected stops, placing breaks near the middle
+  // 6. Spatially order selected stops anchored to the visitor's Entry Gate, placing breaks near the middle
+  // (or at the start for Gate 7 Fine Dining arrivals!)
   const nonBreak = selected
     .filter((s) => s.role !== "break")
-    .sort((a, b) => spatialOrderScore(a.stop) - spatialOrderScore(b.stop));
+    .sort((a, b) => getGateSpatialOrderScore(a.stop, resolvedEntryGate) - getGateSpatialOrderScore(b.stop, resolvedEntryGate));
   const breaks = selected.filter((s) => s.role === "break");
 
   const ordered = [...nonBreak];
   if (breaks.length > 0) {
-    const midIdx = Math.max(1, Math.floor(ordered.length / 2));
-    ordered.splice(midIdx, 0, ...breaks);
+    if (resolvedEntryGate.id === "gate-7" && breaks.some((b) => b.stop.id === "fine-dining-terrace")) {
+      const diningBreak = breaks.find((b) => b.stop.id === "fine-dining-terrace")!;
+      const otherBreaks = breaks.filter((b) => b.stop.id !== "fine-dining-terrace");
+      ordered.unshift(diningBreak);
+      if (otherBreaks.length > 0) {
+        const midIdx = Math.max(1, Math.floor(ordered.length / 2));
+        ordered.splice(midIdx, 0, ...otherBreaks);
+      }
+    } else {
+      const midIdx = Math.max(1, Math.floor(ordered.length / 2));
+      ordered.splice(midIdx, 0, ...breaks);
+    }
   }
 
   // 7. Strictly enforce time budget (hard constraint!) while protecting essential rests
@@ -1051,7 +1039,7 @@ export function generateJourneyPlan(params: {
 
   for (const item of ordered) {
     const prevStop = finalStops.length > 0 ? finalStops[finalStops.length - 1].stop : null;
-    const walkMin = computeWalkingMinutes(prevStop, item.stop, effectiveConstraints);
+    const walkMin = computeWalkingMinutes(prevStop, item.stop, effectiveConstraints, resolvedEntryGate.id);
     let estMin = computeAdaptedDwellMinutes(
       item.stop,
       availableMinutes,
@@ -1152,6 +1140,9 @@ export function generateJourneyPlan(params: {
     avgMemberSatisfaction,
     minMemberSatisfaction,
     entryGate,
+    entryGateId: resolvedEntryGate.id,
+    exitGateId: resolvedExitGate.id,
+    exitGateCue: resolvedExitGate.exitReturnCueEn,
     availableMinutes,
     totalPlannedMinutes,
     previousVisits,
@@ -1577,7 +1568,7 @@ export function previewDynamicReplan(
     }
 
     const prev = i > 0 ? combined[i - 1].stop : null;
-    const walkMin = js.status === "skipped" ? 0 : computeWalkingMinutes(prev, js.stop, effectiveConstraints);
+    const walkMin = js.status === "skipped" ? 0 : computeWalkingMinutes(prev, js.stop, effectiveConstraints, journey.entryGateId ?? journey.entryGate);
     if (js.status !== "skipped") {
       totalPlannedMinutes += walkMin + js.estimatedMinutes;
     }
@@ -1652,6 +1643,71 @@ export function previewDynamicReplan(
 
 export function applyDynamicReplan(journey: JourneyData, input: DynamicReplanInput): JourneyData {
   return previewDynamicReplan(journey, input).proposedJourney;
+}
+
+/**
+ * Live Entry Gate Switcher:
+ * Re-anchors the journey origin node to a newly chosen GEM Access Gate (pre-arrival or mid-visit),
+ * reorders remaining unvisited stops naturally from that gate, and recalculates first-leg walk time,
+ * step-free guidance, and Exit Gate return cue.
+ */
+export function switchJourneyEntryGate(
+  journey: JourneyData,
+  newGateInput: string,
+  exitGateInput?: string | null
+): JourneyData {
+  const gate = resolveAccessGate(newGateInput);
+  const exitGate = resolveAccessGate(exitGateInput ?? gate.id);
+
+  const completed = journey.stops.filter((s) => s.status === "completed");
+  const skipped = journey.stops.filter((s) => s.status === "skipped");
+  const remaining = journey.stops.filter((s) => s.status === "current" || s.status === "upcoming");
+
+  const reorderedRemaining = [...remaining].sort((a, b) => {
+    if (gate.id === "gate-7" && a.stopId === "fine-dining-terrace") return -1;
+    if (gate.id === "gate-7" && b.stopId === "fine-dining-terrace") return 1;
+    return getGateSpatialOrderScore(a.stop, gate) - getGateSpatialOrderScore(b.stop, gate);
+  });
+
+  const combined = [...completed, ...reorderedRemaining, ...skipped];
+  let totalPlannedMinutes = 0;
+  let assignedCurrent = false;
+
+  const updatedStops = combined.map((js, i) => {
+    if (js.status === "completed") {
+      totalPlannedMinutes += js.walkingMinutesFromPrev + js.estimatedMinutes;
+      return { ...js, order: i + 1 };
+    }
+    if (js.status === "skipped") {
+      return { ...js, order: i + 1, walkingMinutesFromPrev: 0 };
+    }
+
+    const prev = i > 0 ? combined[i - 1].stop : null;
+    const walkMin = computeWalkingMinutes(prev, js.stop, journey.effectiveConstraints, gate.id);
+    totalPlannedMinutes += walkMin + js.estimatedMinutes;
+    const status: JourneyStopData["status"] = !assignedCurrent ? "current" : "upcoming";
+    assignedCurrent = true;
+
+    return {
+      ...js,
+      order: i + 1,
+      walkingMinutesFromPrev: walkMin,
+      status,
+      directionsFromPrev: buildDirectionsFromPrev(prev, js.stop, gate.id, journey.accessibility),
+    };
+  });
+
+  return {
+    ...journey,
+    entryGate: gate.shortLabelEn,
+    entryGateId: gate.id,
+    exitGateId: exitGate.id,
+    exitGateCue: exitGate.exitReturnCueEn,
+    stops: updatedStops,
+    totalPlannedMinutes,
+    replanCount: journey.replanCount + 1,
+    lastReplanReason: `Re-anchored arrival to ${gate.shortLabelEn} — recalculated first-leg walk and campus order.`,
+  };
 }
 
 /**

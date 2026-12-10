@@ -7,12 +7,18 @@ import {
 } from '@workspace/api-client-react';
 import type { Journey, JourneyStop, JourneyReplanInputTrigger, StopInteractionInputAction } from '@workspace/api-client-react';
 import {
-  Map as MapIcon, MapPin, List, WifiOff, Shuffle, Users2, X, Play, Pause, Square,
+  Map as MapIcon, List, WifiOff, Shuffle, Users2, X, Play, Pause, Square,
   Heart, BookOpen, Check, SkipForward, Eye, Footprints, ShieldCheck, FlaskConical, Activity, Repeat, Sparkles, Flag,
-  Navigation, Compass, ChevronDown, ChevronUp, ArrowRight, Accessibility, Clock, Volume2,
+  Navigation, Compass, ChevronDown, ChevronUp, ArrowRight, Accessibility, Clock, Volume2, LogIn, LogOut,
 } from 'lucide-react';
 import { cacheJourney, cachedJourney, MEMBER_COLORS, ROLE_META, topDim, nearbyGemTip } from '@/lib/gem';
-import { GEM_GATES_CLIENT, resolveClientGate, type OfficialGateId } from '@/lib/gem-gates';
+import {
+  GEM_GATES,
+  resolveFrontendGate,
+  LEGACY_RING_META,
+  getLegacyRingForStop,
+  type AccessGateId,
+} from '@/lib/accessGates';
 import { syncJourneyToOfflineCache, warmJourneyOfflineCache } from '@/lib/offline-sw';
 import { getActiveJuryScenario, recordJourneyPreferences } from '@/lib/returning-visitor';
 import { useI18n } from '@/lib/i18n';
@@ -21,7 +27,6 @@ import { DnaRadar, StopImage, ErrorPanel, Pill } from '@/components/gem-ui';
 import { IndoorMap } from '@/components/indoor-map';
 import { ContentDepthViewer } from '@/components/content-depth-viewer';
 import { LivePulseStrip } from '@/components/live-pulse-strip';
-import { ElasticPulseBar } from '@/components/elastic-pulse-bar';
 import { LivingMosaicCard, type LivingMosaicPayload } from '@/components/living-mosaic-card';
 import { JuryDemoModal } from '@/components/jury-demo-panel';
 import { cn } from '@/lib/utils';
@@ -113,11 +118,11 @@ export default function JourneyPage() {
   const [detourDeal, setDetourDeal] = useState<SmartDetourDealData | null>(null);
   const [highlightedStopId, setHighlightedStopId] = useState<string | null>(null);
   const [deferredStopId, setDeferredStopId] = useState<string | null>(null);
-  const [elasticDrawerOpen, setElasticDrawerOpen] = useState(false);
-  const [elasticPillDismissed, setElasticPillDismissed] = useState(false);
   const [aiExplainOpen, setAiExplainOpen] = useState(false);
-  const [gatePickerOpen, setGatePickerOpen] = useState(false);
   const [demoStepConsumed, setDemoStepConsumed] = useState(false);
+  const [gatePickerOpen, setGatePickerOpen] = useState(false);
+  const [harmonySheetOpen, setHarmonySheetOpen] = useState(false);
+  const [gateSwitching, setGateSwitching] = useState(false);
   const replan = useReplanJourney();
   const quickInteract = useInteractWithStop();
 
@@ -386,37 +391,7 @@ export default function JourneyPage() {
     }
   };
 
-  const handleSwitchGate = async (gateId: OfficialGateId) => {
-    if (!online) {
-      setNote(t('jrn.offlineEditNotice'));
-      return;
-    }
-    setLivingBusy(true);
-    try {
-      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/gate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entryGateId: gateId }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          journey: Journey;
-          gateProfile: { shortEn: string; shortAr: string; baseApproachMinutes?: number };
-        };
-        const mins = data.gateProfile.baseApproachMinutes ?? resolveClientGate(gateId).approachMin;
-        setJourney(data.journey);
-        setGatePickerOpen(false);
-        setNote(
-          lang === 'ar'
-            ? `تم تحديث بوابة الدخول إلى ${data.gateProfile.shortAr} (~${mins} د حتى بداية المسار).`
-            : `Entry gate updated to ${data.gateProfile.shortEn} (~${mins} min approach recalculated).`
-        );
-        void refreshLivingMosaic(journey.id);
-      }
-    } finally {
-      setLivingBusy(false);
-    }
-  };
+  // Support 1-click Jury 60-Second Showcase deep-links (?demoStep=mutate|detour)
   useEffect(() => {
     if (demoStepConsumed || !journey || !currentStop || typeof window === 'undefined') return;
     const step = new URLSearchParams(window.location.search).get('demoStep');
@@ -429,8 +404,73 @@ export default function JourneyPage() {
     }
   }, [demoStepConsumed, journey, currentStop]);
 
+  const handleSwitchGate = async (gateId: AccessGateId) => {
+    if (!journey) return;
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
+    setGateSwitching(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/gate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entryGateId: gateId }),
+      });
+      if (res.ok) {
+        const updated = (await res.json()) as Journey;
+        setJourney(updated);
+        const g = resolveFrontendGate(gateId);
+        setNote(
+          lang === 'ar'
+            ? `تم تحديث بوابة الدخول إلى ${g.pillAr} وإعادة حساب المسار والمشي الأولي (~${g.walkMinutes} د).`
+            : `Entry Gate updated to ${g.pillEn} — recalculated first-leg walk (~${g.walkMinutes}m) & campus order.`
+        );
+        setGatePickerOpen(false);
+      }
+    } finally {
+      setGateSwitching(false);
+    }
+  };
+
+  const handleAddBridge = async (sourceStopId: string) => {
+    if (!journey || !online) return;
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/bridge-add`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceStopId }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          journey: Journey;
+          bridge: { presentExtensionEn: string; presentExtensionAr: string; targetStopId: string; walkMinutes: number };
+          added: boolean;
+        };
+        setJourney(data.journey);
+        setHighlightedStopId(data.bridge.targetStopId);
+        setNote(
+          lang === 'ar'
+            ? `تمت إضافة تجربة الحاضر إلى مسارك: ${data.bridge.presentExtensionAr} (${data.bridge.walkMinutes} د).`
+            : `Bridged Past → Present: added ${data.bridge.presentExtensionEn} (${data.bridge.walkMinutes}m away) to your journey.`
+        );
+        void refreshLivingMosaic(journey.id);
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
+
+  // Auto-dismiss soft preference-shift toast after 5 seconds
+  useEffect(() => {
+    if (!dnaShift) return;
+    const timer = setTimeout(() => setDnaShift(null), 5000);
+    return () => clearTimeout(timer);
+  }, [dnaShift]);
+
   return (
-    <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-36">
+    <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-32">
       {/* Offline Mode Banner when browsing cached journey without signal */}
       {isOfflineView && (
         <div
@@ -502,154 +542,91 @@ export default function JourneyPage() {
             <h1 className="text-xl md:text-2xl font-display leading-tight truncate mt-0.5 text-[#F7F3EA]" data-testid="text-narrative-title">
               {journey.narrativeThread.title}
             </h1>
-            {(() => {
-              const activeGate = resolveClientGate(journey.entryGate);
-              return (
-                <button
-                  type="button"
-                  onClick={() => setGatePickerOpen((v) => !v)}
-                  data-testid="button-journey-gate-chip"
-                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#E87722]/15 hover:bg-[#E87722]/25 border border-[#E87722]/40 px-2.5 py-0.5 text-[11px] font-medium text-[#F7F3EA] transition-colors"
-                >
-                  <MapPin className="h-3 w-3 text-[#E87722] shrink-0" />
-                  <span>{lang === 'ar' ? activeGate.shortAr : activeGate.shortEn}</span>
-                  <ChevronDown className={cn('h-3 w-3 text-[#F2D06B] transition-transform', gatePickerOpen && 'rotate-180')} />
-                </button>
-              );
-            })()}
           </div>
-          {(() => {
-            const topKey = topDim(journey.evolvedVector);
-            const pct = Math.round((journey.evolvedVector[topKey] ?? 0.5) * 100);
+          {isGroup && (() => {
+            const harmonyPct = Math.round(
+              journey.fairnessHarmonyIndex * (journey.fairnessHarmonyIndex <= 1 ? 100 : 1)
+            );
             return (
-              <div
-                data-testid="living-dna-reaction-bar"
-                className={cn(
-                  'shrink-0 rounded-xl bg-white/[0.04] border px-3 py-1.5 text-end transition-all',
-                  dnaShift ? 'border-[#F2D06B] shadow-[0_0_16px_rgba(242,208,107,0.35)]' : 'border-amber-200/15'
-                )}
+              <button
+                type="button"
+                onClick={() => setHarmonySheetOpen(true)}
+                data-testid="button-group-harmony-pill"
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/60 px-3 py-1.5 text-xs font-semibold text-[#F2D06B] shadow-[0_0_18px_rgba(212,175,55,0.22)] transition-all active:scale-95"
               >
-                <div className="text-[9px] font-mono uppercase tracking-wider text-[#F2D06B] flex items-center justify-end gap-1">
-                  <Activity className={cn('h-3 w-3', dnaShift && 'animate-pulse')} />
-                  <span>{t('lm.liveDnaBar')}</span>
-                </div>
-                <div className="text-xs font-semibold text-[#F7F3EA] mt-0.5">
-                  {pct}% {topKey.replace(/([A-Z])/g, ' $1').trim()}
-                </div>
-                <div className="mt-1 h-1 w-24 rounded-full bg-white/10 overflow-hidden">
-                  <motion.div
-                    initial={false}
-                    animate={{ width: `${pct}%` }}
-                    transition={{ type: 'spring', stiffness: 180, damping: 22 }}
-                    className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B]"
-                  />
-                </div>
-              </div>
+                <Sparkles className="h-3.5 w-3.5 text-[#F2D06B]" />
+                <span>{t('ux.groupHarmonyPill', { pct: harmonyPct })}</span>
+              </button>
             );
           })()}
         </div>
         <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-          <div className="h-full bg-gradient-to-r from-[#E87722] via-[#D4AF37] to-[#F2D06B] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+          <div className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
         </div>
-        <AnimatePresence>
-          {gatePickerOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden pt-2 border-t border-white/10"
-              data-testid="journey-gate-switcher"
-            >
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[#F2D06B] mb-1.5">
-                {lang === 'ar' ? 'تغيير بوابة الدخول وإعادة حساب المسار' : 'Switch Entry Gate & Recalculate Route'}
+
+        {/* ALWAYS-VISIBLE LIVE ENTRY GATE & CONTEXT STRIP */}
+        {(() => {
+          const activeGate = resolveFrontendGate(journey.entryGateId ?? journey.entryGate);
+          return (
+            <div className="pt-2.5 border-t border-white/10 space-y-2" data-testid="live-entry-gate-strip">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setGatePickerOpen((v) => !v)}
+                  data-testid="button-toggle-gate-switcher"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#E87722]/20 hover:bg-[#E87722]/30 border border-[#E87722]/55 px-3 py-1 text-[11px] font-semibold text-[#FFB37A] transition-colors"
+                >
+                  <LogIn className="h-3.5 w-3.5 text-[#E87722]" />
+                  <span>{lang === 'ar' ? activeGate.pillAr : activeGate.pillEn}</span>
+                  <span className="text-[10px] text-[#F6F1E7]/70">
+                    ({lang === 'ar' ? 'تغيير' : 'Switch'})
+                  </span>
+                </button>
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300/90 font-mono">
+                  <LogOut className="h-3 w-3 shrink-0" />
+                  <span className="truncate max-w-[260px] sm:max-w-[340px]">
+                    {lang === 'ar' ? activeGate.exitCueAr : (journey.exitGateCue || activeGate.exitCueEn)}
+                  </span>
+                </span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {GEM_GATES_CLIENT.filter((g) => g.id !== 'gate-7-prime').map((g) => {
-                  const isCurrent = resolveClientGate(journey.entryGate).id === g.id;
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      disabled={livingBusy}
-                      onClick={() => void handleSwitchGate(g.id)}
-                      data-testid={`journey-gate-opt-${g.id}`}
-                      className={cn(
-                        'rounded-full px-2.5 py-1 text-[11px] font-medium border transition-all',
-                        isCurrent
-                          ? 'bg-[#E87722] text-white border-[#E87722]'
-                          : 'bg-white/[0.04] text-[#F7F3EA]/80 border-white/15 hover:border-[#E87722]/60'
-                      )}
-                    >
-                      {lang === 'ar' ? g.shortAr : g.shortEn} · {g.approachMin}m
-                    </button>
-                  );
-                })}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+
+              <AnimatePresence>
+                {gatePickerOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {GEM_GATES.filter((g) => g.featuredInToolbar).map((g) => {
+                        const isCur = g.id === activeGate.id;
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            disabled={gateSwitching}
+                            onClick={() => void handleSwitchGate(g.id)}
+                            data-testid={`journey-switch-gate-${g.id}`}
+                            className={cn(
+                              'rounded-full px-3 py-1 text-[11px] font-semibold border transition-all',
+                              isCur
+                                ? 'bg-[#E87722] text-[#0B0D12] border-[#FFB37A]'
+                                : 'bg-[#0B0D12] text-[#F6F1E7]/85 border-[#D4AF37]/25 hover:border-[#E87722]'
+                            )}
+                          >
+                            {lang === 'ar' ? g.pillAr : g.pillEn}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })()}
       </div>
-
-      {/* STRICT CHILD-SAFETY & SOLO CONTAINMENT:
-          Hide ElasticPulseBar for Solo visits or ANY group with children.
-          Only show as a slim, dismissible contextual pill for adult-only divergent groups. */}
-      {(() => {
-        const hasChild =
-          journey.members.some((m) => m.ageGroup === 'child' || m.preferredContentDepth === 'young_explorer') ||
-          Boolean(journey.accessibility?.childFriendly) ||
-          Boolean(journey.visitorContext?.withChildren) ||
-          journey.visitMode === 'family_kids';
-        const showAdultElastic =
-          Boolean(currentStop) &&
-          isGroup &&
-          !hasChild &&
-          Boolean(livingData?.elasticSplitOffer) &&
-          !elasticPillDismissed;
-
-        if (!showAdultElastic || !currentStop) return null;
-
-        return (
-          <div className="mt-3" data-testid="contextual-adult-elastic-container">
-            {!elasticDrawerOpen ? (
-              <div className="rounded-full bg-card border border-gold/45 px-3.5 py-2 flex items-center justify-between gap-2 text-xs shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => setElasticDrawerOpen(true)}
-                  data-testid="button-expand-adult-elastic"
-                  className="inline-flex items-center gap-2 font-medium text-foreground hover:text-primary transition-colors text-start"
-                >
-                  <Activity className="h-3.5 w-3.5 text-gold shrink-0" />
-                  <span>{t('lm.adultElasticPill')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setElasticPillDismissed(true)}
-                  aria-label="Dismiss elastic pill"
-                  className="p-1 rounded-full hover:bg-secondary text-muted-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="relative">
-                <ElasticPulseBar
-                  journey={journey}
-                  currentStop={currentStop}
-                  remainingMinutes={remainingMinutes}
-                  isOffline={isOfflineView}
-                  onCrowdDetourRequested={() => void handlePreviewDetour()}
-                  onJourneyUpdated={(updated, headline) => {
-                    setJourney(updated);
-                    setNote(headline);
-                    setSwapFor(null);
-                    void refreshLivingMosaic(updated.id);
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        );
-      })()}
 
       {/* Non-Blocking LIVE DNA SHIFT Banner ([Keep] [Undo]) */}
       <AnimatePresence>
@@ -664,11 +641,11 @@ export default function JourneyPage() {
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <Sparkles className="h-4 w-4 text-primary shrink-0 mt-0.5" />
               <div className="text-xs leading-snug">
-                <div className="font-semibold text-foreground">{t('lm.dnaShiftTitle')}</div>
+                <div className="font-semibold text-foreground">{t('ux.tailoredToLoved')}</div>
                 <p className="text-foreground/90 mt-0.5">
                   {lang === 'ar'
-                    ? `تحوّلت بصمتك ${dnaShift.deltaPercent > 0 ? '+' : ''}${dnaShift.deltaPercent}٪ نحو ${dnaShift.dimensionLabelAr}${dnaShift.upgradedStopCandidate ? ` ← تم ترقية محطة قادمة إلى ${dnaShift.upgradedStopCandidate.newStopArabicName}` : ''}`
-                    : `Your Mosaic DNA shifted ${dnaShift.deltaPercent > 0 ? '+' : ''}${dnaShift.deltaPercent}% toward ${dnaShift.dimensionLabelEn}${dnaShift.upgradedStopCandidate ? ` → Upgraded upcoming stop to ${dnaShift.upgradedStopCandidate.newStopName}` : ''}`}
+                    ? `${dnaShift.upgradedStopCandidate ? `حدّثنا محطتك القادمة إلى ${dnaShift.upgradedStopCandidate.newStopArabicName}` : `أضفنا المزيد من ${dnaShift.dimensionLabelAr} لمسارك`}`
+                    : `${dnaShift.upgradedStopCandidate ? `We updated your next stop to ${dnaShift.upgradedStopCandidate.newStopName}` : `We added more ${dnaShift.dimensionLabelEn} to your route`}`}
                 </p>
               </div>
             </div>
@@ -707,7 +684,9 @@ export default function JourneyPage() {
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="eyebrow text-terracotta">{t('lm.detourTitle')}</div>
+                <div className="eyebrow text-terracotta">
+                  {t('ux.skipLineQuestion', { m: detourDeal.currentWaitMinutes })}
+                </div>
                 <h3 className="font-display text-lg leading-snug mt-0.5">
                   {lang === 'ar'
                     ? `ازدحام حالي عند ${detourDeal.congestedStopArabicName}`
@@ -839,6 +818,7 @@ export default function JourneyPage() {
                     onPassEcho={(sid, eid, mood) => void handlePassEcho(sid, eid, mood)}
                     onGoDeeperSignal={(sid) => void handleMutateDna(sid, 'deep_dive_opened')}
                     onAmazedSignal={(sid) => void handleMutateDna(sid, 'amazed')}
+                    onAddBridge={(sid) => void handleAddBridge(sid)}
                     onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
                     onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
                     onCompleteNext={completeCurrentAndAdvance}
@@ -846,19 +826,12 @@ export default function JourneyPage() {
                     busy={quickInteract.isPending || replan.isPending || livingBusy}
                   />
 
-                  {/* ALWAYS-VISIBLE INTERACTIVE "ADAPT MY VISIT LIVE" PULSE STRIP */}
+                  {/* ONE CALM "NEED TO ADJUST?" BUTTON (Progressive Disclosure Sheet) */}
                   <LivePulseStrip
                     journey={journey}
-                    onCrowdDetourRequested={() => void handlePreviewDetour()}
-                    onWanderedHere={(stopId, stopName) => {
-                      doReplan('swap_stop', { swapStopId: currentStop?.stopId ?? null, replacementStopId: stopId });
-                      setHighlightedStopId(stopId);
-                      setNote(
-                        lang === 'ar'
-                          ? `تم إعادة تثبيت مسارك الحي عند ${stopName} دون الحاجة إلى GPS.`
-                          : `Re-anchored your Living Mosaic right here at ${stopName} (zero GPS needed).`
-                      );
-                    }}
+                    currentStop={currentStop ?? null}
+                    isOffline={isOfflineView}
+                    onTriggerCrowdDetour={() => void handlePreviewDetour()}
                     onJourneyUpdated={(updated, reason) => {
                       setJourney(updated);
                       setNote(reason);
@@ -891,8 +864,8 @@ export default function JourneyPage() {
                 entryGate={journey.entryGate}
                 journey={journey}
                 onOpen={setOpenStop}
+                onGateChange={(gid) => void handleSwitchGate(gid)}
                 onAddStop={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })}
-                onSwitchGate={(gid) => void handleSwitchGate(gid)}
                 autoStartNav={autoStartMapNav}
                 isOffline={isOfflineView}
                 highlightedStopId={highlightedStopId}
@@ -980,71 +953,172 @@ export default function JourneyPage() {
         activeScenarioId={activeJuryMeta?.scenarioId ?? null}
       />
 
-      {/* SINGLE UNIFIED DARK-GLASS BOTTOM DOCK (Zero Overlapping Bars!) */}
+      {/* CLEAN HUMAN-FRIENDLY GROUP HARMONY SHEET (Groups Only) */}
+      <AnimatePresence>
+        {isGroup && harmonySheetOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setHarmonySheetOpen(false)}
+            data-testid="sheet-group-harmony"
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          >
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 280, damping: 30 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#0E121B]/98 backdrop-blur-2xl border-t sm:border border-[#D4AF37]/40 shadow-2xl p-6 pb-8 max-h-[82dvh] overflow-y-auto dark-scroll text-[#F6F1E7] space-y-5"
+            >
+              <div className="w-10 h-1 rounded-full bg-white/20 mx-auto sm:hidden" />
+
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2D06B]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>
+                      {t('ux.groupHarmonyPill', {
+                        pct: Math.round(
+                          journey.fairnessHarmonyIndex * (journey.fairnessHarmonyIndex <= 1 ? 100 : 1)
+                        ),
+                      })}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-2xl text-[#F6F1E7] mt-1">{t('ux.groupHarmonyTitle')}</h3>
+                  <p className="text-xs text-[#F6F1E7]/70 mt-1">{t('ux.groupHarmonySubtitle')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHarmonySheetOpen(false)}
+                  aria-label="Close"
+                  className="p-2 rounded-full hover:bg-white/10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {journey.members.map((member, mIdx) => {
+                  const fairnessRow = journey.fairnessScores.find((f) => f.memberName === member.name);
+                  const rawSat =
+                    fairnessRow?.satisfactionScore ??
+                    journey.fairnessHarmonyIndex ??
+                    0.92;
+                  const pct = Math.max(70, Math.min(99, Math.round(rawSat <= 1 ? rawSat * 100 : rawSat)));
+
+                  const memberStops = journey.stops
+                    .filter(
+                      (js) =>
+                        js.assignedToMember === member.name ||
+                        js.memberPerspectives.some((p) => p.memberName === member.name)
+                    )
+                    .slice(0, 2);
+                  const fallbackStops =
+                    memberStops.length > 0
+                      ? memberStops
+                      : journey.stops.slice(mIdx % Math.max(1, journey.stops.length), (mIdx % Math.max(1, journey.stops.length)) + 2);
+                  const stopNames = fallbackStops
+                    .map((js) => (lang === 'ar' ? js.stop.arabicName : js.stop.name))
+                    .join(lang === 'ar' ? '، ' : ' & ');
+
+                  return (
+                    <div
+                      key={member.name}
+                      data-testid={`harmony-member-${member.name}`}
+                      className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-sm text-[#F6F1E7] truncate">{member.name}</span>
+                          {member.ageGroup && (
+                            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-[#F6F1E7]/75">
+                              {member.ageGroup === 'child'
+                                ? t('ux.ageChild')
+                                : member.ageGroup === 'teen'
+                                  ? t('ux.ageTeen')
+                                  : t('ux.ageAdult')}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-sm font-bold text-[#F2D06B]">{pct}%</span>
+                      </div>
+
+                      <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#E87722] to-[#F2D06B]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+
+                      {stopNames && (
+                        <p className="text-xs text-[#F6F1E7]/75 leading-relaxed">
+                          <span className="text-[#F2D06B]/90 font-medium">
+                            {t('ux.pickedForMember', { name: member.name })}{' '}
+                          </span>
+                          {stopNames}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* CLEAN 4-TAB BOTTOM NAVIGATION: Now | Map | My Prism | Comfort */}
       <nav
-        aria-label="Living Mosaic Unified Dock"
+        aria-label="Museum Guide Navigation"
         data-testid="floating-living-dock"
-        className="no-print fixed bottom-0 inset-x-0 md:bottom-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-40 bg-[#0D111C]/95 backdrop-blur-2xl border-t md:border border-[#D4AF37]/35 md:rounded-full shadow-[0_-10px_40px_rgba(0,0,0,0.7)] px-2 py-2 md:px-3 md:py-1.5 grid grid-cols-5 md:flex md:items-center gap-1"
+        className="no-print fixed bottom-0 inset-x-0 md:bottom-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-40 bg-[#0D111C]/96 backdrop-blur-2xl border-t md:border border-[#D4AF37]/35 md:rounded-full shadow-[0_-10px_40px_rgba(0,0,0,0.75)] px-3 py-2 md:px-4 md:py-2 grid grid-cols-4 md:flex md:items-center gap-1.5"
       >
         <button
           type="button"
           onClick={() => setView('now')}
           data-testid="dock-mosaic"
           className={cn(
-            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
+            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-3 py-1.5 text-[11px] md:text-xs font-semibold transition-all',
             view === 'now'
-              ? 'bg-[#D4AF37] text-[#090B10]'
-              : 'text-[#F7F3EA]/80 hover:bg-white/10'
+              ? 'bg-[#D4AF37] text-[#0B0D12]'
+              : 'text-[#F6F1E7]/80 hover:bg-white/10'
           )}
         >
           <Sparkles className="h-4 w-4 md:h-3.5 md:w-3.5" />
-          <span>{t('lm.dockStop')}</span>
+          <span>{t('ux.tabNow')}</span>
         </button>
         <button
           type="button"
           onClick={() => setView('map')}
           data-testid="dock-map"
           className={cn(
-            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
+            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-3 py-1.5 text-[11px] md:text-xs font-semibold transition-all',
             view === 'map'
-              ? 'bg-[#D4AF37] text-[#090B10]'
-              : 'text-[#F7F3EA]/80 hover:bg-white/10'
+              ? 'bg-[#D4AF37] text-[#0B0D12]'
+              : 'text-[#F6F1E7]/80 hover:bg-white/10'
           )}
         >
           <MapIcon className="h-4 w-4 md:h-3.5 md:w-3.5" />
-          <span>{t('lm.dockMap')}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('route')}
-          data-testid="dock-dna"
-          className={cn(
-            'relative flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
-            view === 'route'
-              ? 'bg-[#D4AF37] text-[#090B10]'
-              : 'text-[#F7F3EA]/80 hover:bg-white/10'
-          )}
-        >
-          <Activity className={cn('h-4 w-4 md:h-3.5 md:w-3.5', dnaShift && 'text-[#F2D06B] animate-pulse')} />
-          <span>{t('lm.dockDna')}</span>
-          {dnaShift && <span className="absolute top-1 right-2 h-1.5 w-1.5 rounded-full bg-[#F2D06B] animate-ping" />}
+          <span>{t('ux.tabMap')}</span>
         </button>
         <Link
           href={`/keepsake/${journey.id}`}
           data-testid="dock-keepsake"
-          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/28 border border-[#D4AF37]/35 px-2.5 py-1.5 text-[10px] md:text-xs font-semibold text-[#F2D06B] transition-all"
+          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/28 border border-[#D4AF37]/35 px-3 py-1.5 text-[11px] md:text-xs font-semibold text-[#F2D06B] transition-all"
         >
           <Flag className="h-4 w-4 md:h-3.5 md:w-3.5" />
-          <span>{t('lm.dockKeepsake')}</span>
+          <span>{t('ux.tabMyPrism')}</span>
         </Link>
         <button
           type="button"
           onClick={() => setComfortOpen(true)}
           data-testid="dock-comfort"
-          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold text-[#F7F3EA]/80 hover:bg-white/10 transition-all"
+          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-3 py-1.5 text-[11px] md:text-xs font-semibold text-[#F6F1E7]/80 hover:bg-white/10 transition-all"
         >
           <Accessibility className="h-4 w-4 md:h-3.5 md:w-3.5 text-[#F2D06B]" />
-          <span>{t('lm.dockComfort')}</span>
+          <span>{t('ux.tabComfort')}</span>
         </button>
       </nav>
     </div>
@@ -1066,6 +1140,7 @@ function LiveCompanionCard({
   onPassEcho,
   onGoDeeperSignal,
   onAmazedSignal,
+  onAddBridge,
   onNavigateMap,
   onCompleteNext,
   onStampLookUp,
@@ -1081,6 +1156,7 @@ function LiveCompanionCard({
   onPassEcho: (stopId: string, echoId: string, moodTag: string) => void;
   onGoDeeperSignal: (stopId: string) => void;
   onAmazedSignal: (stopId: string) => void;
+  onAddBridge: (stopId: string) => void;
   onNavigateMap: () => void;
   onOpenGuide: (memberName?: string) => void;
   onCompleteNext: () => void;
@@ -1123,39 +1199,36 @@ function LiveCompanionCard({
       data-testid="card-live-companion"
       className="mt-4 rounded-2xl bg-card border border-gold/50 shadow-sm overflow-hidden"
     >
-      <div className="relative h-40 sm:h-48 w-full overflow-hidden border-b border-amber-200/15">
-        <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="h-full w-full object-cover" />
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/50 to-transparent"
-        />
-        <div
-          aria-hidden
-          className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#E87722] via-[#D4AF37] to-transparent"
-        />
-        <div className="absolute top-2.5 inset-x-3.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B0D12]/80 backdrop-blur-md border border-[#D4AF37]/40 px-2.5 py-0.5 font-medium text-[#F7F3EA]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E87722]" />
-            {t('jrn.upNow', { n: stop.order, t: totalStops })}
+      {/* Full-Bleed Architectural Hero Banner — Flex Layout Guarantees Zero Overlap in EN & AR */}
+      <div className="relative min-h-[200px] sm:min-h-[220px] w-full overflow-hidden border-b border-[#D4AF37]/25 flex flex-col justify-between p-3.5 sm:p-4 gap-4">
+        <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/50 to-[#0B0D12]/35" />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          <span className={cn('rounded-full px-2.5 py-0.5 text-[10px] font-mono font-semibold backdrop-blur-md', LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].badgeClass)}>
+            {lang === 'ar'
+              ? LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].shortAr
+              : LEGACY_RING_META[getLegacyRingForStop(stop.stopId)].shortEn}
           </span>
-          <div className="flex items-center gap-2 font-mono text-[#F7F3EA]/90">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#0B0D12]/75 backdrop-blur-md border border-white/15 px-2 py-0.5">
-              <Footprints className="h-3 w-3 text-[#F2D06B]" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#0B0D12]/75 backdrop-blur-md border border-white/15 px-2 py-0.5">
-              <Clock className="h-3 w-3 text-[#E87722]" /> {t('jrn.estFinish', { time: estFinishTime })}
-            </span>
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#F6F1E7] bg-[#0B0D12]/80 backdrop-blur-md border border-[#D4AF37]/30 rounded-full px-2.5 py-1">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap"><Footprints className="h-3 w-3 text-[#E87722]" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap"><Clock className="h-3 w-3 text-[#F2D06B]" /> {t('jrn.estFinish', { time: estFinishTime })}</span>
           </div>
         </div>
-        <div className="absolute bottom-3 inset-x-4">
-          <div className="flex flex-wrap gap-1.5 mb-1">
-            <Pill className={roleMeta.color}>{roleLabel(stop.role)}</Pill>
-            <Pill className="bg-[#0B0D12]/80 text-[#F7F3EA] border border-white/15">{stop.stop.floorLevel}</Pill>
+        <div className="relative z-10 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#E87722] text-[#0B0D12] px-2.5 py-0.5 text-[10px] font-mono font-bold whitespace-nowrap">
+                {t('jrn.upNow', { n: stop.order, t: totalStops })}
+              </span>
+              <Pill className={roleMeta.color}>{roleLabel(stop.role)}</Pill>
+              <Pill className="bg-[#0B0D12]/80 text-[#F6F1E7] border border-white/15">{stop.stop.floorLevel}</Pill>
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl leading-tight text-[#F6F1E7] break-words">
+              {lang === 'ar' ? stop.stop.arabicName : stop.stop.name}
+            </h2>
+            <p className="text-xs text-[#F6F1E7]/75 mt-0.5 truncate">{stop.stop.zone} · ~{stop.estimatedMinutes} min</p>
           </div>
-          <h2 className="font-display text-2xl sm:text-3xl leading-tight text-[#F7F3EA] drop-shadow-sm truncate">
-            {lang === 'ar' ? stop.stop.arabicName : stop.stop.name}
-          </h2>
-          <p className="text-xs text-[#F7F3EA]/80 mt-0.5 truncate">{stop.stop.zone} · ~{stop.estimatedMinutes} min</p>
         </div>
       </div>
 
@@ -1211,6 +1284,7 @@ function LiveCompanionCard({
           onPassEcho={onPassEcho}
           onGoDeeperSignal={onGoDeeperSignal}
           onAmazedSignal={onAmazedSignal}
+          onAddBridge={onAddBridge}
           onSpotDetail={onStampLookUp}
           busy={busy}
         />

@@ -41,6 +41,169 @@ export interface CuratedDnaEcho {
   lookUpHintAr: string;
 }
 
+export interface LivingBridgeExtension {
+  stopId: string;
+  targetStopId: string;
+  ringTag: "programming_learning" | "dining_contemporary";
+  ringLabelEn: string;
+  ringLabelAr: string;
+  presentExtensionEn: string;
+  presentExtensionAr: string;
+  futureExtensionEn: string;
+  futureExtensionAr: string;
+  ageFitEn: string;
+  ageFitAr: string;
+  durationMinutes: number;
+  walkMinutes: number;
+  quickHookEn: string;
+  quickHookAr: string;
+}
+
+export const LIVING_BRIDGES_BY_STOP: Record<string, LivingBridgeExtension> = {
+  "tutankhamun-galleries": {
+    stopId: "tutankhamun-galleries",
+    targetStopId: "children-museum",
+    ringTag: "programming_learning",
+    ringLabelEn: "Ring 2 · Hands-On Learning",
+    ringLabelAr: "الحلقة ٢ · التعلّم التفاعلي",
+    presentExtensionEn: "'Assemble the Chariot' Hands-On Wooden Workshop",
+    presentExtensionAr: "ورشة «ركّب العربة الحربية» الخشبية التفاعلية",
+    futureExtensionEn: "Tutankhamun Immersive HoloLens Reconstruction",
+    futureExtensionAr: "تجربة توت عنخ آمون بالواقع المختلط (HoloLens)",
+    ageFitEn: "Ages 9–18 & Families",
+    ageFitAr: "للأعمار ٩–١٨ والعائلات",
+    durationMinutes: 15,
+    walkMinutes: 3,
+    quickHookEn: "Loved Tutankhamun's Chariot? Step into the Present: 15-min 'Assemble the Chariot' Workshop • 3 min away.",
+    quickHookAr: "أعجبتك عربة توت عنخ آمون؟ انتقل للحاضر: ورشة «ركّب العربة» (١٥ د) • على بُعد ٣ دقائق.",
+  },
+  "royal-regalia-treasury": {
+    stopId: "royal-regalia-treasury",
+    targetStopId: "glass-court-bazaar",
+    ringTag: "dining_contemporary",
+    ringLabelEn: "Ring 3 · Contemporary Craft",
+    ringLabelAr: "الحلقة ٣ · الحرف المعاصرة",
+    presentExtensionEn: "'Make Your Jewellery' Workshop & Egyptian Artisans at CCB",
+    presentExtensionAr: "ورشة «صمّم حُليّك» وحرفيو مصر المعاصرون في CCB",
+    futureExtensionEn: "Contemporary Egyptian Design & Art Cairo Pop-Up",
+    futureExtensionAr: "التصميم المصري المعاصر ومعرض آرت كايرو",
+    ageFitEn: "All Ages",
+    ageFitAr: "لجميع الأعمار",
+    durationMinutes: 20,
+    walkMinutes: 4,
+    quickHookEn: "Inspired by royal goldsmiths? Try 'Make Your Jewellery' & Contemporary Egyptian Artisans at CCB • 4 min away.",
+    quickHookAr: "ألهمتك صياغة الذهب الملكية؟ جرّب ورشة «صمّم حُليّك» والحرف المعاصرة في CCB • على بُعد ٤ دقائق.",
+  },
+  "daily-life-ostraca": {
+    stopId: "daily-life-ostraca",
+    targetStopId: "fine-dining-terrace",
+    ringTag: "dining_contemporary",
+    ringLabelEn: "Ring 3 · Gastronomy & Views",
+    ringLabelAr: "الحلقة ٣ · المطاعم والإطلالة",
+    presentExtensionEn: "Contemporary Egyptian Gastronomy & Giza-View Fine Dining",
+    presentExtensionAr: "المطبخ المصري المعاصر وشرفة المطاعم المطلة على الجيزة",
+    futureExtensionEn: "Seasonal Farm-to-Plateau Culinary Tasting",
+    futureExtensionAr: "تذوق موسمي للمطبخ المصري بإطلالة الأهرامات",
+    ageFitEn: "Adults & Families",
+    ageFitAr: "للكبار والعائلات",
+    durationMinutes: 30,
+    walkMinutes: 4,
+    quickHookEn: "From 3,300-year-old worker bread to today: Contemporary Egyptian Gastronomy overlooking the Pyramids • 4 min away.",
+    quickHookAr: "من خبز عمّال مصر القديمة إلى اليوم: تجربة المطبخ المصري المعاصر بإطلالة الأهرامات • ٤ دقائق.",
+  },
+  "hanging-obelisk": {
+    stopId: "hanging-obelisk",
+    targetStopId: "children-museum",
+    ringTag: "programming_learning",
+    ringLabelEn: "Ring 2 · Learning Wing",
+    ringLabelAr: "الحلقة ٢ · جناح التعلّم",
+    presentExtensionEn: "'Write Like an Ancient Egyptian (Clay Cartouche)' & Pigment Making",
+    presentExtensionAr: "ورشة «اكتب كمصري قديم (خرطوش الطين)» وصناعة الألوان",
+    futureExtensionEn: "GEM Discovery Challenge Digital Trail",
+    futureExtensionAr: "تحدي استكشاف المتحف الكبير التفاعلي",
+    ageFitEn: "Ages 4–15 & Families",
+    ageFitAr: "للأعمار ٤–١٥ والعائلات",
+    durationMinutes: 20,
+    walkMinutes: 3,
+    quickHookEn: "Spotted Ramses II's hidden cartouche underneath? Carve your own in 'Write Like an Ancient Egyptian' • 3 min away.",
+    quickHookAr: "شاهدت خرطوش رمسيس المخفي؟ انقش اسمك بالهيروغليفية في ورشة «خرطوش الطين» • ٣ دقائق.",
+  },
+  "grand-hall-ramses": {
+    stopId: "grand-hall-ramses",
+    targetStopId: "children-museum",
+    ringTag: "programming_learning",
+    ringLabelEn: "Ring 2 · Learning Wing",
+    ringLabelAr: "الحلقة ٢ · جناح التعلّم",
+    presentExtensionEn: "'Write Like an Ancient Egyptian (Clay Cartouche)' & Pigment Making",
+    presentExtensionAr: "ورشة «اكتب كمصري قديم (خرطوش الطين)» وصناعة الألوان",
+    futureExtensionEn: "GEM Talks & Monumental Architecture Studio",
+    futureExtensionAr: "حوارات المتحف واستوديو العمارة الأثرية",
+    ageFitEn: "Ages 4–15 & Families",
+    ageFitAr: "للأعمار ٤–١٥ والعائلات",
+    durationMinutes: 20,
+    walkMinutes: 3,
+    quickHookEn: "Stood beneath Ramses II? Step into the Learning Wing for 'Clay Cartouche' & Pigment Making • 3 min away.",
+    quickHookAr: "وقفت أمام تمثال رمسيس الثاني؟ انتقل لجناح التعلّم لورشة «خرطوش الطين» والألوان • ٣ دقائق.",
+  },
+  "conservation-center-overlook": {
+    stopId: "conservation-center-overlook",
+    targetStopId: "hololens-immersion",
+    ringTag: "programming_learning",
+    ringLabelEn: "Ring 2 · STEM & Talks",
+    ringLabelAr: "الحلقة ٢ · العلوم والحوارات",
+    presentExtensionEn: "Ancient Engineering & STEM Challenge / GEM Talks",
+    presentExtensionAr: "تحدي الهندسة القديمة والعلوم / حوارات المتحف",
+    futureExtensionEn: "Bilingual Design & Mixed-Reality Conservation Lab",
+    futureExtensionAr: "التصميم ثنائي اللغة ومعمل الترميم بالواقع المختلط",
+    ageFitEn: "Ages 12+ & Adults",
+    ageFitAr: "١٢ سنة فأكثر والكبار",
+    durationMinutes: 15,
+    walkMinutes: 3,
+    quickHookEn: "Fascinated by live conservation science? Join the Ancient Engineering STEM Challenge & GEM Talks • 3 min away.",
+    quickHookAr: "أعجبك علم الترميم الحي؟ انضم لتحدي الهندسة القديمة وحوارات المتحف • ٣ دقائق.",
+  },
+  "khufu-boats-museum": {
+    stopId: "khufu-boats-museum",
+    targetStopId: "hololens-immersion",
+    ringTag: "programming_learning",
+    ringLabelEn: "Ring 2 · STEM & Design",
+    ringLabelAr: "الحلقة ٢ · الهندسة والتصميم",
+    presentExtensionEn: "Ancient Engineering & STEM Challenge / Bilingual Design",
+    presentExtensionAr: "تحدي الهندسة القديمة والتصميم ثنائي اللغة",
+    futureExtensionEn: "HoloLens 1:1 Cedar Hull Structural Simulation",
+    futureExtensionAr: "محاكاة هيكل مركب خوفو بالواقع المختلط",
+    ageFitEn: "Ages 9+ & Adults",
+    ageFitAr: "٩ سنوات فأكثر والكبار",
+    durationMinutes: 15,
+    walkMinutes: 3,
+    quickHookEn: "Amazed by nail-free cedar engineering? Test your skills at the Ancient Engineering STEM Challenge • 3 min away.",
+    quickHookAr: "أدهشتك هندسة الأرز بدون مسامير؟ جرّب تحدي الهندسة القديمة والعلوم • ٣ دقائق.",
+  },
+};
+
+export function getLivingBridgeForStop(stopId: string): LivingBridgeExtension {
+  if (LIVING_BRIDGES_BY_STOP[stopId]) {
+    return LIVING_BRIDGES_BY_STOP[stopId];
+  }
+  return {
+    stopId,
+    targetStopId: "glass-court-bazaar",
+    ringTag: "dining_contemporary",
+    ringLabelEn: "Ring 3 · Contemporary Culture",
+    ringLabelAr: "الحلقة ٣ · الثقافة المعاصرة",
+    presentExtensionEn: "Art Cairo, GEM Talks & Contemporary Egyptian Craft at CCB",
+    presentExtensionAr: "آرت كايرو وحوارات المتحف والحرف المصرية في CCB",
+    futureExtensionEn: "Fine Dining Giza Panorama Terrace",
+    futureExtensionAr: "شرفة المطاعم الفاخرة بإطلالة الأهرامات",
+    ageFitEn: "All Ages",
+    ageFitAr: "لجميع الأعمار",
+    durationMinutes: 20,
+    walkMinutes: 3,
+    quickHookEn: "Bridge ancient inspiration into today: Contemporary Egyptian Craft & GEM Talks at CCB • 3 min away.",
+    quickHookAr: "حوّل إلهام الماضي إلى الحاضر: الحرف المصرية المعاصرة وحوارات المتحف في CCB • ٣ دقائق.",
+  };
+}
+
 export const CURATED_MOOD_TAGS = [
   { id: "awestruck", en: "Awestruck", ar: "منبهر" },
   { id: "mind_blown", en: "Mind-blown", ar: "مندهش" },
