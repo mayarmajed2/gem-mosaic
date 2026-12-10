@@ -8,6 +8,7 @@ import {
   applyLiveDnaMutation,
   buildSmartDetourDeal,
   applySmartDetourDeal,
+  reanchorJourneyToGate,
 } from "./livingMosaicEngine";
 
 const BASE_ACC = {
@@ -151,5 +152,38 @@ describe("Living Mosaic Phase 1 — DNA Mutation, Asymmetric Tiles, Child-Safe S
     const mut = applyLiveDnaMutation(solo, "khufu-boats-museum", "deep_dive_opened");
     assert.ok(mut.dnaShiftSummary.deltaPercent >= 8);
     assert.ok(mut.updatedJourney.evolvedVector.engineeringInnovation > solo.evolvedVector.engineeringInnovation);
+  });
+
+  it("re-anchors journey origin, walking minutes, and opening sequence across official GEM Access Gates (Gate 2, Gate 7, Zone 10)", () => {
+    const base = generateJourneyPlan({
+      id: "jrn_gate_aware_test",
+      mode: "solo",
+      members: [
+        {
+          name: "Mayar",
+          ageGroup: "adult",
+          vector: { monumentality: 0.8, artisticDetail: 0.7, mystery: 0.6, humanStories: 0.6, powerRoyalty: 0.7, engineeringInnovation: 0.75 },
+          title: "Explorer",
+        },
+      ],
+      availableMinutes: 180,
+      entryGate: "gate-2",
+      previousVisits: 0,
+      accessibility: BASE_ACC,
+      includeDining: true,
+    });
+
+    const g2 = reanchorJourneyToGate(base, "gate-2");
+    assert.equal(g2.gateProfile.id, "gate-2");
+    assert.equal(g2.updatedJourney.stops[0].walkingMinutesFromPrev, 2);
+
+    const g7 = reanchorJourneyToGate(base, "gate-7");
+    assert.equal(g7.gateProfile.id, "gate-7");
+    assert.ok(g7.gateProfile.exitReturnCueEn.includes("Gate 7"));
+
+    const z10 = reanchorJourneyToGate(base, "zone-10");
+    assert.equal(z10.gateProfile.id, "zone-10");
+    assert.equal(z10.updatedJourney.stops[0].walkingMinutesFromPrev, 5);
+    assert.ok(z10.updatedJourney.stops[0].directionsFromPrev.signageCue.includes("Zone 10"));
   });
 });

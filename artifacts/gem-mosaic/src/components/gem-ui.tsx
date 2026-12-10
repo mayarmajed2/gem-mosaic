@@ -188,31 +188,6 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </footer>
       <ComfortDrawer />
-      {!loc.startsWith('/journey/') && (
-        <nav
-          aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-amber-200/15 bg-[#0D111C]/95 backdrop-blur-xl shadow-lg grid grid-cols-2"
-        >
-          {NAV.map((n) => {
-            const active = n.href === '/' ? loc === '/' : loc.startsWith(n.href);
-            return (
-              <Link
-                key={n.href}
-                href={n.href}
-                data-testid={`link-tab-${n.id}`}
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'flex flex-col items-center gap-1 py-2.5 text-[11px]',
-                  active ? 'text-[#F2D06B] font-semibold' : 'text-[#F7F3EA]/70',
-                )}
-              >
-                <n.icon className="h-5 w-5" />
-                {t(n.key)}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
     </div>
   );
 }

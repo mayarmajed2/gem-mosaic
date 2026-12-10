@@ -44,7 +44,13 @@ import {
   applyLiveDnaMutation,
   buildSmartDetourDeal,
   applySmartDetourDeal,
+  reanchorJourneyToGate,
 } from "../lib/livingMosaicEngine";
+import {
+  GEM_ACCESS_GATES,
+  resolveAccessGate,
+  getLegacyRingForStop,
+} from "../lib/accessGateIntelligence";
 import type { LiveDnaInteractionType } from "../lib/dnaEngine";
 import { topDimensionOf } from "../lib/journeyEngine";
 import {
@@ -382,24 +388,42 @@ router.get("/journeys/:id/living-mosaic", async (req, res): Promise<void> => {
 
   const tilesByStop: Record<string, ReturnType<typeof getAsymmetricTilesForStop>> = {};
   const echoesByStop: Record<string, ReturnType<typeof getBestCuratedEchoForStop>> = {};
+  const ringByStop: Record<string, ReturnType<typeof getLegacyRingForStop>> = {};
 
   for (const js of ctx.journey.stops) {
     tilesByStop[js.stopId] = getAsymmetricTilesForStop(js.stopId, js.stop.name, js.stop.arabicName);
     echoesByStop[js.stopId] = getBestCuratedEchoForStop(js.stopId, js.stop.name, js.stop.arabicName, topDim);
+    ringByStop[js.stopId] = getLegacyRingForStop(js.stopId, js.stop.category);
   }
 
   const elasticSplitOffer = buildElasticSplitOffer(ctx.journey);
+  const gateProfile = resolveAccessGate(ctx.journey.entryGate);
 
   res.json({
     journeyId: ctx.journey.id,
     tilesByStop,
     echoesByStop,
+    ringByStop,
+    gateProfile,
+    availableGates: GEM_ACCESS_GATES,
     moodTags: CURATED_MOOD_TAGS,
     elasticSplitOffer,
     lockedTileStopIds: state.lockedTileStopIds,
     passedEchoes: state.passedEchoes,
     canUndoDnaShift: Boolean(state.lastPreMutationJourney),
   });
+});
+
+router.post("/journeys/:id/gate", async (req, res): Promise<void> => {
+  const ctx = await loadJourneyContext(req.params.id);
+  if (!ctx) {
+    res.status(404).json({ error: "Journey not found" });
+    return;
+  }
+  const entryGateId = typeof req.body?.entryGateId === "string" ? req.body.entryGateId : "gate-2";
+  const { updatedJourney, gateProfile } = reanchorJourneyToGate(ctx.journey, entryGateId);
+  await updateJourneyRecord(ctx.journey.id, updatedJourney);
+  res.json({ journey: updatedJourney, gateProfile });
 });
 
 router.post("/journeys/:id/living-mosaic/lock-tile", async (req, res): Promise<void> => {

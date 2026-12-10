@@ -7,11 +7,12 @@ import {
 } from '@workspace/api-client-react';
 import type { Journey, JourneyStop, JourneyReplanInputTrigger, StopInteractionInputAction } from '@workspace/api-client-react';
 import {
-  Map as MapIcon, List, WifiOff, Shuffle, Users2, X, Play, Pause, Square,
+  Map as MapIcon, MapPin, List, WifiOff, Shuffle, Users2, X, Play, Pause, Square,
   Heart, BookOpen, Check, SkipForward, Eye, Footprints, ShieldCheck, FlaskConical, Activity, Repeat, Sparkles, Flag,
   Navigation, Compass, ChevronDown, ChevronUp, ArrowRight, Accessibility, Clock, Volume2,
 } from 'lucide-react';
 import { cacheJourney, cachedJourney, MEMBER_COLORS, ROLE_META, topDim, nearbyGemTip } from '@/lib/gem';
+import { GEM_GATES_CLIENT, resolveClientGate, type OfficialGateId } from '@/lib/gem-gates';
 import { syncJourneyToOfflineCache, warmJourneyOfflineCache } from '@/lib/offline-sw';
 import { getActiveJuryScenario, recordJourneyPreferences } from '@/lib/returning-visitor';
 import { useI18n } from '@/lib/i18n';
@@ -115,6 +116,7 @@ export default function JourneyPage() {
   const [elasticDrawerOpen, setElasticDrawerOpen] = useState(false);
   const [elasticPillDismissed, setElasticPillDismissed] = useState(false);
   const [aiExplainOpen, setAiExplainOpen] = useState(false);
+  const [gatePickerOpen, setGatePickerOpen] = useState(false);
   const [demoStepConsumed, setDemoStepConsumed] = useState(false);
   const replan = useReplanJourney();
   const quickInteract = useInteractWithStop();
@@ -384,7 +386,37 @@ export default function JourneyPage() {
     }
   };
 
-  // Support 1-click Jury 60-Second Showcase deep-links (?demoStep=mutate|detour)
+  const handleSwitchGate = async (gateId: OfficialGateId) => {
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
+    setLivingBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/gate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entryGateId: gateId }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          journey: Journey;
+          gateProfile: { shortEn: string; shortAr: string; baseApproachMinutes?: number };
+        };
+        const mins = data.gateProfile.baseApproachMinutes ?? resolveClientGate(gateId).approachMin;
+        setJourney(data.journey);
+        setGatePickerOpen(false);
+        setNote(
+          lang === 'ar'
+            ? `تم تحديث بوابة الدخول إلى ${data.gateProfile.shortAr} (~${mins} د حتى بداية المسار).`
+            : `Entry gate updated to ${data.gateProfile.shortEn} (~${mins} min approach recalculated).`
+        );
+        void refreshLivingMosaic(journey.id);
+      }
+    } finally {
+      setLivingBusy(false);
+    }
+  };
   useEffect(() => {
     if (demoStepConsumed || !journey || !currentStop || typeof window === 'undefined') return;
     const step = new URLSearchParams(window.location.search).get('demoStep');
@@ -470,6 +502,21 @@ export default function JourneyPage() {
             <h1 className="text-xl md:text-2xl font-display leading-tight truncate mt-0.5 text-[#F7F3EA]" data-testid="text-narrative-title">
               {journey.narrativeThread.title}
             </h1>
+            {(() => {
+              const activeGate = resolveClientGate(journey.entryGate);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setGatePickerOpen((v) => !v)}
+                  data-testid="button-journey-gate-chip"
+                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#E87722]/15 hover:bg-[#E87722]/25 border border-[#E87722]/40 px-2.5 py-0.5 text-[11px] font-medium text-[#F7F3EA] transition-colors"
+                >
+                  <MapPin className="h-3 w-3 text-[#E87722] shrink-0" />
+                  <span>{lang === 'ar' ? activeGate.shortAr : activeGate.shortEn}</span>
+                  <ChevronDown className={cn('h-3 w-3 text-[#F2D06B] transition-transform', gatePickerOpen && 'rotate-180')} />
+                </button>
+              );
+            })()}
           </div>
           {(() => {
             const topKey = topDim(journey.evolvedVector);
@@ -502,8 +549,45 @@ export default function JourneyPage() {
           })()}
         </div>
         <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-          <div className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F2D06B] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+          <div className="h-full bg-gradient-to-r from-[#E87722] via-[#D4AF37] to-[#F2D06B] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
         </div>
+        <AnimatePresence>
+          {gatePickerOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden pt-2 border-t border-white/10"
+              data-testid="journey-gate-switcher"
+            >
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#F2D06B] mb-1.5">
+                {lang === 'ar' ? 'تغيير بوابة الدخول وإعادة حساب المسار' : 'Switch Entry Gate & Recalculate Route'}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {GEM_GATES_CLIENT.filter((g) => g.id !== 'gate-7-prime').map((g) => {
+                  const isCurrent = resolveClientGate(journey.entryGate).id === g.id;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      disabled={livingBusy}
+                      onClick={() => void handleSwitchGate(g.id)}
+                      data-testid={`journey-gate-opt-${g.id}`}
+                      className={cn(
+                        'rounded-full px-2.5 py-1 text-[11px] font-medium border transition-all',
+                        isCurrent
+                          ? 'bg-[#E87722] text-white border-[#E87722]'
+                          : 'bg-white/[0.04] text-[#F7F3EA]/80 border-white/15 hover:border-[#E87722]/60'
+                      )}
+                    >
+                      {lang === 'ar' ? g.shortAr : g.shortEn} · {g.approachMin}m
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* STRICT CHILD-SAFETY & SOLO CONTAINMENT:
@@ -808,6 +892,7 @@ export default function JourneyPage() {
                 journey={journey}
                 onOpen={setOpenStop}
                 onAddStop={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })}
+                onSwitchGate={(gid) => void handleSwitchGate(gid)}
                 autoStartNav={autoStartMapNav}
                 isOffline={isOfflineView}
                 highlightedStopId={highlightedStopId}
@@ -1038,29 +1123,43 @@ function LiveCompanionCard({
       data-testid="card-live-companion"
       className="mt-4 rounded-2xl bg-card border border-gold/50 shadow-sm overflow-hidden"
     >
-      <div className="px-4 py-2.5 bg-secondary/40 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-gold" />
-          <span className="font-medium text-foreground">{t('jrn.upNow', { n: stop.order, t: totalStops })}</span>
+      <div className="relative h-40 sm:h-48 w-full overflow-hidden border-b border-amber-200/15">
+        <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="h-full w-full object-cover" />
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/50 to-transparent"
+        />
+        <div
+          aria-hidden
+          className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#E87722] via-[#D4AF37] to-transparent"
+        />
+        <div className="absolute top-2.5 inset-x-3.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B0D12]/80 backdrop-blur-md border border-[#D4AF37]/40 px-2.5 py-0.5 font-medium text-[#F7F3EA]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E87722]" />
+            {t('jrn.upNow', { n: stop.order, t: totalStops })}
+          </span>
+          <div className="flex items-center gap-2 font-mono text-[#F7F3EA]/90">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#0B0D12]/75 backdrop-blur-md border border-white/15 px-2 py-0.5">
+              <Footprints className="h-3 w-3 text-[#F2D06B]" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#0B0D12]/75 backdrop-blur-md border border-white/15 px-2 py-0.5">
+              <Clock className="h-3 w-3 text-[#E87722]" /> {t('jrn.estFinish', { time: estFinishTime })}
+            </span>
+          </div>
         </div>
-        <div className="flex items-center gap-3 font-mono text-muted-foreground">
-          <span className="inline-flex items-center gap-1"><Footprints className="h-3 w-3 text-gold" /> {t('jrn.walkMin', { m: stop.walkingMinutesFromPrev })}</span>
-          <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-primary" /> {t('jrn.estFinish', { time: estFinishTime })}</span>
+        <div className="absolute bottom-3 inset-x-4">
+          <div className="flex flex-wrap gap-1.5 mb-1">
+            <Pill className={roleMeta.color}>{roleLabel(stop.role)}</Pill>
+            <Pill className="bg-[#0B0D12]/80 text-[#F7F3EA] border border-white/15">{stop.stop.floorLevel}</Pill>
+          </div>
+          <h2 className="font-display text-2xl sm:text-3xl leading-tight text-[#F7F3EA] drop-shadow-sm truncate">
+            {lang === 'ar' ? stop.stop.arabicName : stop.stop.name}
+          </h2>
+          <p className="text-xs text-[#F7F3EA]/80 mt-0.5 truncate">{stop.stop.zone} · ~{stop.estimatedMinutes} min</p>
         </div>
       </div>
 
       <div className="p-4 space-y-3.5">
-        <div className="flex gap-3.5 items-center">
-          <StopImage src={stop.stop.imageUrl} alt={stop.stop.imageAlt} className="h-20 w-20 rounded-xl shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap gap-1 mb-1">
-              <Pill className={roleMeta.color}>{roleLabel(stop.role)}</Pill>
-              <Pill className="bg-secondary text-secondary-foreground">{stop.stop.floorLevel}</Pill>
-            </div>
-            <h2 className="font-display text-2xl leading-tight truncate">{lang === 'ar' ? stop.stop.arabicName : stop.stop.name}</h2>
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">{stop.stop.zone} · ~{stop.estimatedMinutes} min</p>
-          </div>
-        </div>
 
         {/* Clean 1-line directions summary — tap to expand step-by-step */}
         <div className="rounded-xl bg-secondary/60 border border-border overflow-hidden" data-testid="panel-live-directions">
