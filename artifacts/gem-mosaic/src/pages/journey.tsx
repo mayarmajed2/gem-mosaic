@@ -209,6 +209,53 @@ export default function JourneyPage() {
     });
   };
 
+  // Auto-dismiss soft preference-shift toast after 5 seconds (must stay above early returns)
+  useEffect(() => {
+    if (!dnaShift) return;
+    const timer = setTimeout(() => setDnaShift(null), 5000);
+    return () => clearTimeout(timer);
+  }, [dnaShift]);
+
+  // Support 1-click Jury 60-Second Showcase deep-links (?demoStep=mutate|detour) — must stay above early returns
+  useEffect(() => {
+    if (demoStepConsumed || !journey || typeof window === 'undefined') return;
+    const step = new URLSearchParams(window.location.search).get('demoStep');
+    if (step !== 'mutate' && step !== 'detour') return;
+    const activeSt =
+      journey.stops.find((s) => s.status === 'current') ??
+      journey.stops.find((s) => s.status === 'upcoming') ??
+      null;
+    if (!activeSt) return;
+    setDemoStepConsumed(true);
+    if (step === 'mutate') {
+      void fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/mutate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stopId: activeSt.stopId, signal: 'deep_dive_opened' }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.journey) {
+            setJourney(data.journey);
+            if (data.dnaShift) setDnaShift(data.dnaShift);
+            void refreshLivingMosaic(journey.id);
+          }
+        })
+        .catch(() => {});
+    } else if (step === 'detour') {
+      void fetch(`${import.meta.env.BASE_URL}api/journeys/${encodeURIComponent(journey.id)}/living-mosaic/detour-preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetStopId: 'tutankhamun-galleries' }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.deal) setDetourDeal(data.deal);
+        })
+        .catch(() => {});
+    }
+  }, [demoStepConsumed, journey]);
+
   if (q.isLoading && !journey) return <JourneySkeleton />;
   if (!journey) return <ErrorPanel title="We couldn't find this journey" onRetry={() => q.refetch()} />;
 
@@ -410,19 +457,6 @@ export default function JourneyPage() {
     }
   };
 
-  // Support 1-click Jury 60-Second Showcase deep-links (?demoStep=mutate|detour)
-  useEffect(() => {
-    if (demoStepConsumed || !journey || !currentStop || typeof window === 'undefined') return;
-    const step = new URLSearchParams(window.location.search).get('demoStep');
-    if (step === 'mutate') {
-      setDemoStepConsumed(true);
-      void handleMutateDna(currentStop.stopId, 'deep_dive_opened');
-    } else if (step === 'detour') {
-      setDemoStepConsumed(true);
-      void handlePreviewDetour('tutankhamun-galleries');
-    }
-  }, [demoStepConsumed, journey, currentStop]);
-
   const handleSwitchGate = async (gateId: AccessGateId) => {
     if (!journey) return;
     if (!online) {
@@ -480,13 +514,6 @@ export default function JourneyPage() {
       setLivingBusy(false);
     }
   };
-
-  // Auto-dismiss soft preference-shift toast after 5 seconds
-  useEffect(() => {
-    if (!dnaShift) return;
-    const timer = setTimeout(() => setDnaShift(null), 5000);
-    return () => clearTimeout(timer);
-  }, [dnaShift]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-6 py-5 pb-32">
