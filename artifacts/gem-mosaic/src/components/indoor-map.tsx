@@ -408,15 +408,18 @@ export function IndoorMap({
             }}
           />
         ) : (
-          <FallbackMap2D
-            route={route}
-            floorFilter={floorFilter}
+          <LuxuryBlueprint2D
+            stops={stops}
             selectedStopId={selectedStopId}
-            journeyStopIds={journeyStopIds}
-            visitorPos={sampled2D.pos}
-            isEmergencyRoute={Boolean(emergencyMode)}
+            highlightedStopId={highlightedStopId}
+            deferredStopId={deferredStopId}
             showTraffic={showTraffic}
-            onSelectArtifact={(sid) => setSelectedStopId(sid)}
+            isAr={isAr}
+            onSelectStop={(sid) => {
+              setSelectedStopId(sid);
+              const matched = stops.find((s) => s.stopId === sid);
+              if (matched) setDestNodeId(nodeIdForStop(matched));
+            }}
           />
         )}
 
@@ -1169,7 +1172,58 @@ export function IndoorMap({
         )}
       </div>
 
-      {/* Quick Journey Stop Pills below the 3D canvas for 1-tap destination switching */}
+      {/* Bottom "Eyes-Up" Landmark Sightline Strip (Next Move Card) */}
+      {(selectedJourneyStop ?? currentStop) && (() => {
+        const focusStop = selectedJourneyStop ?? currentStop!;
+        const crowd = focusStop.stop.simulatedCrowdLevel;
+        const crowdDot =
+          crowd === 'busy' ? 'bg-red-500' : crowd === 'moderate' ? 'bg-amber-500' : 'bg-emerald-500';
+        const crowdLabel =
+          crowd === 'busy'
+            ? (isAr ? 'مزدحم' : 'Busy')
+            : crowd === 'moderate'
+              ? (isAr ? 'متوسط' : 'Moderate')
+              : (isAr ? 'هادئ' : 'Calm');
+        const floorBadge = focusStop.stop.floorId === 'L2' ? (isAr ? 'الطابق ٢' : 'Level 2') : (isAr ? 'الطابق ١' : 'Level 1');
+        return (
+          <div
+            data-testid="card-eyes-up-sightline-strip"
+            className="rounded-2xl bg-card border border-gold/40 p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="rounded-full bg-primary/10 text-primary px-2.5 py-0.5 font-semibold">
+                  {floorBadge} · {focusStop.walkingMinutesFromPrev} {isAr ? 'د مشي' : 'min walk'}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground font-medium">
+                  <span className={cn('h-2 w-2 rounded-full', crowdDot)} />
+                  {crowdLabel}
+                </span>
+                <span className="font-semibold text-foreground truncate">
+                  {isAr ? focusStop.stop.arabicName : focusStop.stop.name}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5 leading-snug">
+                <Compass className="h-3.5 w-3.5 text-gold shrink-0" />
+                <span className="truncate">
+                  {focusStop.directionsFromPrev?.signageCue || focusStop.stop.wayfindingLandmark}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpen(focusStop.stopId)}
+              data-testid="button-sightline-open-stop"
+              className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-primary-foreground px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              {isAr ? 'افتح المحطة' : 'Open Stop'}
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* Quick Journey Stop Pills below the map for 1-tap destination switching */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {stops.map((s, idx) => {
           const isDest = destNodeId === nodeIdForStop(s);
@@ -1198,143 +1252,284 @@ export function IndoorMap({
   );
 }
 
-/** Lightweight synchronized 2D top-down architectural fallback map (also used if WebGL is unavailable) */
-function FallbackMap2D({
-  route,
-  floorFilter,
+/** Luxury Architectural Blueprint Overlay + Animated Golden Trail + Clean Numbered Pins */
+function LuxuryBlueprint2D({
+  stops,
   selectedStopId,
-  journeyStopIds,
-  visitorPos,
-  isEmergencyRoute = false,
+  highlightedStopId = null,
+  deferredStopId = null,
   showTraffic = false,
-  onSelectArtifact,
+  isAr = false,
+  onSelectStop,
 }: {
-  route: ReturnType<typeof computeSpatialRoute>;
-  floorFilter: FloorFilter;
+  stops: JourneyStop[];
   selectedStopId: string | null;
-  journeyStopIds: string[];
-  visitorPos: { x: number; y: number; z: number };
-  isEmergencyRoute?: boolean;
+  highlightedStopId?: string | null;
+  deferredStopId?: string | null;
   showTraffic?: boolean;
-  onSelectArtifact: (stopId: string) => void;
+  isAr?: boolean;
+  onSelectStop: (stopId: string) => void;
 }) {
-  const [sitePlanFailed, setSitePlanFailed] = useState(false);
-  const journeySet = new Set(journeyStopIds);
-  // Project world X [-24, 30] -> [35, 565] and Z [-22, 26] -> [35, 365]
-  const px = (x: number) => ((x + 25) / 56) * 540 + 30;
-  const py = (z: number) => ((z + 23) / 50) * 340 + 30;
+  const [zoom, setZoom] = useState(1);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
 
-  const visibleNodes = SPATIAL_NODES.filter(
-    (n) => floorFilter === 'all' || n.floor === floorFilter
+  const ordered = useMemo(() => [...stops].sort((a, b) => a.order - b.order), [stops]);
+  const activeStop = ordered.find((s) => s.status === 'current') ?? ordered[0] ?? null;
+  const focusedId = hoveredId ?? selectedStopId ?? activeStop?.stopId ?? null;
+
+  // Clamp coordinates cleanly inside [10%, 90%] so pins & pills never clip on mobile or desktop
+  const coords = useMemo(
+    () =>
+      ordered.map((s) => ({
+        stop: s,
+        x: Math.max(10, Math.min(90, s.stop.mapX)),
+        y: Math.max(12, Math.min(88, s.stop.mapY)),
+      })),
+    [ordered]
   );
 
-  const routePathD = route.points
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${px(pt.x).toFixed(1)} ${py(pt.z).toFixed(1)}`)
-    .join(' ');
+  // Build smooth curved quadratic SVG path segments in 0..100 coordinate space
+  const segments = useMemo(() => {
+    const out: {
+      key: string;
+      d: string;
+      kind: 'normal' | 'detour' | 'bypassed';
+    }[] = [];
+    for (let i = 0; i < coords.length - 1; i++) {
+      const a = coords[i];
+      const b = coords[i + 1];
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      // Gentle perpendicular arch for luxury editorial wayfinding feel
+      const cx = mx - dy * 0.14;
+      const cy = my + dx * 0.14;
+      const d = `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+
+      const isDetour =
+        Boolean(highlightedStopId) &&
+        (a.stop.stopId === highlightedStopId || b.stop.stopId === highlightedStopId);
+      const isBypassed =
+        Boolean(deferredStopId) &&
+        (a.stop.stopId === deferredStopId || b.stop.stopId === deferredStopId);
+
+      out.push({
+        key: `${a.stop.stopId}-${b.stop.stopId}`,
+        d,
+        kind: isDetour ? 'detour' : isBypassed ? 'bypassed' : 'normal',
+      });
+    }
+    return out;
+  }, [coords, highlightedStopId, deferredStopId]);
 
   return (
-    <div className="relative w-full h-full bg-[#f4eee2] flex items-center justify-center overflow-hidden" data-testid="fallback-map-2d">
-      {!sitePlanFailed && (
-        <img
-          src={`${import.meta.env.BASE_URL}images/gem-site-plan.png`}
-          alt="Grand Egyptian Museum architectural site plan"
-          onError={() => setSitePlanFailed(true)}
-          className="absolute inset-0 w-full h-full object-contain opacity-45 pointer-events-none select-none"
-        />
-      )}
-      <svg viewBox="0 0 600 400" className="relative w-full h-full max-h-full">
-        <defs>
-          {visibleNodes
-            .filter((n) => n.stopId && STOP_PHOTO_MAP[n.stopId])
-            .map((n) => (
-              <clipPath key={`clip-${n.id}`} id={`clip-${n.id}`}>
-                <circle cx={px(n.pos.x)} cy={py(n.pos.z)} r={n.stopId === selectedStopId ? 17 : 13} />
-              </clipPath>
-            ))}
-        </defs>
+    <div
+      className="relative w-full h-full bg-[#101726] overflow-hidden select-none"
+      data-testid="fallback-map-2d"
+    >
+      {/* Lightweight Zoom Controls */}
+      <div className="absolute bottom-3 right-3 z-30 flex items-center gap-1 rounded-full bg-[#101726]/85 backdrop-blur-md border border-[hsl(39_80%_60%/0.35)] p-1 text-[hsl(42_60%_96%)] shadow-lg">
+        <button
+          type="button"
+          onClick={() => setZoom((z) => Math.min(1.75, Number((z + 0.25).toFixed(2))))}
+          aria-label="Zoom in blueprint"
+          className="h-7 w-7 rounded-full hover:bg-white/15 text-xs font-bold grid place-items-center"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
+          aria-label="Zoom out blueprint"
+          className="h-7 w-7 rounded-full hover:bg-white/15 text-xs font-bold grid place-items-center"
+        >
+          −
+        </button>
+        {zoom > 1 && (
+          <button
+            type="button"
+            onClick={() => setZoom(1)}
+            aria-label="Reset blueprint zoom"
+            className="px-2 h-7 rounded-full hover:bg-white/15 text-[10px] font-mono"
+          >
+            1×
+          </button>
+        )}
+      </div>
 
-        {/* Active navigation route (Blue normal OR Crimson Emergency Safe-Exit) */}
-        {route.points.length >= 2 && (
-          <>
-            <path d={routePathD} fill="none" stroke="#ffffff" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={routePathD} fill="none" stroke={isEmergencyRoute ? '#dc2626' : '#2563eb'} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-          </>
+      {/* Scaled Blueprint Stage */}
+      <div
+        className="relative w-full h-full transition-transform duration-300 ease-out"
+        style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
+      >
+        {/* Architectural Blueprint Asset with Luxury Obsidian/Limestone Treatment */}
+        {!imgFailed && (
+          <img
+            src={`${import.meta.env.BASE_URL}images/gem-site-plan.png`}
+            alt="Grand Egyptian Museum architectural site blueprint"
+            onError={() => setImgFailed(true)}
+            className="absolute inset-0 w-full h-full object-cover opacity-80 brightness-90 contrast-115 saturate-75 pointer-events-none"
+          />
         )}
 
-        {/* Real Monument Photographic Pins */}
-        {visibleNodes
-          .filter((n) => n.kind !== 'junction')
-          .map((n) => {
-            const isSel = n.stopId === selectedStopId;
-            const inJourney = n.stopId ? journeySet.has(n.stopId) : false;
-            const photoRel = n.stopId ? STOP_PHOTO_MAP[n.stopId] : null;
-            const r = isSel ? 17 : 13;
-            const cx = px(n.pos.x);
-            const cy = py(n.pos.z);
-            const traffic = NODE_TRAFFIC[n.id] ?? 'low';
-            const trafficColor = traffic === 'high' ? '#dc2626' : traffic === 'moderate' ? '#d97706' : '#059669';
+        {/* Subtle Luxury Vignette & Warm Gold Architectural Border */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 48%, rgba(16,23,38,0.08) 38%, rgba(11,16,28,0.68) 100%)',
+          }}
+        />
 
-            if (photoRel) {
-              return (
-                <g
-                  key={n.id}
-                  onClick={() => n.stopId && onSelectArtifact(n.stopId)}
-                  className="cursor-pointer"
-                >
-                  {showTraffic && (
-                    <circle cx={cx} cy={cy} r={r + 7} fill={trafficColor} fillOpacity="0.22" stroke={trafficColor} strokeWidth="1.5" />
-                  )}
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={r + 2.5}
-                    fill={showTraffic ? trafficColor : isSel ? '#2563eb' : inJourney ? '#c8963e' : '#ffffff'}
-                    stroke="#ffffff"
-                    strokeWidth="2"
-                  />
-                  <image
-                    href={`${import.meta.env.BASE_URL}${photoRel}`}
-                    x={cx - r}
-                    y={cy - r}
-                    width={r * 2}
-                    height={r * 2}
-                    preserveAspectRatio="xMidYMid slice"
-                    clipPath={`url(#clip-${n.id})`}
-                  />
-                  {(isSel || inJourney) && (
-                    <text
-                      x={cx}
-                      y={cy - r - 5}
-                      textAnchor="middle"
-                      fontSize="8.5"
-                      fill="#1e293b"
-                      fontWeight={isSel ? '700' : '600'}
-                    >
-                      {n.name.length > 22 ? `${n.name.slice(0, 20)}…` : n.name}
-                    </text>
-                  )}
-                </g>
-              );
-            }
+        {/* Minimalist Animated SVG Layer — STRICTLY for the Wayfinding Trail */}
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+        >
+          <defs>
+            <filter id="goldTrailGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="0.65" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
 
+          {segments.map((seg) => {
+            const stroke =
+              seg.kind === 'detour'
+                ? '#10b981'
+                : seg.kind === 'bypassed'
+                  ? '#f87171'
+                  : '#e6b85c';
             return (
-              <g key={n.id}>
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r="5"
-                  fill={n.kind === 'elevator' ? '#2b7a78' : '#7a6852'}
-                  stroke="#ffffff"
-                  strokeWidth="1.5"
+              <g key={seg.key}>
+                <path
+                  d={seg.d}
+                  fill="none"
+                  stroke="#0b101c"
+                  strokeOpacity={seg.kind === 'bypassed' ? 0.35 : 0.55}
+                  strokeWidth={seg.kind === 'detour' ? 1.5 : 1.2}
+                  strokeLinecap="round"
                 />
+                <path
+                  d={seg.d}
+                  fill="none"
+                  stroke={stroke}
+                  strokeOpacity={seg.kind === 'bypassed' ? 0.65 : 0.95}
+                  strokeWidth={seg.kind === 'detour' ? 0.95 : 0.72}
+                  strokeDasharray={seg.kind === 'bypassed' ? '1.4 1.6' : '2.2 1.4'}
+                  strokeLinecap="round"
+                  filter={seg.kind === 'bypassed' ? undefined : 'url(#goldTrailGlow)'}
+                >
+                  {seg.kind !== 'bypassed' && (
+                    <animate
+                      attributeName="stroke-dashoffset"
+                      from="14.4"
+                      to="0"
+                      dur="3.6s"
+                      repeatCount="indefinite"
+                    />
+                  )}
+                </path>
               </g>
             );
           })}
+        </svg>
 
-        {/* Visitor live blue puck */}
-        <circle cx={px(visitorPos.x)} cy={py(visitorPos.z)} r="10" fill="#3b82f6" fillOpacity="0.28" />
-        <circle cx={px(visitorPos.x)} cy={py(visitorPos.z)} r="5.5" fill="#2563eb" stroke="#ffffff" strokeWidth="2.5" />
-      </svg>
+        {/* Clean Numbered HTML/CSS Pins — Zero Permanent Text Overlap */}
+        {coords.map(({ stop, x, y }, idx) => {
+          const isCompleted = stop.status === 'completed';
+          const isCurrent = stop.status === 'current';
+          const isDetour = Boolean(highlightedStopId && stop.stopId === highlightedStopId);
+          const isDeferred = Boolean(deferredStopId && stop.stopId === deferredStopId);
+          const isFocused = focusedId === stop.stopId;
+          const crowd = stop.stop.simulatedCrowdLevel;
+
+          return (
+            <div
+              key={stop.stopId}
+              style={{ left: `${x}%`, top: `${y}%` }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
+            >
+              {/* Floating Glass Label ONLY for the Currently Focused / Hovered Pin */}
+              {isFocused && (
+                <div
+                  data-testid={`blueprint-pin-label-${stop.stopId}`}
+                  className={cn(
+                    'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold shadow-xl border backdrop-blur-md z-30',
+                    y < 24 ? 'top-full mt-2' : 'bottom-full mb-2',
+                    isDetour
+                      ? 'bg-emerald-950/92 text-emerald-100 border-emerald-400/60'
+                      : isDeferred
+                        ? 'bg-amber-950/92 text-amber-100 border-amber-400/60'
+                        : 'bg-[#101726]/92 text-[hsl(42_60%_97%)] border-[hsl(39_80%_60%/0.6)]'
+                  )}
+                >
+                  <span>{isAr ? stop.stop.arabicName : stop.stop.name}</span>
+                  <span className="ms-1.5 font-mono text-[10px] opacity-75">~{stop.estimatedMinutes}m</span>
+                </div>
+              )}
+
+              {/* Soft Pulse Ring on Active or Detour Pin */}
+              {(isCurrent || isDetour) && (
+                <span
+                  className={cn(
+                    'pointer-events-none absolute inset-0 -m-2 rounded-full animate-ping opacity-40',
+                    isDetour ? 'bg-emerald-400' : 'bg-[hsl(39_85%_62%)]'
+                  )}
+                />
+              )}
+
+              {/* Optional Crowd Halo when Simulated Crowds Toggle is Active */}
+              {showTraffic && (
+                <span
+                  className={cn(
+                    'pointer-events-none absolute inset-0 -m-2.5 rounded-full border-2 opacity-60',
+                    crowd === 'busy'
+                      ? 'bg-red-500/25 border-red-400'
+                      : crowd === 'moderate'
+                        ? 'bg-amber-500/25 border-amber-400'
+                        : 'bg-emerald-500/25 border-emerald-400'
+                  )}
+                />
+              )}
+
+              <button
+                type="button"
+                onClick={() => onSelectStop(stop.stopId)}
+                onMouseEnter={() => setHoveredId(stop.stopId)}
+                onMouseLeave={() => setHoveredId(null)}
+                aria-label={`${idx + 1}. ${isAr ? stop.stop.arabicName : stop.stop.name}`}
+                data-testid={`blueprint-pin-${stop.stopId}`}
+                className={cn(
+                  'relative grid place-items-center rounded-full font-mono font-bold transition-all shadow-lg border-2',
+                  isCurrent || isDetour
+                    ? 'h-9 w-9 text-xs scale-110'
+                    : isFocused
+                      ? 'h-8 w-8 text-xs scale-105'
+                      : 'h-7 w-7 text-[11px]',
+                  isDetour
+                    ? 'bg-emerald-500 text-white border-white shadow-emerald-500/40'
+                    : isDeferred
+                      ? 'bg-amber-500 text-[#101726] border-white'
+                      : isCurrent
+                        ? 'bg-[hsl(39_85%_60%)] text-[#101726] border-white shadow-[0_0_18px_rgba(230,184,92,0.7)]'
+                        : isCompleted
+                          ? 'bg-[hsl(39_45%_42%)] text-white/90 border-[hsl(39_70%_75%)]'
+                          : 'bg-[#172136] text-[hsl(42_60%_95%)] border-[hsl(39_75%_62%)] hover:bg-[#21304d]'
+                )}
+              >
+                {isCompleted ? '✓' : idx + 1}
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
