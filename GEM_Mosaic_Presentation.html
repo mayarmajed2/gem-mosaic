@@ -456,10 +456,9 @@
     (function () {
       'use strict';
 
-      const LIVE_APP_URL =
-        window.location.protocol.startsWith('http') && !window.location.pathname.endsWith('.html')
-          ? window.location.origin + '/'
-          : 'https://gem-mosaic--cnvs-1wj0s9h3sg904r46tpksxddn9f.spock.replit.dev/';
+      const LIVE_APP_URL = window.location.protocol.startsWith('http')
+        ? new URL('./', window.location.href).href
+        : 'https://mayarmajed2.github.io/gem-mosaic/';
 
       // =========================================================================
       // 1. 16-CHAPTER CONTINUOUS STORYBOARD (EN + WARM CINEMATIC ARABIC)

@@ -38,6 +38,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
+      '@api-lib': path.resolve(import.meta.dirname, '..', 'api-server', 'src', 'lib'),
       '@assets': path.resolve(
         import.meta.dirname,
         '..',
