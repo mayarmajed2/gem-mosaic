@@ -331,7 +331,7 @@ export default function Keepsake() {
             <div>
               <div className="eyebrow text-[#E87722]">{t('prism.unfinishedPrismEyebrow')}</div>
               <h2 className="font-display text-2xl text-[#F6F1E7] mt-0.5" data-testid="text-prism-facet-count">
-                {t('prism.facetsProgress', { u: unlockedCount, r: lockedRemaining })}
+                {t('ux.piecesUnlockedToday', { u: unlockedCount })}
               </h2>
             </div>
             <span className="rounded-full bg-[#E87722]/20 border border-[#E87722]/50 text-[#FFB37A] px-3 py-1 text-xs font-mono font-bold">
@@ -469,7 +469,7 @@ export default function Keepsake() {
               <Calendar className="h-3.5 w-3.5 text-[#E87722]" />
               {t('prism.nextVisitEyebrow')}
             </div>
-            <h2 className="font-display text-2xl text-[#F6F1E7] mt-0.5">{t('prism.nextVisitTitle')}</h2>
+            <h2 className="font-display text-2xl text-[#F6F1E7] mt-0.5">{t('ux.waitingNextVisit')}</h2>
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
             {topPrograms.map((prog) => (

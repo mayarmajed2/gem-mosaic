@@ -461,6 +461,13 @@ export default function JourneyPage() {
     }
   };
 
+  // Auto-dismiss soft preference-shift toast after 5 seconds
+  useEffect(() => {
+    if (!dnaShift) return;
+    const timer = setTimeout(() => setDnaShift(null), 5000);
+    return () => clearTimeout(timer);
+  }, [dnaShift]);
+
   return (
     <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-32">
       {/* Offline Mode Banner when browsing cached journey without signal */}
@@ -646,11 +653,11 @@ export default function JourneyPage() {
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <Sparkles className="h-4 w-4 text-primary shrink-0 mt-0.5" />
               <div className="text-xs leading-snug">
-                <div className="font-semibold text-foreground">{t('lm.dnaShiftTitle')}</div>
+                <div className="font-semibold text-foreground">{t('ux.tailoredToLoved')}</div>
                 <p className="text-foreground/90 mt-0.5">
                   {lang === 'ar'
-                    ? `تحوّلت بصمتك ${dnaShift.deltaPercent > 0 ? '+' : ''}${dnaShift.deltaPercent}٪ نحو ${dnaShift.dimensionLabelAr}${dnaShift.upgradedStopCandidate ? ` ← تم ترقية محطة قادمة إلى ${dnaShift.upgradedStopCandidate.newStopArabicName}` : ''}`
-                    : `Your Mosaic DNA shifted ${dnaShift.deltaPercent > 0 ? '+' : ''}${dnaShift.deltaPercent}% toward ${dnaShift.dimensionLabelEn}${dnaShift.upgradedStopCandidate ? ` → Upgraded upcoming stop to ${dnaShift.upgradedStopCandidate.newStopName}` : ''}`}
+                    ? `${dnaShift.upgradedStopCandidate ? `حدّثنا محطتك القادمة إلى ${dnaShift.upgradedStopCandidate.newStopArabicName}` : `أضفنا المزيد من ${dnaShift.dimensionLabelAr} لمسارك`}`
+                    : `${dnaShift.upgradedStopCandidate ? `We updated your next stop to ${dnaShift.upgradedStopCandidate.newStopName}` : `We added more ${dnaShift.dimensionLabelEn} to your route`}`}
                 </p>
               </div>
             </div>
@@ -689,7 +696,9 @@ export default function JourneyPage() {
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="eyebrow text-terracotta">{t('lm.detourTitle')}</div>
+                <div className="eyebrow text-terracotta">
+                  {t('ux.skipLineQuestion', { m: detourDeal.currentWaitMinutes })}
+                </div>
                 <h3 className="font-display text-lg leading-snug mt-0.5">
                   {lang === 'ar'
                     ? `ازدحام حالي عند ${detourDeal.congestedStopArabicName}`
@@ -829,19 +838,12 @@ export default function JourneyPage() {
                     busy={quickInteract.isPending || replan.isPending || livingBusy}
                   />
 
-                  {/* ALWAYS-VISIBLE INTERACTIVE "ADAPT MY VISIT LIVE" PULSE STRIP */}
+                  {/* ONE CALM "NEED TO ADJUST?" BUTTON (Progressive Disclosure Sheet) */}
                   <LivePulseStrip
                     journey={journey}
-                    onCrowdDetourRequested={() => void handlePreviewDetour()}
-                    onWanderedHere={(stopId, stopName) => {
-                      doReplan('swap_stop', { swapStopId: currentStop?.stopId ?? null, replacementStopId: stopId });
-                      setHighlightedStopId(stopId);
-                      setNote(
-                        lang === 'ar'
-                          ? `تم إعادة تثبيت مسارك الحي عند ${stopName} دون الحاجة إلى GPS.`
-                          : `Re-anchored your Living Mosaic right here at ${stopName} (zero GPS needed).`
-                      );
-                    }}
+                    currentStop={currentStop ?? null}
+                    isOffline={isOfflineView}
+                    onTriggerCrowdDetour={() => void handlePreviewDetour()}
                     onJourneyUpdated={(updated, reason) => {
                       setJourney(updated);
                       setNote(reason);
@@ -963,71 +965,56 @@ export default function JourneyPage() {
         activeScenarioId={activeJuryMeta?.scenarioId ?? null}
       />
 
-      {/* SINGLE UNIFIED DARK-GLASS BOTTOM DOCK (Zero Overlapping Bars!) */}
+      {/* CLEAN 4-TAB BOTTOM NAVIGATION: Now | Map | My Prism | Comfort */}
       <nav
-        aria-label="Living Mosaic Unified Dock"
+        aria-label="Museum Guide Navigation"
         data-testid="floating-living-dock"
-        className="no-print fixed bottom-0 inset-x-0 md:bottom-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-40 bg-[#0D111C]/95 backdrop-blur-2xl border-t md:border border-[#D4AF37]/35 md:rounded-full shadow-[0_-10px_40px_rgba(0,0,0,0.7)] px-2 py-2 md:px-3 md:py-1.5 grid grid-cols-5 md:flex md:items-center gap-1"
+        className="no-print fixed bottom-0 inset-x-0 md:bottom-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-40 bg-[#0D111C]/96 backdrop-blur-2xl border-t md:border border-[#D4AF37]/35 md:rounded-full shadow-[0_-10px_40px_rgba(0,0,0,0.75)] px-3 py-2 md:px-4 md:py-2 grid grid-cols-4 md:flex md:items-center gap-1.5"
       >
         <button
           type="button"
           onClick={() => setView('now')}
           data-testid="dock-mosaic"
           className={cn(
-            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
+            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-3 py-1.5 text-[11px] md:text-xs font-semibold transition-all',
             view === 'now'
-              ? 'bg-[#D4AF37] text-[#090B10]'
-              : 'text-[#F7F3EA]/80 hover:bg-white/10'
+              ? 'bg-[#D4AF37] text-[#0B0D12]'
+              : 'text-[#F6F1E7]/80 hover:bg-white/10'
           )}
         >
           <Sparkles className="h-4 w-4 md:h-3.5 md:w-3.5" />
-          <span>{t('lm.dockStop')}</span>
+          <span>{t('ux.tabNow')}</span>
         </button>
         <button
           type="button"
           onClick={() => setView('map')}
           data-testid="dock-map"
           className={cn(
-            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
+            'flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-3 py-1.5 text-[11px] md:text-xs font-semibold transition-all',
             view === 'map'
-              ? 'bg-[#D4AF37] text-[#090B10]'
-              : 'text-[#F7F3EA]/80 hover:bg-white/10'
+              ? 'bg-[#D4AF37] text-[#0B0D12]'
+              : 'text-[#F6F1E7]/80 hover:bg-white/10'
           )}
         >
           <MapIcon className="h-4 w-4 md:h-3.5 md:w-3.5" />
-          <span>{t('lm.dockMap')}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('route')}
-          data-testid="dock-dna"
-          className={cn(
-            'relative flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold transition-all',
-            view === 'route'
-              ? 'bg-[#D4AF37] text-[#090B10]'
-              : 'text-[#F7F3EA]/80 hover:bg-white/10'
-          )}
-        >
-          <Activity className={cn('h-4 w-4 md:h-3.5 md:w-3.5', dnaShift && 'text-[#F2D06B] animate-pulse')} />
-          <span>{t('lm.dockDna')}</span>
-          {dnaShift && <span className="absolute top-1 right-2 h-1.5 w-1.5 rounded-full bg-[#F2D06B] animate-ping" />}
+          <span>{t('ux.tabMap')}</span>
         </button>
         <Link
           href={`/keepsake/${journey.id}`}
           data-testid="dock-keepsake"
-          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/28 border border-[#D4AF37]/35 px-2.5 py-1.5 text-[10px] md:text-xs font-semibold text-[#F2D06B] transition-all"
+          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/28 border border-[#D4AF37]/35 px-3 py-1.5 text-[11px] md:text-xs font-semibold text-[#F2D06B] transition-all"
         >
           <Flag className="h-4 w-4 md:h-3.5 md:w-3.5" />
-          <span>{t('lm.dockKeepsake')}</span>
+          <span>{t('ux.tabMyPrism')}</span>
         </Link>
         <button
           type="button"
           onClick={() => setComfortOpen(true)}
           data-testid="dock-comfort"
-          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-2.5 py-1.5 text-[10px] md:text-xs font-semibold text-[#F7F3EA]/80 hover:bg-white/10 transition-all"
+          className="flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl md:rounded-full px-3 py-1.5 text-[11px] md:text-xs font-semibold text-[#F6F1E7]/80 hover:bg-white/10 transition-all"
         >
           <Accessibility className="h-4 w-4 md:h-3.5 md:w-3.5 text-[#F2D06B]" />
-          <span>{t('lm.dockComfort')}</span>
+          <span>{t('ux.tabComfort')}</span>
         </button>
       </nav>
     </div>

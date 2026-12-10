@@ -141,10 +141,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link
               href="/jury"
               data-testid="link-header-jury-showcase"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/12 hover:bg-[#D4AF37]/22 px-3 py-1.5 text-xs font-semibold text-[#F2D06B] transition-all shadow-[0_0_14px_rgba(212,175,55,0.18)]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/30 bg-white/[0.04] hover:bg-[#D4AF37]/15 px-2.5 py-1 text-[11px] font-medium text-[#F2D06B]/85 transition-colors"
             >
-              <FlaskConical className="h-3.5 w-3.5" />
-              <span>{t('lm.juryShowcasePill')}</span>
+              <FlaskConical className="h-3 w-3" />
+              <span>{lang === 'ar' ? 'عرض' : 'Demo'}</span>
             </Link>
             <button
               type="button"

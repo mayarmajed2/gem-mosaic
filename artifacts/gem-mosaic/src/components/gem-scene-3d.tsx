@@ -556,11 +556,15 @@ export function GemScene3D({
                   <div
                     data-testid="beacon-entered-here"
                     className={cn(
-                      'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#E87722] text-[#0B0D12] px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider shadow-[0_0_16px_rgba(232,119,34,0.7)]',
-                      gate.y > 82 ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+                      'pointer-events-none absolute whitespace-nowrap rounded-full bg-[#E87722] text-[#0B0D12] px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider shadow-[0_0_16px_rgba(232,119,34,0.7)]',
+                      gate.y > 82
+                        ? 'left-full ms-2 top-1/2 -translate-y-1/2'
+                        : gate.x > 75
+                          ? 'right-full me-2 top-1/2 -translate-y-1/2'
+                          : 'top-full mt-1.5 left-1/2 -translate-x-1/2'
                     )}
                   >
-                    {isAr ? 'دخلت من هنا' : 'YOU ENTERED HERE'}
+                    {isAr ? 'بوابة دخولك' : 'START HERE'}
                   </div>
                 </>
               )}

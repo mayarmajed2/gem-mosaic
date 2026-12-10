@@ -213,7 +213,7 @@ export function LivingMosaicCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 eyebrow text-[hsl(39_85%_72%)]">
               <Sparkles className="h-3.5 w-3.5" />
-              {t('lm.yourMissingTile')}
+              {t('ux.yourPieceOfStory')}
             </div>
             <div className="flex items-center gap-1.5">
               <span className="rounded-full bg-white/10 border border-[#D4AF37]/35 px-2.5 py-0.5 text-[10px] font-mono text-[#F2D06B]">
@@ -341,7 +341,7 @@ export function LivingMosaicCard({
               className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_55%_12%)] px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-75"
             >
               {isLocked ? <Check className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {isLocked ? t('lm.tileLocked') : t('lm.lockTile')}
+              {isLocked ? t('lm.tileLocked') : t('ux.unlockFullStory')}
             </button>
             <button
               type="button"
@@ -366,7 +366,7 @@ export function LivingMosaicCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 eyebrow text-[hsl(39_85%_72%)]">
               <Flame className="h-3.5 w-3.5" />
-              {t('lm.dnaTwinEcho', { pct: echoBundle.primary.matchPercent })}
+              {t('ux.tipFromSomeoneLikeYou')}
             </div>
             <span className="text-[10px] font-mono text-white/75">
               {isAr
@@ -397,7 +397,7 @@ export function LivingMosaicCard({
                   : 'bg-[#D4AF37]/20 hover:bg-[#D4AF37]/35 border border-[#D4AF37]/55 text-[#F2D06B]'
               )}
             >
-              {stop.lookUpDone ? t('lm.spottedDone') : t('lm.spottedIt')}
+              {stop.lookUpDone ? t('lm.spottedDone') : t('ux.iSpottedIt')}
             </button>
           </div>
 
@@ -415,9 +415,9 @@ export function LivingMosaicCard({
                 disabled={busy}
                 onClick={() => setTorchPickerOpen((v) => !v)}
                 data-testid="button-open-pass-torch"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_55%_12%)] px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/12 hover:bg-white/20 border border-white/20 text-white px-4 py-2 text-xs font-medium active:scale-[0.98] transition-all"
               >
-                <Flame className="h-3.5 w-3.5" /> {t('lm.passTorch')}
+                <Flame className="h-3.5 w-3.5 text-[#F2D06B]" /> {t('ux.shareTipForward')}
               </button>
             )}
             <button
@@ -510,7 +510,7 @@ export function LivingMosaicCard({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E87722] text-[#0B0D12] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase">
                 <ArrowUpRight className="h-3 w-3" />
-                {t('prism.bridgePillTitle')}
+                {t('ux.tryThisNearby')}
               </span>
               <span className="rounded-full bg-white/10 border border-[#D4AF37]/30 px-2.5 py-0.5 text-[10px] font-mono text-[#F2D06B]">
                 {isAr ? livingBridge.ringLabelAr : livingBridge.ringLabelEn} · {livingBridge.walkMinutes}m
@@ -596,7 +596,7 @@ export function LivingMosaicCard({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            {deeperOpen ? t('lm.hideDeeper') : t('lm.goDeeper')}
+            {deeperOpen ? t('ux.hideMore') : t('ux.readMore')}
             {deeperOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
 
