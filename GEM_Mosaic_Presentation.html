@@ -9,14 +9,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #141210;
-      --glass: rgba(15, 14, 13, 0.72);
-      --glass-strong: rgba(15, 14, 13, 0.86);
-      --limestone: #F5EFE6;
-      --sand: #B8AC99;
-      --gold: #C8A25A;
-      --gold-soft: rgba(200, 162, 90, 0.24);
-      --gold-faint: rgba(200, 162, 90, 0.09);
+      --bg: #141719;
+      --glass: rgba(20, 23, 25, 0.84);
+      --glass-strong: rgba(16, 19, 21, 0.92);
+      --limestone: #E8DDC8;
+      --sand: #B49A76;
+      --gold: #C9A45C;
+      --gold-soft: rgba(201, 164, 92, 0.30);
+      --gold-faint: rgba(201, 164, 92, 0.11);
+      --teal: #174A48;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -288,10 +289,12 @@
     .phone-stage { pointer-events: auto; width: min(286px, 25vw); max-height: 100%; display: flex; align-items: center; justify-content: center; }
     .phone-stage.hidden-panel { display: none; }
     .iphone-frame {
-      width: 100%; height: min(504px, calc(100vh - 156px)); border-radius: 32px;
-      background: rgba(15, 14, 13, 0.90); backdrop-filter: blur(24px);
-      border: 1.5px solid rgba(200, 162, 90, 0.36); box-shadow: 0 24px 56px rgba(0, 0, 0, 0.58);
-      padding: 9px; display: flex; flex-direction: column; overflow: hidden;
+      width: 100%; height: min(476px, calc(100vh - 156px)); max-height: 100%; border-radius: 34px;
+      background: linear-gradient(165deg, rgba(24, 27, 30, 0.96), rgba(14, 16, 18, 0.98));
+      backdrop-filter: blur(24px);
+      border: 2px solid rgba(201, 164, 92, 0.44);
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(232, 221, 200, 0.14);
+      padding: 10px; display: flex; flex-direction: column; overflow: hidden;
     }
     .iphone-notch { width: 72px; height: 13px; border-radius: 999px; background: #090808; margin: 2px auto 7px auto; flex-shrink: 0; }
     .phone-topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 5px 7px 5px; border-bottom: 1px solid rgba(200, 162, 90, 0.16); flex-shrink: 0; }
@@ -1268,13 +1271,16 @@
       }
 
       // =========================================================================
-      // 3. SLEEK GOLDEN-HOUR 3D ARCHITECTURAL CUTAWAY SCENE
+      // 3. CINEMATIC ARCHITECTURAL VISUALIZATION — GRAND EGYPTIAN MUSEUM
+      //    Palette: #141719 Charcoal · #59432C Bronze · #B49A76 Sandstone
+      //             #C9A45C Antique Gold · #174A48 Egyptian Teal · #E8DDC8 Ivory
       // =========================================================================
       const wrap = document.getElementById('canvas-wrap');
       const scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0xd8bea0, 0.0046);
+      scene.background = new THREE.Color(0x141719);
+      scene.fog = new THREE.FogExp2(0x191a1c, 0.0038);
 
-      const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 520);
+      const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 540);
       camera.position.set(34, 24, 52);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -1283,81 +1289,177 @@
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 0.98;
       wrap.appendChild(renderer.domElement);
 
-      function makeGoldenSkyTexture() {
+      // Rich Giza Twilight-to-Golden-Hour Sky Dome
+      function makeCinematicSkyTexture() {
         const c = document.createElement('canvas');
         c.width = 32; c.height = 512;
         const ctx = c.getContext('2d');
         const g = ctx.createLinearGradient(0, 0, 0, 512);
-        g.addColorStop(0.0, '#2B3344');
-        g.addColorStop(0.36, '#7C7268');
-        g.addColorStop(0.62, '#D7B58C');
-        g.addColorStop(1.0, '#E8CCA8');
+        g.addColorStop(0.0, '#0C1014');
+        g.addColorStop(0.28, '#141920');
+        g.addColorStop(0.50, '#2B2520');
+        g.addColorStop(0.68, '#59432C');
+        g.addColorStop(0.84, '#9B7649');
+        g.addColorStop(1.0, '#2A221B');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, 32, 512);
         return new THREE.CanvasTexture(c);
       }
       scene.add(new THREE.Mesh(
-        new THREE.SphereGeometry(360, 32, 20),
-        new THREE.MeshBasicMaterial({ map: makeGoldenSkyTexture(), side: THREE.BackSide, fog: false })
+        new THREE.SphereGeometry(380, 32, 20),
+        new THREE.MeshBasicMaterial({ map: makeCinematicSkyTexture(), side: THREE.BackSide, fog: false })
       ));
 
-      function makeHonedTravertineTexture() {
+      // Procedural Honed Charcoal-Basalt & Sandstone Architectural Floor Texture
+      function makeMuseumFloorTexture() {
         const c = document.createElement('canvas');
         c.width = 512; c.height = 512;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#DFD1BC';
+        ctx.fillStyle = '#262422';
         ctx.fillRect(0, 0, 512, 512);
-        ctx.strokeStyle = 'rgba(130, 112, 86, 0.22)';
+        // Subtle honed stone slab variation
+        for (let y = 0; y < 512; y += 64) {
+          for (let x = 0; x < 512; x += 64) {
+            const shade = ((x * 7 + y * 13) % 17) - 8;
+            ctx.fillStyle = `rgb(${38 + shade}, ${36 + shade}, ${33 + shade})`;
+            ctx.fillRect(x + 1, y + 1, 62, 62);
+          }
+        }
+        // Subtle bronze & sandstone geometric inlay grid
+        ctx.strokeStyle = 'rgba(180, 154, 118, 0.16)';
         ctx.lineWidth = 1.5;
         for (let i = 0; i <= 512; i += 64) {
           ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
         }
+        ctx.strokeStyle = 'rgba(201, 164, 92, 0.12)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 512; i += 256) {
+          ctx.strokeRect(i + 8, 8, 240, 240);
+          ctx.strokeRect(i + 8, 264, 240, 240);
+        }
         const tex = new THREE.CanvasTexture(c);
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(18, 22);
+        tex.repeat.set(14, 18);
         return tex;
       }
 
-      scene.add(new THREE.HemisphereLight(0xfff1dc, 0x8f7458, 0.86));
-      const sunLight = new THREE.DirectionalLight(0xffdfb0, 1.48);
-      sunLight.position.set(55, 62, -75);
+      // Procedural Ashlar Sandstone Wall Texture with subtle Egyptian frieze
+      function makeSandstoneWallTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#9D8362';
+        ctx.fillRect(0, 0, 512, 256);
+        for (let row = 0; row < 8; row++) {
+          const y = row * 32;
+          const offset = (row % 2) * 48;
+          for (let x = -48; x < 512; x += 96) {
+            const v = ((row * 19 + x * 3) % 15) - 7;
+            ctx.fillStyle = `rgb(${164 + v}, ${138 + v}, ${104 + v})`;
+            ctx.fillRect(x + offset + 1, y + 1, 94, 30);
+          }
+        }
+        // Subtle bronze top cornice band
+        ctx.fillStyle = '#59432C';
+        ctx.fillRect(0, 0, 512, 16);
+        ctx.fillStyle = 'rgba(201, 164, 92, 0.45)';
+        ctx.fillRect(0, 16, 512, 3);
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(6, 1);
+        return tex;
+      }
+
+      // Procedural Desert Plateau Texture
+      function makeDesertTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#241F1B';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 600; i++) {
+          const x = (i * 73) % 256, y = (i * 137) % 256;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(89, 67, 44, 0.18)' : 'rgba(20, 23, 25, 0.25)';
+          ctx.fillRect(x, y, 8, 2);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(24, 24);
+        return tex;
+      }
+
+      // Cinematic 3-Point Architectural Lighting + Dedicated Artifact Spotlights
+      scene.add(new THREE.HemisphereLight(0xd9c29e, 0x161c20, 0.54));
+      const sunLight = new THREE.DirectionalLight(0xffcf92, 1.38);
+      sunLight.position.set(48, 56, -72);
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(2048, 2048);
-      sunLight.shadow.bias = -0.0004;
+      sunLight.shadow.bias = -0.0005;
       sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 260;
       sunLight.shadow.camera.left = -95; sunLight.shadow.camera.right = 95;
       sunLight.shadow.camera.top = 95; sunLight.shadow.camera.bottom = -95;
       scene.add(sunLight);
-      const rimFill = new THREE.DirectionalLight(0xc8a25a, 0.36);
-      rimFill.position.set(-45, 28, 65);
-      scene.add(rimFill);
 
-      const matDesert = new THREE.MeshStandardMaterial({ color: 0xcab08f, roughness: 0.94 });
-      const matTravertine = new THREE.MeshStandardMaterial({ map: makeHonedTravertineTexture(), roughness: 0.62, metalness: 0.05 });
-      const matBasalt = new THREE.MeshStandardMaterial({ color: 0x22201e, roughness: 0.55, metalness: 0.15 });
-      const matLimestoneWall = new THREE.MeshStandardMaterial({ color: 0xe6dac6, roughness: 0.72 });
-      const matWarmStone = new THREE.MeshStandardMaterial({ color: 0xccb89c, roughness: 0.78 });
-      const matBrushedGold = new THREE.MeshStandardMaterial({ color: 0xc8a25a, roughness: 0.32, metalness: 0.84 });
-      const matAlabaster = new THREE.MeshPhysicalMaterial({ color: 0xf4ead8, roughness: 0.28, metalness: 0.04, transmission: 0.42, transparent: true, opacity: 0.84 });
-      const matGlass = new THREE.MeshPhysicalMaterial({ color: 0xd9e8ef, roughness: 0.08, metalness: 0.06, transmission: 0.72, transparent: true, opacity: 0.32 });
-      const matWater = new THREE.MeshStandardMaterial({ color: 0x2c4b52, roughness: 0.12, metalness: 0.5 });
+      // Egyptian Teal cool architectural rim light for deep 3D sculptural separation
+      const tealRim = new THREE.DirectionalLight(0x2f7c78, 0.46);
+      tealRim.position.set(-48, 26, 62);
+      scene.add(tealRim);
 
-      const desert = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), matDesert);
-      desert.rotation.x = -Math.PI / 2; desert.position.set(0, -0.2, -60); desert.receiveShadow = true;
+      // Warm entrance wash light
+      const atriumGlow = new THREE.PointLight(0xe5b869, 1.25, 48, 1.8);
+      atriumGlow.position.set(0, 14, -10);
+      scene.add(atriumGlow);
+
+      // Dynamic chapter-reactive spotlight that glides to the active artifact!
+      const focusSpot = new THREE.SpotLight(0xffd794, 2.2, 52, Math.PI / 5.5, 0.6, 1.4);
+      focusSpot.position.set(0, 20, -10);
+      const focusTargetObj = new THREE.Object3D();
+      focusTargetObj.position.set(0, 4, -10);
+      scene.add(focusTargetObj);
+      focusSpot.target = focusTargetObj;
+      scene.add(focusSpot);
+
+      // Architectural Materials (High Contrast, Realistic Roughness & Metallic Depth)
+      const matDesert = new THREE.MeshStandardMaterial({ map: makeDesertTexture(), roughness: 0.95, metalness: 0.04 });
+      const matMuseumFloor = new THREE.MeshStandardMaterial({ map: makeMuseumFloorTexture(), roughness: 0.44, metalness: 0.14 });
+      const matCharcoal = new THREE.MeshStandardMaterial({ color: 0x141719, roughness: 0.52, metalness: 0.22 });
+      const matBronze = new THREE.MeshStandardMaterial({ color: 0x59432c, roughness: 0.36, metalness: 0.68 });
+      const matSandstoneWall = new THREE.MeshStandardMaterial({ map: makeSandstoneWallTexture(), roughness: 0.72, metalness: 0.06 });
+      const matWarmStone = new THREE.MeshStandardMaterial({ color: 0xb49a76, roughness: 0.64, metalness: 0.08 });
+      const matBrushedGold = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.26, metalness: 0.88 });
+      const matIvory = new THREE.MeshStandardMaterial({ color: 0xe8ddc8, roughness: 0.5, metalness: 0.06 });
+      const matAlabaster = new THREE.MeshPhysicalMaterial({ color: 0xe8ddc8, emissive: 0x59432c, emissiveIntensity: 0.22, roughness: 0.28, metalness: 0.06, transparent: true, opacity: 0.78 });
+      const matGlass = new THREE.MeshPhysicalMaterial({ color: 0x8fb8b6, roughness: 0.1, metalness: 0.12, transparent: true, opacity: 0.26 });
+      const matTealWater = new THREE.MeshStandardMaterial({ color: 0x174a48, roughness: 0.12, metalness: 0.62, emissive: 0x0c2928, emissiveIntensity: 0.35 });
+      const matCedar = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.54, metalness: 0.12 });
+
+      // Desert Plateau & Architectural Slabs with Bronze Plinth Trims
+      const desert = new THREE.Mesh(new THREE.PlaneGeometry(620, 620), matDesert);
+      desert.rotation.x = -Math.PI / 2; desert.position.set(0, -0.22, -60); desert.receiveShadow = true;
       scene.add(desert);
 
-      const lowerSlab = new THREE.Mesh(new THREE.BoxGeometry(58, 0.4, 70), matTravertine);
+      const lowerSlab = new THREE.Mesh(new THREE.BoxGeometry(58, 0.42, 70), matMuseumFloor);
       lowerSlab.position.set(0, 0, 2); lowerSlab.receiveShadow = true; scene.add(lowerSlab);
-      const upperSlab = new THREE.Mesh(new THREE.BoxGeometry(58, 4.2, 46), matTravertine);
+      const upperSlab = new THREE.Mesh(new THREE.BoxGeometry(58, 4.2, 46), matMuseumFloor);
       upperSlab.position.set(0, 2.1, -63); upperSlab.receiveShadow = true; scene.add(upperSlab);
-      const lowerTrim = new THREE.Mesh(new THREE.BoxGeometry(58.4, 0.28, 70.4), matBasalt);
+      const lowerTrim = new THREE.Mesh(new THREE.BoxGeometry(58.6, 0.36, 70.6), matBronze);
       lowerTrim.position.set(0, -0.1, 2); scene.add(lowerTrim);
+      const upperTrim = new THREE.Mesh(new THREE.BoxGeometry(58.6, 0.24, 46.6), matBrushedGold);
+      upperTrim.position.set(0, 4.18, -63); scene.add(upperTrim);
 
-      // Sierpinski Alabaster Facade
+      // Central Ceremonial Sandstone Promenade Strip (from Entrance to Grand Staircase)
+      const promenade = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.05, 52), matWarmStone);
+      promenade.position.set(0, 0.22, 6); promenade.receiveShadow = true; scene.add(promenade);
+      [-5.35, 5.35].forEach((bx) => {
+        const inlay = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 52), matBrushedGold);
+        inlay.position.set(bx, 0.23, 6); scene.add(inlay);
+      });
+
+      // Sierpinski Alabaster Facade with Dark Bronze Structural Frame
       const facadeGroup = new THREE.Group();
       facadeGroup.position.set(0, 0.2, 20);
       scene.add(facadeGroup);
@@ -1365,10 +1467,10 @@
         if (depth === 0) {
           const shape = new THREE.Shape(), h = size * 0.866;
           shape.moveTo(0, h / 2); shape.lineTo(-size / 2, -h / 2); shape.lineTo(size / 2, -h / 2); shape.closePath();
-          const geom = new THREE.ExtrudeGeometry(shape, { depth: 0.28, bevelEnabled: false });
+          const geom = new THREE.ExtrudeGeometry(shape, { depth: 0.32, bevelEnabled: false });
           const mesh = new THREE.Mesh(geom, matAlabaster); mesh.position.set(cx, cy, 0); mesh.castShadow = true;
           facadeGroup.add(mesh);
-          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geom), new THREE.LineBasicMaterial({ color: 0xc8a25a, transparent: true, opacity: 0.55 }));
+          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geom), new THREE.LineBasicMaterial({ color: 0xc9a45c, transparent: true, opacity: 0.78 }));
           edges.position.copy(mesh.position); facadeGroup.add(edges);
           return;
         }
@@ -1378,81 +1480,147 @@
         addSierpinskiPanel(cx + half / 2, cy - hh / 2, half, depth - 1);
       }
       [-18, -8.5, 8.5, 18].forEach((fx) => addSierpinskiPanel(fx, 4.6, 8.6, 1));
-      const portalLintel = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.45, 0.6), matBrushedGold);
+      const portalLintel = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.55, 0.85), matBronze);
       portalLintel.position.set(0, 8.6, 0.15); facadeGroup.add(portalLintel);
+      const portalGoldBand = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.14, 0.9), matBrushedGold);
+      portalGoldBand.position.set(0, 8.32, 0.15); facadeGroup.add(portalGoldBand);
+      [-5.6, 5.6].forEach((px) => {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(0.7, 8.8, 1.0), matBronze);
+        pier.position.set(px, 4.4, 0.15); pier.castShadow = true; facadeGroup.add(pier);
+      });
 
-      // Hanging Obelisk
-      [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]].forEach(([px, pz]) => {
-        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.4, 0.6), matWarmStone);
-        ped.position.set(px, 1.4, 10 + pz); ped.castShadow = true; scene.add(ped);
+      // Hanging Obelisk Courtyard (Sculpted Piers + Gold Cartouche Band + Teal/Gold Oculus)
+      [[-1.85, -1.85], [1.85, -1.85], [-1.85, 1.85], [1.85, 1.85]].forEach(([px, pz]) => {
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.5, 0.68), matBronze);
+        ped.position.set(px, 1.45, 10 + pz); ped.castShadow = true; scene.add(ped);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 0.8), matBrushedGold);
+        cap.position.set(px, 2.75, 10 + pz); scene.add(cap);
       });
       const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.78, 8.2, 4), matWarmStone);
       obelisk.position.set(0, 6.7, 10); obelisk.rotation.y = Math.PI / 4; obelisk.castShadow = true; scene.add(obelisk);
-      const obCap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.1, 4), matBrushedGold);
-      obCap.position.set(0, 11.35, 10); obCap.rotation.y = Math.PI / 4; scene.add(obCap);
-      const oculus = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.65, 36), new THREE.MeshBasicMaterial({ color: 0xc8a25a, side: THREE.DoubleSide }));
-      oculus.rotation.x = -Math.PI / 2; oculus.position.set(0, 0.23, 10); scene.add(oculus);
+      const obCap = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 4), matBrushedGold);
+      obCap.position.set(0, 11.4, 10); obCap.rotation.y = Math.PI / 4; scene.add(obCap);
+      const oculusPool = new THREE.Mesh(new THREE.CircleGeometry(1.5, 36), matTealWater);
+      oculusPool.rotation.x = -Math.PI / 2; oculusPool.position.set(0, 0.24, 10); scene.add(oculusPool);
+      const oculus = new THREE.Mesh(new THREE.RingGeometry(1.48, 1.78, 36), new THREE.MeshBasicMaterial({ color: 0xc9a45c, side: THREE.DoubleSide }));
+      oculus.rotation.x = -Math.PI / 2; oculus.position.set(0, 0.25, 10); scene.add(oculus);
 
-      // Grand Hall + Ramses II
+      // Grand Hall Sandstone Walls with Bronze Pilasters + Deep Teal Reflecting Pool + Sculpted Ramses II
       [-26, 26].forEach((wx) => {
-        const w = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.5, 50), matLimestoneWall);
-        w.position.set(wx, 3.4, -10); w.receiveShadow = true; scene.add(w);
+        const w = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7.2, 50), matSandstoneWall);
+        w.position.set(wx, 3.8, -10); w.receiveShadow = true; w.castShadow = true; scene.add(w);
+        for (let pz = -30; pz <= 10; pz += 10) {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(1.5, 7.4, 0.9), matBronze);
+          pil.position.set(wx, 3.8, pz); pil.castShadow = true; scene.add(pil);
+        }
       });
-      const pool = new THREE.Mesh(new THREE.BoxGeometry(10, 0.1, 13), matWater);
-      pool.position.set(0, 0.21, -10); scene.add(pool);
-      const rPlinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.6, 3.8), matBasalt); rPlinth.position.set(0, 1.0, -10); rPlinth.castShadow = true; scene.add(rPlinth);
-      const rTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.15, 5.2, 12), matWarmStone); rTorso.position.set(0, 4.4, -10); rTorso.castShadow = true; scene.add(rTorso);
-      const rHead = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 16), matWarmStone); rHead.position.set(0, 7.6, -10); scene.add(rHead);
-      const rCrown = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.9, 10), matBrushedGold); rCrown.position.set(0, 9.2, -10); scene.add(rCrown);
+      const poolBorder = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.22, 13.8), matCharcoal);
+      poolBorder.position.set(0, 0.22, -10); scene.add(poolBorder);
+      const pool = new THREE.Mesh(new THREE.BoxGeometry(10, 0.14, 13), matTealWater);
+      pool.position.set(0, 0.28, -10); scene.add(pool);
 
-      // Glass Atrium Elevator
-      const elevShaft = new THREE.Mesh(new THREE.BoxGeometry(3.4, 8.2, 3.4), matGlass); elevShaft.position.set(12, 4.3, -34); scene.add(elevShaft);
-      const elevFrame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(3.45, 8.25, 3.45)), new THREE.LineBasicMaterial({ color: 0xc8a25a, transparent: true, opacity: 0.65 }));
+      // Sculpted Colossal Ramses II on Multi-Tiered Charcoal & Gold Plinth
+      const ramsesGroup = new THREE.Group();
+      ramsesGroup.position.set(0, 0.35, -10);
+      const rBase1 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.7, 4.4), matCharcoal); rBase1.position.y = 0.35; rBase1.castShadow = true;
+      const rBase2 = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.1, 3.6), matBronze); rBase2.position.y = 1.25; rBase2.castShadow = true;
+      const rGoldBand = new THREE.Mesh(new THREE.BoxGeometry(3.72, 0.14, 3.72), matBrushedGold); rGoldBand.position.y = 1.82;
+      const rBackPillar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 6.2, 0.65), matCharcoal); rBackPillar.position.set(0, 4.9, -0.55); rBackPillar.castShadow = true;
+      const rLegs = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.6, 1.2), matWarmStone); rLegs.position.set(0, 3.1, 0.1); rLegs.castShadow = true;
+      const rKilt = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 1.05, 1.4, 10), matBrushedGold); rKilt.position.set(0, 4.4, 0.05);
+      const rTorso = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 0.78, 2.2, 12), matWarmStone); rTorso.position.set(0, 6.1, 0.05); rTorso.castShadow = true;
+      const rNemes = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.15, 1.4, 8), matBronze); rNemes.position.set(0, 7.65, -0.05);
+      const rHead = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 16), matWarmStone); rHead.position.set(0, 7.75, 0.18);
+      const rCrown = new THREE.Mesh(new THREE.ConeGeometry(0.54, 1.95, 10), matBrushedGold); rCrown.position.set(0, 9.25, 0.05);
+      ramsesGroup.add(rBase1, rBase2, rGoldBand, rBackPillar, rLegs, rKilt, rTorso, rNemes, rHead, rCrown);
+      scene.add(ramsesGroup);
+
+      // Glass Atrium Elevator (Dark Bronze Frame + Warm Illuminated Interior)
+      const elevShaft = new THREE.Mesh(new THREE.BoxGeometry(3.4, 8.4, 3.4), matGlass); elevShaft.position.set(12, 4.4, -34); scene.add(elevShaft);
+      const elevFrame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(3.5, 8.5, 3.5)), new THREE.LineBasicMaterial({ color: 0xc9a45c, transparent: true, opacity: 0.85 }));
       elevFrame.position.copy(elevShaft.position); scene.add(elevFrame);
+      const elevBase = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.35, 3.8), matBronze); elevBase.position.set(12, 0.3, -34); scene.add(elevBase);
 
-      // Khufu Solar Boat Pavilion
+      // Khufu Solar Boat Pavilion (Sculpted Cedar Hull + Deck Cabin + Plinth)
+      const boatPlinth = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.65, 5.4), matCharcoal);
+      boatPlinth.position.set(-16, 0.5, -22); boatPlinth.receiveShadow = true; scene.add(boatPlinth);
+      const boatRim = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.1, 5.6), matBrushedGold);
+      boatRim.position.set(-16, 0.84, -22); scene.add(boatRim);
       const boatPts = [];
-      for (let i = -6; i <= 6; i++) { const t = i / 6; boatPts.push(new THREE.Vector3(-16 + i * 1.1, 1.6 + t * t * 2.2, -22)); }
-      const boatMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(boatPts), 32, 0.48, 10, false), new THREE.MeshStandardMaterial({ color: 0x6f4a2d, roughness: 0.6 }));
+      for (let i = -6; i <= 6; i++) { const t = i / 6; boatPts.push(new THREE.Vector3(-16 + i * 1.15, 1.55 + t * t * 2.55, -22)); }
+      const boatMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(boatPts), 36, 0.56, 12, false), matCedar);
       boatMesh.castShadow = true; scene.add(boatMesh);
-      const boatGlass = new THREE.Mesh(new THREE.BoxGeometry(15, 1.0, 4.6), matGlass); boatGlass.position.set(-16, 0.7, -22); scene.add(boatGlass);
+      const boatCabin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.05, 1.35), matWarmStone);
+      boatCabin.position.set(-16, 2.25, -22); boatCabin.castShadow = true; scene.add(boatCabin);
+      const boatGlass = new THREE.Mesh(new THREE.BoxGeometry(15.6, 1.15, 4.9), matGlass); boatGlass.position.set(-16, 1.4, -22); scene.add(boatGlass);
 
-      // Grand Staircase
-      for (let i = 0; i < 12; i++) {
-        const st = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.38, 1.5), matLimestoneWall);
-        st.position.set(0, 0.25 + i * 0.34, -24 - i * 1.45); st.receiveShadow = true; scene.add(st);
+      // Grand Staircase (Sculpted Sandstone Treads + Bronze Risers + Gold Step Lights + Exhibition Pedestals)
+      for (let i = 0; i < 14; i++) {
+        const yPos = 0.25 + i * 0.295;
+        const zPos = -23.5 - i * 1.28;
+        const tread = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.28, 1.32), matWarmStone);
+        tread.position.set(0, yPos, zPos); tread.receiveShadow = true; scene.add(tread);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.05, 0.08), matBrushedGold);
+        strip.position.set(0, yPos + 0.14, zPos + 0.65); scene.add(strip);
       }
+      [-6.5, 6.5].forEach((bx) => {
+        const wallPts = [new THREE.Vector3(bx, 0.6, -23), new THREE.Vector3(bx, 4.7, -41.5)];
+        const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wallPts), 12, 0.24, 8, false), matBronze);
+        rail.castShadow = true; scene.add(rail);
+      });
       for (let i = 0; i < 3; i++) {
-        [-7.2, 7.2].forEach((sx) => {
-          const p = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 1.2), matWarmStone);
-          p.position.set(sx, 1.2 + i * 1.1, -27 - i * 5.2); p.castShadow = true; scene.add(p);
+        [-7.6, 7.6].forEach((sx) => {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.1, 1.3), matCharcoal);
+          p.position.set(sx, 1.25 + i * 1.1, -26.5 - i * 5.2); p.castShadow = true; scene.add(p);
+          const stat = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.35, 10), matWarmStone);
+          stat.position.set(sx, 2.95 + i * 1.1, -26.5 - i * 5.2); stat.castShadow = true; scene.add(stat);
         });
       }
 
-      // Tutankhamun (Amber Crowding Pulse) + Gardens & Dining
-      const tutFloorMat = new THREE.MeshStandardMaterial({ color: 0x24201c, emissive: 0xd98e42, emissiveIntensity: 0.04, roughness: 0.42 });
-      const tutZone = new THREE.Mesh(new THREE.BoxGeometry(14, 0.22, 12), tutFloorMat); tutZone.position.set(-8, 4.32, -58); scene.add(tutZone);
-      const tutVitrine = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 2.8), matGlass); tutVitrine.position.set(-8, 5.8, -58); scene.add(tutVitrine);
-      const tutMask = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 1), matBrushedGold); tutMask.position.set(-8, 6.0, -58); scene.add(tutMask);
+      // Tutankhamun Sanctuary (Deep Charcoal + Teal Inlay + Sculpted Golden Mask Vitrine)
+      const tutFloorMat = new THREE.MeshStandardMaterial({ color: 0x141719, emissive: 0xd98e42, emissiveIntensity: 0.05, roughness: 0.38, metalness: 0.24 });
+      const tutZone = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.26, 12.5), tutFloorMat); tutZone.position.set(-8, 4.32, -58); scene.add(tutZone);
+      const tutBorder = new THREE.Mesh(new THREE.BoxGeometry(14.9, 0.12, 12.9), matBrushedGold); tutBorder.position.set(-8, 4.24, -58); scene.add(tutBorder);
+      const tutPlinth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.2, 2.6), matCharcoal); tutPlinth.position.set(-8, 4.95, -58); scene.add(tutPlinth);
+      const tutVitrine = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 2.8), matGlass); tutVitrine.position.set(-8, 6.2, -58); scene.add(tutVitrine);
+      const tutFrame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.84, 2.84, 2.84)), new THREE.LineBasicMaterial({ color: 0xc9a45c, transparent: true, opacity: 0.72 }));
+      tutFrame.position.copy(tutVitrine.position); scene.add(tutFrame);
+      const tutMask = new THREE.Group();
+      tutMask.position.set(-8, 6.25, -58);
+      const maskFace = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.9, 12), matBrushedGold);
+      const maskHood = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, 0.95, 8), matTealWater); maskHood.position.z = -0.08;
+      const maskCrown = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 8), matBrushedGold); maskCrown.position.y = 0.65;
+      tutMask.add(maskHood, maskFace, maskCrown);
+      scene.add(tutMask);
+
       const crowdRingMat = new THREE.MeshBasicMaterial({ color: 0xd98e42, transparent: true, opacity: 0.0, side: THREE.DoubleSide });
       const crowdRing = new THREE.Mesh(new THREE.RingGeometry(5.2, 7.4, 48), crowdRingMat);
-      crowdRing.rotation.x = -Math.PI / 2; crowdRing.position.set(-8, 4.46, -58); scene.add(crowdRing);
+      crowdRing.rotation.x = -Math.PI / 2; crowdRing.position.set(-8, 4.48, -58); scene.add(crowdRing);
 
-      const gardenLawn = new THREE.Mesh(new THREE.BoxGeometry(16, 0.18, 18), new THREE.MeshStandardMaterial({ color: 0x5c6f52, roughness: 0.88 }));
+      // Land of Egypt Gardens & Giza Dining Terrace (Deep Oasis Teal + Bronze Pergolas)
+      const gardenLawn = new THREE.Mesh(new THREE.BoxGeometry(16, 0.22, 18), new THREE.MeshStandardMaterial({ color: 0x1b3a34, roughness: 0.85 }));
       gardenLawn.position.set(15, 4.3, -62); scene.add(gardenLawn);
+      const gardenPool = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.14, 9), matTealWater);
+      gardenPool.position.set(15, 4.38, -62); scene.add(gardenPool);
       [[11, -68], [18, -68], [15, -56]].forEach(([dx, dz]) => {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), matBasalt); pole.position.set(dx, 5.5, dz);
-        const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.55, 8), matLimestoneWall); canopy.position.set(dx, 6.8, dz); canopy.castShadow = true;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.5, 8), matBronze); pole.position.set(dx, 5.55, dz);
+        const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.8, 0.55, 8), matIvory); canopy.position.set(dx, 6.9, dz); canopy.castShadow = true;
         scene.add(pole, canopy);
       });
 
-      const panoGlass = new THREE.Mesh(new THREE.BoxGeometry(48, 8.5, 0.25), matGlass); panoGlass.position.set(0, 8.4, -85); scene.add(panoGlass);
-      const panoMullion = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(48, 8.5, 0.25)), new THREE.LineBasicMaterial({ color: 0xc8a25a, transparent: true, opacity: 0.45 }));
+      // Panoramic Giza Window (Monumental Bronze Mullions)
+      const panoGlass = new THREE.Mesh(new THREE.BoxGeometry(48, 8.8, 0.25), matGlass); panoGlass.position.set(0, 8.5, -85); scene.add(panoGlass);
+      const panoMullion = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(48, 8.8, 0.25)), new THREE.LineBasicMaterial({ color: 0xc9a45c, transparent: true, opacity: 0.65 }));
       panoMullion.position.copy(panoGlass.position); scene.add(panoMullion);
+      [-18, -9, 0, 9, 18].forEach((mx) => {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 8.9, 0.45), matBronze);
+        col.position.set(mx, 8.5, -85); scene.add(col);
+      });
 
-      // 3 Giza Pyramids
+      // 3 Giza Pyramids (Rich Warm Bronze-Sandstone Silhouette against Twilight Sky)
+      const matPyramid = new THREE.MeshStandardMaterial({ color: 0x8f7350, roughness: 0.84, metalness: 0.08 });
       [{ x: -42, z: -175, r: 34, h: 38 }, { x: 4, z: -190, r: 30, h: 34 }, { x: 46, z: -168, r: 20, h: 23 }].forEach((p) => {
-        const pyr = new THREE.Mesh(new THREE.ConeGeometry(p.r, p.h, 4), new THREE.MeshStandardMaterial({ color: 0xc9ab84, roughness: 0.9 }));
+        const pyr = new THREE.Mesh(new THREE.ConeGeometry(p.r, p.h, 4), matPyramid);
         pyr.position.set(p.x, p.h / 2 - 0.2, p.z); pyr.rotation.y = Math.PI / 4; scene.add(pyr);
       });
 
@@ -1533,7 +1701,7 @@
         new THREE.Vector3(12, 0.25, -34), new THREE.Vector3(12, 4.3, -34.2), new THREE.Vector3(12, 4.3, -50),
         new THREE.Vector3(12, 4.3, -76),
       ]);
-      scene.add(new THREE.Mesh(new THREE.TubeGeometry(stepFreeCurve, 80, 0.14, 6, false), new THREE.MeshBasicMaterial({ color: 0xb8ac99, transparent: true, opacity: 0.8 })));
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(stepFreeCurve, 80, 0.15, 6, false), new THREE.MeshBasicMaterial({ color: 0x3ba89e, transparent: true, opacity: 0.88 })));
       const stepFreeMesh = createSleekVisitorFigure({ scale: 1.12, tint: 0xf5efe6, accent: 0xc8a25a, wheelchair: true });
       stepFreeMesh.userData.visitorId = 'stepfree';
       scene.add(stepFreeMesh);
@@ -2674,6 +2842,14 @@
         camera.position.lerp(desiredPos, 0.055);
         currentLookAt.lerp(desiredTarget, 0.065);
         camera.lookAt(currentLookAt);
+
+        // Glide dynamic chapter spotlight smoothly over the active artifact/landmark!
+        focusTargetObj.position.lerp(currentLookAt, 0.08);
+        focusSpot.position.set(
+          focusTargetObj.position.x + 6,
+          Math.max(18, focusTargetObj.position.y + 15),
+          focusTargetObj.position.z + 8
+        );
 
         tutMask.rotation.y = t * 0.7;
 
