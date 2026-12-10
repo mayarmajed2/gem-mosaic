@@ -73,10 +73,27 @@ export type ManeuverType =
   | 'stairs_down'
   | 'arrive';
 
+export type ManeuverInstructionKey =
+  | 'nav3d.maneuver.atDest'
+  | 'nav3d.maneuver.start'
+  | 'nav3d.maneuver.straight'
+  | 'nav3d.maneuver.right'
+  | 'nav3d.maneuver.left'
+  | 'nav3d.maneuver.elevatorUp'
+  | 'nav3d.maneuver.elevatorDown'
+  | 'nav3d.maneuver.stairsUp'
+  | 'nav3d.maneuver.stairsDown'
+  | 'nav3d.maneuver.arrive';
+
 export interface TurnManeuver {
   id: string;
   type: ManeuverType;
   instruction: string;
+  instructionKey: ManeuverInstructionKey;
+  fromName?: string;
+  fromArabicName?: string;
+  toName: string;
+  toArabicName: string;
   landmark: string;
   distanceMeters: number;
   floor: FloorId;
@@ -130,6 +147,12 @@ export const SPATIAL_NODES: SpatialNode[] = [
   { id: 'restroom-l1', name: 'Grand Hall Restrooms & Accessible WC', arabicName: 'دورات المياه (الدور الأرضي)', zone: 'Grand Hall', floor: 'L1', pos: { x: 14, y: 0, z: 4 }, kind: 'facility', category: 'accessibility', accessible: true },
   { id: 'seating-l1', name: 'Glass Court Shaded Rest Seating', arabicName: 'مقاعد استراحة البهو الزجاجي', zone: 'Glass Court', floor: 'L1', pos: { x: 6, y: 0, z: -15 }, kind: 'facility', category: 'accessibility', accessible: true },
   { id: 'restroom-l2', name: 'Upper Galleries Restrooms', arabicName: 'دورات المياه (الدور العلوي)', zone: 'Museum Building [MU]', floor: 'L2', pos: { x: -19, y: 6, z: 1 }, kind: 'facility', category: 'accessibility', accessible: true },
+
+  // Emergency & Crisis Protocol Nodes (Step-Free Safe Exits, First-Aid & Assembly Point — Simulated GIS Demo)
+  { id: 'emergency-exit-east', name: 'Emergency Safe Exit (East Plaza)', arabicName: 'مخرج الطوارئ الآمن (الساحة الشرقية)', zone: 'Entrance Courtyard', floor: 'L1', pos: { x: 26, y: 0, z: 2 }, kind: 'gate', category: 'accessibility', accessible: true },
+  { id: 'emergency-exit-west', name: 'Emergency Safe Exit (West Gardens)', arabicName: 'مخرج الطوارئ الآمن (الحدائق الغربية)', zone: 'Land of Egypt Gardens', floor: 'L1', pos: { x: -23, y: 0, z: 8 }, kind: 'gate', category: 'accessibility', accessible: true },
+  { id: 'first-aid-station', name: 'First-Aid & Medical Assist Station', arabicName: 'نقطة الإسعافات الأولية والرعاية الطبية', zone: 'Grand Hall South', floor: 'L1', pos: { x: 12, y: 0, z: 10 }, kind: 'facility', category: 'accessibility', accessible: true },
+  { id: 'family-assembly-plaza', name: 'Family Assembly Point (Open Courtyard)', arabicName: 'نقطة تجمع العائلات الآمنة', zone: 'Entrance Courtyard', floor: 'L1', pos: { x: 22, y: 0, z: -12 }, kind: 'gate', category: 'accessibility', accessible: true },
 
   // Upper Gallery Level (L2, y = 6) — Grand Staircase Summit, 12 Main Galleries, Tutankhamun, Pyramids Overlook
   { id: 'grand-staircase', name: 'The Grand Staircase', arabicName: 'الدرج العظيم', zone: 'Museum Building [MU]', floor: 'L2', pos: { x: -4, y: 6, z: -2 }, kind: 'stop', stopId: 'grand-staircase', category: 'artifact', accessible: true },
@@ -189,7 +212,16 @@ export const SPATIAL_EDGES: SpatialEdge[] = [
   { from: 'tutankhamun-galleries', to: 'restroom-l2' },
   { from: 'daily-life-ostraca', to: 'restroom-l2' },
   { from: 'daily-life-ostraca', to: 'senet-afterlife-mysteries' },
-  { from: 'royal-regalia-treasury', to: 'giza-panoramic-window' },
+  // Emergency & Medical Step-Free Connections
+  { from: 'hanging-obelisk', to: 'emergency-exit-east' },
+  { from: 'restroom-l1', to: 'emergency-exit-east' },
+  { from: 'gate-entry', to: 'family-assembly-plaza' },
+  { from: 'hanging-obelisk', to: 'family-assembly-plaza' },
+  { from: 'restroom-l1', to: 'first-aid-station' },
+  { from: 'south-terrace', to: 'first-aid-station' },
+  { from: 'fine-dining-terrace', to: 'first-aid-station' },
+  { from: 'children-museum', to: 'emergency-exit-west' },
+  { from: 'land-of-egypt-gardens', to: 'emergency-exit-west' },
 ];
 
 export const NODE_MAP = new Map<string, SpatialNode>(SPATIAL_NODES.map((n) => [n.id, n]));
@@ -521,6 +553,9 @@ export function computeSpatialRoute(
           id: 'm-arrive',
           type: 'arrive',
           instruction: `You are at ${endNode.name}.`,
+          instructionKey: 'nav3d.maneuver.atDest',
+          toName: endNode.name,
+          toArabicName: endNode.arabicName,
           landmark: endNode.name,
           distanceMeters: 0,
           floor: endNode.floor,
@@ -543,6 +578,13 @@ export function computeSpatialRoute(
     const a = NODE_MAP.get(edge.from);
     const b = NODE_MAP.get(edge.to);
     if (!a || !b) continue;
+    if (
+      stepFree &&
+      ((!a.accessible && a.id !== startNode.id && a.id !== endNode.id) ||
+        (!b.accessible && b.id !== startNode.id && b.id !== endNode.id))
+    ) {
+      continue;
+    }
     const baseDist = dist3(a.pos, b.pos);
     // Slight preference for elevators when step-free, or slight vertical cost otherwise
     const weight = edge.isElevator ? baseDist * (stepFree ? 1.0 : 1.35) : baseDist;
@@ -619,16 +661,20 @@ export function computeSpatialRoute(
 
     let type: ManeuverType = 'straight';
     let instruction = `Continue toward ${b.name}.`;
+    let instructionKey: ManeuverInstructionKey = 'nav3d.maneuver.start';
 
     if (a.floor !== b.floor) {
       const goingUp = b.floor === 'L2';
-      if (usesElevator && (a.kind === 'elevator' || b.kind === 'elevator')) {
+      const segEdge = edgesUsed[i];
+      if (segEdge?.isElevator || (usesElevator && (a.kind === 'elevator' || b.kind === 'elevator'))) {
         type = goingUp ? 'elevator_up' : 'elevator_down';
+        instructionKey = goingUp ? 'nav3d.maneuver.elevatorUp' : 'nav3d.maneuver.elevatorDown';
         instruction = goingUp
           ? 'Take the panoramic elevator up to Level 2 (Upper Galleries).'
           : 'Take the panoramic elevator down to Level 1 (Ground Level).';
       } else {
         type = goingUp ? 'stairs_up' : 'stairs_down';
+        instructionKey = goingUp ? 'nav3d.maneuver.stairsUp' : 'nav3d.maneuver.stairsDown';
         instruction = goingUp
           ? 'Ascend the Grand Staircase to Level 2 (Upper Galleries).'
           : 'Descend the Grand Staircase to Level 1 (Ground Level).';
@@ -646,16 +692,20 @@ export function computeSpatialRoute(
       if (cos < 0.72) {
         if (cross > 0) {
           type = 'right';
+          instructionKey = 'nav3d.maneuver.right';
           instruction = `Turn right at ${a.name} toward ${b.name}.`;
         } else {
           type = 'left';
+          instructionKey = 'nav3d.maneuver.left';
           instruction = `Turn left at ${a.name} toward ${b.name}.`;
         }
       } else {
         type = 'straight';
+        instructionKey = 'nav3d.maneuver.straight';
         instruction = `Continue straight past ${a.name} toward ${b.name}.`;
       }
     } else {
+      instructionKey = 'nav3d.maneuver.start';
       instruction = `Walk from ${a.name} toward ${b.name}.`;
     }
 
@@ -663,6 +713,11 @@ export function computeSpatialRoute(
       id: `m-${i}`,
       type,
       instruction,
+      instructionKey,
+      fromName: a.name,
+      fromArabicName: a.arabicName,
+      toName: b.name,
+      toArabicName: b.arabicName,
       landmark: b.name,
       distanceMeters: m,
       floor: a.floor,
@@ -677,6 +732,9 @@ export function computeSpatialRoute(
     id: 'm-arrive',
     type: 'arrive',
     instruction: `Arrive at ${endNode.name}.`,
+    instructionKey: 'nav3d.maneuver.arrive',
+    toName: endNode.name,
+    toArabicName: endNode.arabicName,
     landmark: endNode.name,
     distanceMeters: 0,
     floor: endNode.floor,
@@ -712,7 +770,8 @@ export function sampleRoute3D(
 ): { pos: Vec3; headingRad: number } {
   if (points.length === 0) return { pos: { x: 10, y: 0, z: -4 }, headingRad: 0 };
   if (points.length === 1) return { pos: points[0], headingRad: 0 };
-  const clamped = Math.max(0, Math.min(1, t));
+  const safeT = Number.isFinite(t) ? t : 0;
+  const clamped = Math.max(0, Math.min(1, safeT));
   const segLens: number[] = [];
   let total = 0;
   for (let i = 0; i < points.length - 1; i++) {
@@ -721,10 +780,18 @@ export function sampleRoute3D(
     total += l;
   }
   if (total === 0) return { pos: points[0], headingRad: 0 };
+  if (clamped >= 1) {
+    const last = points[points.length - 1];
+    const prev = points[points.length - 2];
+    return {
+      pos: last,
+      headingRad: Math.atan2(last.x - prev.x, last.z - prev.z),
+    };
+  }
   let target = clamped * total;
   for (let i = 0; i < segLens.length; i++) {
     if (target <= segLens[i] || i === segLens.length - 1) {
-      const k = segLens[i] ? target / segLens[i] : 0;
+      const k = segLens[i] ? Math.max(0, Math.min(1, target / segLens[i])) : 0;
       const a = points[i];
       const b = points[i + 1];
       const dx = b.x - a.x;
@@ -757,4 +824,91 @@ export function nodeIdForStop(stop: JourneyStop | null | undefined): string {
   if (!stop) return 'grand-hall-ramses';
   if (NODE_MAP.has(stop.stopId)) return stop.stopId;
   return 'grand-hall-ramses';
+}
+
+/** Simulated Smart-City Crowd Traffic density per GEM district node */
+export type TrafficLevel = 'low' | 'moderate' | 'high';
+
+export const NODE_TRAFFIC: Record<string, TrafficLevel> = {
+  'gate-entry': 'moderate',
+  'hanging-obelisk': 'moderate',
+  'grand-hall-ramses': 'high',
+  'grand-staircase': 'high',
+  'tutankhamun-galleries': 'high',
+  'giza-panoramic-window': 'moderate',
+  'royal-regalia-treasury': 'moderate',
+  'khufu-boats-museum': 'moderate',
+  'glass-court-bazaar': 'moderate',
+  'hololens-immersion': 'low',
+  'daily-life-ostraca': 'low',
+  'senet-afterlife-mysteries': 'low',
+  'children-museum': 'moderate',
+  'land-of-egypt-gardens': 'low',
+  'conservation-center-overlook': 'low',
+  'fine-dining-terrace': 'low',
+  'emergency-exit-east': 'low',
+  'emergency-exit-west': 'low',
+  'first-aid-station': 'low',
+  'family-assembly-plaza': 'low',
+};
+
+export type EmergencyTargetKind = 'exit' | 'medical' | 'assembly';
+
+const EMERGENCY_TARGETS: Record<EmergencyTargetKind, string[]> = {
+  exit: ['emergency-exit-east', 'emergency-exit-west'],
+  medical: ['first-aid-station'],
+  assembly: ['family-assembly-plaza'],
+};
+
+/**
+ * Emergency & Crisis GIS Routing Protocol:
+ * Overrides personalization, finds the nearest step-free Emergency Exit, First-Aid Station,
+ * or Family Assembly Point, and prefers low-traffic corridors away from congested zones.
+ */
+export function computeEmergencySafeRoute(
+  fromNodeId: string,
+  targetKind: EmergencyTargetKind,
+  opts: { avoidStairs?: boolean } = { avoidStairs: true }
+): ComputedSpatialRoute {
+  const candidates = EMERGENCY_TARGETS[targetKind];
+  let bestRoute: ComputedSpatialRoute | null = null;
+  let bestScore = Infinity;
+
+  for (const targetId of candidates) {
+    const r = computeSpatialRoute(fromNodeId, targetId, {
+      avoidStairs: opts.avoidStairs ?? true,
+      wheelchairFriendly: opts.avoidStairs ?? true,
+    });
+    // Penalize routes passing through high-traffic districts
+    const congestionPenalty = r.nodeIds.reduce(
+      (acc, id) => acc + (NODE_TRAFFIC[id] === 'high' ? 28 : NODE_TRAFFIC[id] === 'moderate' ? 8 : 0),
+      0
+    );
+    const score = r.totalMeters + congestionPenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      bestRoute = r;
+    }
+  }
+
+  const chosen = bestRoute ?? computeSpatialRoute(fromNodeId, 'emergency-exit-east', { avoidStairs: true, wheelchairFriendly: true });
+  return {
+    ...chosen,
+    accessibilityNote:
+      'EMERGENCY SAFE-EXIT PROTOCOL (Simulated GIS): Step-free route prioritizing low-traffic corridors away from congested galleries.',
+  };
+}
+
+/** Format a turn-by-turn maneuver instruction in the visitor's active language */
+export function formatManeuverInstruction(
+  maneuver: TurnManeuver,
+  isAr: boolean,
+  t: (key: string, vars?: Record<string, string | number>) => string
+): string {
+  const from = isAr
+    ? (maneuver.fromArabicName ?? maneuver.fromName ?? '')
+    : (maneuver.fromName ?? '');
+  const to = isAr ? maneuver.toArabicName : maneuver.toName;
+  const formatted = t(maneuver.instructionKey, { from, to });
+  return formatted === maneuver.instructionKey ? maneuver.instruction : formatted;
 }

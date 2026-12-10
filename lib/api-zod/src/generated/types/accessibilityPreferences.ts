@@ -5,6 +5,8 @@
  * GEM Mosaic API specification — Adaptive museum journey companion for the Grand Egyptian Museum
  * OpenAPI spec version: 0.1.0
  */
+import type { RestPreference } from './restPreference';
+import type { WalkingPace } from './walkingPace';
 
 export interface AccessibilityPreferences {
   wheelchairFriendly: boolean;
@@ -12,4 +14,16 @@ export interface AccessibilityPreferences {
   audioFirst: boolean;
   sensoryFriendly: boolean;
   childFriendly: boolean;
+  stepFreeRequired?: boolean;
+  reducedWalking?: boolean;
+  frequentRests?: boolean;
+  essentialRests?: boolean;
+  walkingPace?: WalkingPace;
+  restPreference?: RestPreference;
+  largeText?: boolean;
+  highContrast?: boolean;
+  reducedMotion?: boolean;
+  lowStimulation?: boolean;
+  visualImpairmentSupport?: boolean;
+  hearingImpairmentSupport?: boolean;
 }

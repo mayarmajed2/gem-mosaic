@@ -7,50 +7,88 @@ import {
 } from '@workspace/api-client-react';
 import type { Journey, JourneyStop, JourneyReplanInputTrigger, StopInteractionInputAction } from '@workspace/api-client-react';
 import {
-  Map as MapIcon, List, WifiOff, CloudCheck, Battery, Utensils, Minus, Plus, Shuffle, Users2, X, Play, Pause, Square,
-  Heart, BookOpen, Check, SkipForward, Eye, Footprints, ShieldCheck, FlaskConical, Activity, Repeat, Sparkles, Flag, Baby,
+  Map as MapIcon, List, WifiOff, Shuffle, Users2, X, Play, Pause, Square,
+  Heart, BookOpen, Check, SkipForward, Eye, Footprints, ShieldCheck, FlaskConical, Activity, Repeat, Sparkles, Flag,
   Navigation, Compass, ChevronDown, ChevronUp, ArrowRight, Accessibility, Clock, Volume2,
 } from 'lucide-react';
 import { cacheJourney, cachedJourney, MEMBER_COLORS, ROLE_META, topDim, nearbyGemTip } from '@/lib/gem';
+import { syncJourneyToOfflineCache, warmJourneyOfflineCache } from '@/lib/offline-sw';
+import { getActiveJuryScenario, recordJourneyPreferences } from '@/lib/returning-visitor';
 import { useI18n } from '@/lib/i18n';
 import { DnaRadar, StopImage, ErrorPanel, Pill } from '@/components/gem-ui';
 import { IndoorMap } from '@/components/indoor-map';
+import { ContentDepthViewer } from '@/components/content-depth-viewer';
+import { LivingContextMenu } from '@/components/living-context-menu';
+import { JuryDemoModal } from '@/components/jury-demo-panel';
 import { cn } from '@/lib/utils';
 
 export default function JourneyPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const qc = useQueryClient();
-  const q = useGetJourney(id, { query: { enabled: !!id, queryKey: getGetJourneyQueryKey(id) } });
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
-  const [view, setView] = useState<'timeline' | 'map' | 'dna'>(() => {
-    if (typeof window === 'undefined') return 'timeline';
+  const q = useGetJourney(id, {
+    query: {
+      enabled: !!id,
+      queryKey: getGetJourneyQueryKey(id),
+      retry: online ? 1 : 0,
+    },
+  });
+  const [view, setView] = useState<'now' | 'map' | 'route'>(() => {
+    if (typeof window === 'undefined') return 'now';
     const tab = new URLSearchParams(window.location.search).get('tab');
-    return tab === 'map' || tab === 'dna' ? tab : 'timeline';
+    if (tab === 'map') return 'map';
+    if (tab === 'route' || tab === 'timeline' || tab === 'dna') return 'route';
+    return 'now';
   });
   const [autoStartMapNav, setAutoStartMapNav] = useState(false);
   const [openStop, setOpenStop] = useState<string | null>(null);
   const [selectedMember, setSelectedMember] = useState<string | null>(null);
   const [swapFor, setSwapFor] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [juryModalOpen, setJuryModalOpen] = useState(false);
   const replan = useReplanJourney();
   const quickInteract = useInteractWithStop();
 
   useEffect(() => {
-    const on = () => setOnline(true), off = () => setOnline(false);
+    const on = () => {
+      setOnline(true);
+      if (id) void qc.invalidateQueries({ queryKey: getGetJourneyQueryKey(id) });
+    };
+    const off = () => setOnline(false);
     window.addEventListener('online', on); window.addEventListener('offline', off);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
-  }, []);
+  }, [id, qc]);
 
-  const journey: Journey | null = q.data ?? (q.isError ? cachedJourney(id) : null);
-  useEffect(() => { if (q.data) cacheJourney(q.data); }, [q.data]);
+  const localCached = useMemo(() => (id ? cachedJourney(id) : null), [id]);
+  const journey: Journey | null = q.data ?? localCached;
+  const isOfflineView = !online || (q.isError && Boolean(journey));
 
-  const setJourney = (j: Journey) => { qc.setQueryData(getGetJourneyQueryKey(id), j); cacheJourney(j); };
+  useEffect(() => {
+    if (q.data) {
+      cacheJourney(q.data);
+      recordJourneyPreferences(q.data);
+      void warmJourneyOfflineCache(q.data, import.meta.env.BASE_URL);
+    }
+  }, [q.data]);
+
+  const setJourney = (j: Journey) => {
+    qc.setQueryData(getGetJourneyQueryKey(id), j);
+    cacheJourney(j);
+    recordJourneyPreferences(j);
+    void syncJourneyToOfflineCache(j);
+  };
+  const activeJuryMeta = journey ? getActiveJuryScenario(journey.id) : null;
 
   const doReplan = (trigger: JourneyReplanInputTrigger, extra: Record<string, unknown> = {}) => {
     if (!journey) return;
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
     replan.mutate({ id, data: { trigger, ...extra } }, {
       onSuccess: (j) => { setJourney(j); setNote(j.lastReplanReason ?? 'Route updated.'); setSwapFor(null); },
+      onError: () => { setNote(t('jrn.offlineEditNotice')); },
     });
   };
 
@@ -61,6 +99,7 @@ export default function JourneyPage() {
   const stops = [...journey.stops].sort((a, b) => a.order - b.order);
   const active = stops.find((s) => s.stopId === openStop) ?? null;
   const done = stops.filter((s) => s.status === 'completed').length;
+  const stampedCount = stops.filter((s) => s.lookUpDone).length;
   const currentStop = stops.find((s) => s.status === 'current') ?? stops.find((s) => s.status === 'upcoming') ?? null;
   const nextStop = currentStop ? stops.find((s) => s.order > currentStop.order && s.status !== 'skipped' && s.status !== 'completed') ?? null : null;
   const remainingMinutes = stops
@@ -70,6 +109,10 @@ export default function JourneyPage() {
 
   const completeCurrentAndAdvance = () => {
     if (!currentStop) return;
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
     quickInteract.mutate(
       { id: journey.id, stopId: currentStop.stopId, data: { action: 'complete', memberName: null } },
       {
@@ -84,116 +127,260 @@ export default function JourneyPage() {
               : `You've explored every stop on your route! Ready to build your Mosaic Keepsake.`
           );
         },
+        onError: () => {
+          setNote(t('jrn.offlineEditNotice'));
+        },
+      }
+    );
+  };
+
+  const stampCurrentLookUp = () => {
+    if (!currentStop) return;
+    if (!online) {
+      setNote(t('jrn.offlineEditNotice'));
+      return;
+    }
+    quickInteract.mutate(
+      { id: journey.id, stopId: currentStop.stopId, data: { action: 'lookup_done', memberName: null } },
+      {
+        onSuccess: (r) => {
+          setJourney(r.journey);
+        },
+        onError: () => {
+          setNote(t('jrn.offlineEditNotice'));
+        },
       }
     );
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 md:px-5 py-6 pb-20">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <Pill testId="status-offline" className={online ? 'bg-nile/10 text-nile' : 'bg-terracotta/15 text-terracotta'}>
-          {online ? <><CloudCheck className="h-3 w-3" /> {t('jrn.offlineReady')}</> : <><WifiOff className="h-3 w-3" /> {t('jrn.offlineSaved')}</>}
-        </Pill>
-        <span className="font-mono text-xs text-muted-foreground">{done}/{stops.length} · {journey.totalPlannedMinutes} min · {journey.entryGate}</span>
-      </div>
-
-      <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="lapis-panel rounded-2xl p-5 relative overflow-hidden">
-        <div className="eyebrow text-[hsl(39_80%_68%)]">{isGroup ? t('jrn.sharedThread') : t('jrn.yourThread')}</div>
-        <h1 className="text-2xl md:text-3xl font-display mt-1" data-testid="text-narrative-title">{journey.narrativeThread.title}</h1>
-        <p className="mt-1 font-display italic text-sm md:text-base text-[hsl(39_80%_78%)]">"{journey.narrativeThread.centralQuestion}"</p>
-        <div className="mt-3 h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
-          <div className="h-full bg-[hsl(39_80%_62%)] transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+    <div className="mx-auto max-w-3xl px-4 md:px-5 py-5 pb-24">
+      {/* Offline Mode Banner when browsing cached journey without signal */}
+      {isOfflineView && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="banner-offline-mode"
+          className="mb-3 rounded-2xl bg-terracotta/12 border border-terracotta/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <WifiOff className="h-4 w-4 text-terracotta shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <span className="font-semibold text-foreground block">
+                {t('jrn.offlineBannerTitle')}
+              </span>
+              <span className="block text-[11px] text-muted-foreground leading-snug">
+                {t('jrn.offlineBannerDesc')}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void q.refetch()}
+            data-testid="button-offline-retry"
+            className="rounded-full bg-card border border-terracotta/40 text-terracotta px-3 py-1 text-[11px] font-semibold hover:bg-terracotta/10 transition-colors shrink-0"
+          >
+            {t('jrn.offlineRetry')}
+          </button>
         </div>
-      </motion.section>
+      )}
+
+      {/* Jury Demonstration Simulation Banner (when launched via Jury Demo Mode) */}
+      {activeJuryMeta && (
+        <div
+          className="mb-3 rounded-2xl bg-terracotta/12 border border-terracotta/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+          data-testid="banner-jury-active"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <FlaskConical className="h-4 w-4 text-terracotta shrink-0" />
+            <div className="min-w-0">
+              <span className="font-semibold text-foreground">
+                {t('jury.activeBadge')}: {lang === 'ar' ? activeJuryMeta.titleAr : activeJuryMeta.titleEn}
+              </span>
+              <span className="block text-[11px] text-muted-foreground">
+                {t('jury.simBanner')}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setJuryModalOpen(true)}
+            data-testid="button-switch-jury-scenario"
+            className="rounded-full bg-terracotta text-white px-3 py-1 text-[11px] font-semibold hover:opacity-95 transition-opacity shrink-0"
+          >
+            {t('jury.switchBtn')}
+          </button>
+        </div>
+      )}
+
+      {/* Slim, calm journey header */}
+      <div className="rounded-2xl bg-card border border-card-border px-4 py-3 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-muted-foreground">
+              <span>{done}/{stops.length} stops</span>
+              <span>·</span>
+              <span>{stampedCount}/{stops.length} Look Up</span>
+              {journey.visitMode && (
+                <>
+                  <span>·</span>
+                  <span className="text-primary font-sans font-medium">{t(`vmode.${journey.visitMode}`)}</span>
+                </>
+              )}
+              {isOfflineView && <span className="text-terracotta inline-flex items-center gap-1"><WifiOff className="h-3 w-3" /> {t('jrn.offlineSaved')}</span>}
+            </div>
+            <h1 className="text-xl md:text-2xl font-display leading-tight truncate mt-0.5" data-testid="text-narrative-title">
+              {journey.narrativeThread.title}
+            </h1>
+          </div>
+          <LivingContextMenu
+            journey={journey}
+            onJourneyUpdated={(updated, reason) => {
+              setJourney(updated);
+              setNote(reason);
+              setSwapFor(null);
+            }}
+            onImmediateNote={(msg) => setNote(msg)}
+          />
+        </div>
+        <div className="mt-2.5 h-1.5 w-full rounded-full bg-secondary overflow-hidden">
+          <div className="h-full bg-gold transition-all duration-500" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+        </div>
+      </div>
 
       <AnimatePresence>
         {note && (
-          <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-4 rounded-2xl bg-gold/15 border border-gold/40 p-3.5 flex gap-3 items-start" data-testid="text-replan-note">
-            <Repeat className="h-4 w-4 mt-0.5 text-gold shrink-0" /><p className="text-sm flex-1">{note}</p><button onClick={() => setNote(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button>
+          <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-3 rounded-2xl bg-gold/15 border border-gold/40 p-3 flex gap-2.5 items-start" data-testid="text-replan-note">
+            <Repeat className="h-4 w-4 mt-0.5 text-gold shrink-0" /><p className="text-xs sm:text-sm flex-1">{note}</p><button onClick={() => setNote(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {currentStop ? (
-        <LiveCompanionCard
-          stop={currentStop}
-          nextStop={nextStop}
-          totalStops={stops.length}
-          estFinishTime={estFinishTime}
-          journey={journey}
-          onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
-          onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
-          onCompleteNext={completeCurrentAndAdvance}
-          busy={quickInteract.isPending || replan.isPending}
-        />
-      ) : (
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-4 rounded-2xl bg-nile/10 border border-nile/30 p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="h-10 w-10 rounded-full bg-nile text-white grid place-items-center"><Check className="h-5 w-5" /></span>
-            <div>
-              <div className="font-display text-xl">{t('jrn.allDone')}</div>
-              <div className="text-xs text-muted-foreground">{done}/{stops.length} · {journey.narrativeThread.title}</div>
-            </div>
-          </div>
-          <Link href={`/keepsake/${journey.id}`} className="inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium">
-            <Flag className="h-4 w-4" /> {t('jrn.finish')}
-          </Link>
-        </motion.div>
-      )}
-
-      {/* Clean 3-tab bar + collapsible "Need a change?" menu */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 mb-4">
-        <div className="inline-flex rounded-full bg-secondary p-1">
-          <button onClick={() => { setView('timeline'); setAutoStartMapNav(false); }} data-testid="button-view-timeline"
-            className={cn('px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all', view === 'timeline' ? 'bg-card shadow-sm' : 'text-muted-foreground')}>
-            <List className="h-3.5 w-3.5" /> {t('jrn.timeline')} ({stops.length})
-          </button>
-          <button onClick={() => { setView('map'); setAutoStartMapNav(false); }} data-testid="button-view-map"
-            className={cn('px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all', view === 'map' ? 'bg-card shadow-sm' : 'text-muted-foreground')}>
-            <MapIcon className="h-3.5 w-3.5" /> {t('jrn.siteMap')}
-          </button>
-          <button onClick={() => { setView('dna'); setAutoStartMapNav(false); }} data-testid="button-view-dna"
-            className={cn('px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all', view === 'dna' ? 'bg-card shadow-sm' : 'text-muted-foreground')}>
-            <Sparkles className="h-3.5 w-3.5" /> {isGroup ? t('jrn.groupHarmony') : t('jrn.balance')}
-          </button>
-        </div>
-        <ReplanBar onReplan={doReplan} pending={replan.isPending} minutes={journey.availableMinutes} />
+      {/* Clean 3-tab segmented switcher: Now | Map | Route */}
+      <div className="mt-4 grid grid-cols-3 rounded-2xl bg-secondary/80 p-1 gap-1 border border-border/60">
+        <button
+          onClick={() => { setView('now'); setAutoStartMapNav(false); }}
+          data-testid="button-view-now"
+          className={cn(
+            'py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
+            view === 'now' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <Eye className="h-3.5 w-3.5 text-gold" /> Now
+        </button>
+        <button
+          onClick={() => { setView('map'); setAutoStartMapNav(false); }}
+          data-testid="button-view-map"
+          className={cn(
+            'py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
+            view === 'map' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <MapIcon className="h-3.5 w-3.5 text-primary" /> {t('jrn.siteMap')}
+        </button>
+        <button
+          onClick={() => { setView('route'); setAutoStartMapNav(false); }}
+          data-testid="button-view-timeline"
+          className={cn(
+            'py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-all',
+            view === 'route' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <List className="h-3.5 w-3.5 text-nile" /> Route ({stops.length})
+        </button>
       </div>
 
-      <AnimatePresence mode="wait">
-        {view === 'timeline' && (
-          <motion.ol key="t" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-1">
-            {stops.map((s, i) => <TimelineItem key={s.stopId} s={s} i={i} members={journey.members.map((m) => m.name)} onOpen={() => setOpenStop(s.stopId)} onSwap={() => setSwapFor(s.stopId)} />)}
-          </motion.ol>
-        )}
-        {view === 'map' && (
-          <motion.div key="m" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <IndoorMap
-              stops={stops}
-              entryGate={journey.entryGate}
-              journey={journey}
-              onOpen={setOpenStop}
-              onAddStop={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })}
-              autoStartNav={autoStartMapNav}
-            />
-          </motion.div>
-        )}
-        {view === 'dna' && (
-          <motion.div key="d" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid sm:grid-cols-2 gap-4">
-            <Balance j={journey} />
-            {isGroup && <Harmony j={journey} />}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Focused single-mode content area */}
+      <div className="mt-4">
+        <AnimatePresence mode="wait">
+          {view === 'now' && (
+            <motion.div key="now" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              {currentStop ? (
+                <LiveCompanionCard
+                  stop={currentStop}
+                  nextStop={nextStop}
+                  totalStops={stops.length}
+                  estFinishTime={estFinishTime}
+                  journey={journey}
+                  onNavigateMap={() => { setView('map'); setAutoStartMapNav(true); }}
+                  onOpenGuide={(memberName) => { setSelectedMember(memberName ?? null); setOpenStop(currentStop.stopId); }}
+                  onCompleteNext={completeCurrentAndAdvance}
+                  onStampLookUp={stampCurrentLookUp}
+                  busy={quickInteract.isPending || replan.isPending}
+                />
+              ) : (
+                <div className="rounded-2xl bg-nile/10 border border-nile/30 p-6 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <span className="h-10 w-10 rounded-full bg-nile text-white grid place-items-center"><Check className="h-5 w-5" /></span>
+                    <div>
+                      <div className="font-display text-xl">{t('jrn.allDone')}</div>
+                      <div className="text-xs text-muted-foreground">{done}/{stops.length} · {journey.narrativeThread.title}</div>
+                    </div>
+                  </div>
+                  <Link href={`/keepsake/${journey.id}`} className="inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium">
+                    <Flag className="h-4 w-4" /> {t('jrn.finish')}
+                  </Link>
+                </div>
+              )}
+            </motion.div>
+          )}
 
-      <Link href={`/keepsake/${journey.id}`} data-testid="link-finish-visit" className="mt-7 flex items-center justify-center gap-2 rounded-full border-2 border-gold py-3.5 font-display text-base hover:bg-gold/10 transition-colors">
-        <Flag className="h-4 w-4 text-gold" /> {t('jrn.finish')}
-      </Link>
+          {view === 'map' && (
+            <motion.div key="m" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <IndoorMap
+                stops={stops}
+                entryGate={journey.entryGate}
+                journey={journey}
+                onOpen={setOpenStop}
+                onAddStop={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })}
+                autoStartNav={autoStartMapNav}
+                isOffline={isOfflineView}
+              />
+            </motion.div>
+          )}
+
+          {view === 'route' && (
+            <motion.div key="r" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-6">
+              <ol className="space-y-1">
+                {stops.map((s, i) => (
+                  <TimelineItem
+                    key={s.stopId}
+                    s={s}
+                    i={i}
+                    members={journey.members.map((m) => m.name)}
+                    onOpen={() => setOpenStop(s.stopId)}
+                    onSwap={() => setSwapFor(s.stopId)}
+                  />
+                ))}
+              </ol>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Balance j={journey} />
+                {isGroup && <Harmony j={journey} />}
+              </div>
+
+              <Link
+                href={`/keepsake/${journey.id}`}
+                data-testid="link-finish-visit"
+                className="flex items-center justify-center gap-2 rounded-full border-2 border-gold py-3.5 font-display text-base hover:bg-gold/10 transition-colors"
+              >
+                <Flag className="h-4 w-4 text-gold" /> {t('jrn.finish')}
+              </Link>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       <AnimatePresence>
         {active && <StopDrawer key={active.stopId + (selectedMember ?? '')} js={active} journey={journey} initialMember={selectedMember} onClose={() => { setOpenStop(null); setSelectedMember(null); }} onUpdate={setJourney} onSwapTo={(sid) => doReplan('swap_stop', { swapStopId: null, replacementStopId: sid })} />}
         {swapFor && <SwapSheet journey={journey} stopId={swapFor} onClose={() => setSwapFor(null)} onPick={(rid) => doReplan('swap_stop', { swapStopId: swapFor, replacementStopId: rid })} pending={replan.isPending} />}
       </AnimatePresence>
+
+      <JuryDemoModal
+        open={juryModalOpen}
+        onClose={() => setJuryModalOpen(false)}
+        activeScenarioId={activeJuryMeta?.scenarioId ?? null}
+      />
     </div>
   );
 }
@@ -211,6 +398,7 @@ function LiveCompanionCard({
   onNavigateMap,
   onOpenGuide,
   onCompleteNext,
+  onStampLookUp,
   busy,
 }: {
   stop: JourneyStop;
@@ -221,11 +409,13 @@ function LiveCompanionCard({
   onNavigateMap: () => void;
   onOpenGuide: (memberName?: string) => void;
   onCompleteNext: () => void;
+  onStampLookUp: () => void;
   busy: boolean;
 }) {
   const { t, lang, roleLabel, dimLabel, meta: langMeta } = useI18n();
   const [speaking, setSpeaking] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
+  const [detailRevealed, setDetailRevealed] = useState(stop.lookUpDone);
   const [activeMember, setActiveMember] = useState<string>(stop.memberPerspectives[0]?.memberName ?? '');
   const dirs = stop.directionsFromPrev;
   const roleMeta = ROLE_META[stop.role] ?? ROLE_META.match;
@@ -234,7 +424,8 @@ function LiveCompanionCard({
 
   useEffect(() => {
     setActiveMember(stop.memberPerspectives[0]?.memberName ?? '');
-  }, [stop.stopId, stop.memberPerspectives]);
+    setDetailRevealed(stop.lookUpDone);
+  }, [stop.stopId, stop.memberPerspectives, stop.lookUpDone]);
 
   useEffect(() => () => { window.speechSynthesis?.cancel(); }, [stop.stopId]);
 
@@ -366,7 +557,58 @@ function LiveCompanionCard({
           </div>
         )}
 
-        {/* 3 unmistakably clear actions: 1. Navigate -> 2. Story & Look Up -> 3. Next Stop */}
+        {/* 5-Level Personalized Content Depth Switcher right on the Live Companion Card */}
+        <ContentDepthViewer
+          stop={stop.stop}
+          journey={journey}
+          activeMemberName={isGroup ? activePerspective?.memberName : journey.members[0]?.name}
+          compact
+        />
+
+        {/* Front-and-center LOOK UP · SPOT THE DETAIL interactive challenge right on the main stop card */}
+        {stop.stop.lookUp && (
+          <div className="rounded-2xl lapis-panel p-4" data-testid="card-inline-lookup">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 eyebrow text-[hsl(39_80%_68%)]">
+                <Eye className="h-3.5 w-3.5" /> {t('jrn.lookUp')} · Spot the Detail
+              </div>
+              {stop.lookUpDone && (
+                <span className="rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_50%_12%)] px-2.5 py-0.5 text-[10px] font-mono font-bold">
+                  TILE STAMPED
+                </span>
+              )}
+            </div>
+            <p className="font-display text-lg leading-snug mt-1.5">
+              {isGroup ? stop.stop.lookUp.groupQuestion : stop.stop.lookUp.soloQuestion}
+            </p>
+            {detailRevealed || stop.lookUpDone ? (
+              <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="text-xs opacity-95 mt-2 rounded-xl bg-white/10 p-2.5 leading-relaxed">
+                <strong className="text-[hsl(39_80%_75%)]">{t('jrn.findIt')}</strong> {stop.stop.lookUp.visualDetailHint}
+              </motion.p>
+            ) : (
+              <p className="text-xs opacity-75 mt-1.5">
+                Look up at the real artifact first — then tap below to reveal the hidden detail and stamp your Mosaic tile.
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={stop.lookUpDone || busy}
+                onClick={() => {
+                  setDetailRevealed(true);
+                  onStampLookUp();
+                }}
+                data-testid="button-inline-lookup-done"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_50%_12%)] px-4 py-2 text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-70"
+              >
+                <Check className="h-3.5 w-3.5" />
+                {stop.lookUpDone ? 'Detail spotted · Tile stamped' : 'I spotted it — Reveal & stamp tile'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 3 unmistakably clear actions: 1. Navigate -> 2. Full Story -> 3. Next Stop */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={onNavigateMap}
@@ -380,7 +622,7 @@ function LiveCompanionCard({
             data-testid="button-companion-open"
             className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium hover:opacity-95 active:scale-[0.98] transition-all"
           >
-            <Eye className="h-4 w-4" /> Story & Look Up
+            <BookOpen className="h-4 w-4" /> Full Story
           </button>
           <button
             onClick={onCompleteNext}
@@ -532,58 +774,6 @@ function Harmony({ j }: { j: Journey }) {
   );
 }
 
-const REPLANS: { t: JourneyReplanInputTrigger; icon: typeof Battery }[] = [
-  { t: 'tired', icon: Battery }, { t: 'hungry', icon: Utensils },
-  { t: 'less_time', icon: Minus }, { t: 'more_time', icon: Plus },
-  { t: 'surprise_me', icon: Sparkles }, { t: 'avoid_crowds', icon: Activity },
-];
-
-function ReplanBar({ onReplan, pending, minutes }: { onReplan: (t: JourneyReplanInputTrigger, e?: Record<string, unknown>) => void; pending: boolean; minutes: number }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative no-print">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        data-testid="button-replan-toggle"
-        className={cn(
-          'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors',
-          open ? 'bg-primary text-primary-foreground border-primary' : 'bg-card border-card-border hover:border-gold'
-        )}
-      >
-        <Repeat className="h-3.5 w-3.5" /> Adjust route {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-      </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 6 }}
-            className="absolute end-0 mt-2 z-30 w-56 rounded-2xl bg-card border border-card-border shadow-xl p-1.5 space-y-0.5"
-          >
-            {REPLANS.map((r) => (
-              <button
-                key={r.t}
-                disabled={pending}
-                data-testid={`button-replan-${r.t}`}
-                onClick={() => {
-                  setOpen(false);
-                  onReplan(r.t, r.t === 'less_time' ? { newAvailableMinutes: Math.max(45, minutes - 45) } : r.t === 'more_time' ? { newAvailableMinutes: Math.min(480, minutes + 45) } : {});
-                }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-start hover:bg-secondary transition-colors disabled:opacity-40"
-              >
-                <r.icon className={cn('h-3.5 w-3.5 text-primary', pending && 'animate-pulse')} />
-                {t(`replan.${r.t}`)}
-              </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
 function SwapSheet({ journey, stopId, onClose, onPick, pending }: { journey: Journey; stopId: string; onClose: () => void; onPick: (id: string) => void; pending: boolean }) {
   const all = useListStops();
   const used = new Set(journey.stops.map((s) => s.stopId));
@@ -622,7 +812,13 @@ function Sheet({ children, onClose, title }: { children: ReactNode; onClose: () 
 
 function StopDrawer({ js, journey, initialMember, onClose, onUpdate, onSwapTo }: { js: JourneyStop; journey: Journey; initialMember?: string | null; onClose: () => void; onUpdate: (j: Journey) => void; onSwapTo: (id: string) => void }) {
   const { t, dimLabel, roleLabel, lang, meta: langMeta } = useI18n();
-  const detail = useGetStop(js.stopId, { query: { enabled: !!js.stopId, queryKey: getGetStopQueryKey(js.stopId) } });
+  const detail = useGetStop(js.stopId, {
+    query: {
+      enabled: !!js.stopId,
+      queryKey: getGetStopQueryKey(js.stopId),
+      retry: typeof navigator !== 'undefined' && !navigator.onLine ? 0 : 1,
+    },
+  });
   const stop = detail.data ?? js.stop;
   const interact = useInteractWithStop();
   const isGroup = journey.mode === 'group';
@@ -630,7 +826,6 @@ function StopDrawer({ js, journey, initialMember, onClose, onUpdate, onSwapTo }:
   const [member, setMember] = useState(initialMember ?? js.assignedToMember ?? members[0]?.name ?? '');
   const [dnaNote, setDnaNote] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<{ suggestedStopId: string; suggestedStopName: string; reason: string } | null>(null);
-  const [kid, setKid] = useState(journey.accessibility.childFriendly);
   const [showDeep, setShowDeep] = useState(false);
   const [detailRevealed, setDetailRevealed] = useState(js.lookUpDone);
   const [speaking, setSpeaking] = useState<'idle' | 'playing' | 'paused'>('idle');
@@ -653,7 +848,7 @@ function StopDrawer({ js, journey, initialMember, onClose, onUpdate, onSwapTo }:
     if (!synth) return;
     if (speaking === 'paused') { synth.resume(); setSpeaking('playing'); return; }
     synth.cancel();
-    const u = new SpeechSynthesisUtterance(kid ? stop.childFriendlyStory : perspective?.audioScript ?? stop.shortDescription);
+    const u = new SpeechSynthesisUtterance(perspective?.audioScript ?? stop.shortDescription);
     u.lang = langMeta.speechLang;
     u.rate = 0.95; u.onend = () => setSpeaking('idle');
     synth.speak(u); setSpeaking('playing');
@@ -678,6 +873,31 @@ function StopDrawer({ js, journey, initialMember, onClose, onUpdate, onSwapTo }:
       <h2 className="text-3xl font-display mt-3 leading-tight" data-testid="text-stop-name">{lang === 'ar' ? stop.arabicName : stop.name}</h2>
       {lang !== 'ar' && <p className="font-ar text-xl text-primary">{stop.arabicName}</p>}
       <p className="text-xs text-muted-foreground mt-1">{stop.floorLevel} · {js.estimatedMinutes} min · {stop.wayfindingLandmark}</p>
+
+      {/* Primary Stop Actions — prominent near the top of the drawer */}
+      <div className="mt-4 rounded-2xl bg-secondary/75 border border-border/80 p-2.5 shadow-xs">
+        <div className="grid grid-cols-2 gap-2">
+          <ActBtn on={js.fascinated} icon={Heart} label={t('jrn.fascinated')} onClick={() => act('fascinated')} disabled={interact.isPending} id="fascinated" tone="terracotta" />
+          <ActBtn on={js.deepDiveOpened || showDeep} icon={BookOpen} label={t('jrn.deepDive')} onClick={() => { setShowDeep(true); act('deep_dive'); }} disabled={interact.isPending} id="deep-dive" tone="primary" />
+          <ActBtn on={js.status === 'completed'} icon={Check} label={t('jrn.markVisited')} onClick={() => act('complete')} disabled={interact.isPending} id="complete" tone="nile" />
+          <ActBtn on={js.status === 'skipped'} icon={SkipForward} label={t('jrn.skip')} onClick={() => act('skip')} disabled={interact.isPending} id="skip" tone="neutral" />
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {dnaNote && <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-xl bg-gold/15 border border-gold/35 p-3 text-sm flex gap-2" data-testid="text-dna-shift"><Sparkles className="h-4 w-4 text-gold shrink-0 mt-0.5" />{dnaNote}</motion.div>}
+        {suggestion && (
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-xl border border-dashed border-primary/40 bg-card p-4" data-testid="card-suggestion">
+            <div className="eyebrow text-primary">{t('jrn.optionalSug')}</div>
+            <div className="font-display text-lg mt-1">{suggestion.suggestedStopName}</div>
+            <p className="text-sm text-muted-foreground">{suggestion.reason}</p>
+            <div className="mt-3 flex gap-2">
+              <button onClick={() => { onSwapTo(suggestion.suggestedStopId); setSuggestion(null); }} data-testid="button-accept-suggestion" className="rounded-full bg-primary text-primary-foreground px-4 py-1.5 text-sm">{t('jrn.addToRoute')}</button>
+              <button onClick={() => setSuggestion(null)} data-testid="button-decline-suggestion" className="rounded-full px-4 py-1.5 text-sm">{t('jrn.noThanks')}</button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="mt-4 rounded-xl bg-secondary/70 p-3 text-sm"><span className="eyebrow text-gold block mb-1">{t('jrn.whyHere')}</span>{js.whyRecommended}</div>
 
@@ -745,12 +965,27 @@ function StopDrawer({ js, journey, initialMember, onClose, onUpdate, onSwapTo }:
         </div>
       )}
 
+      {/* 5-Level Personalized Content Depth Switcher */}
+      <div className="mt-5">
+        <ContentDepthViewer
+          stop={stop}
+          journey={journey}
+          activeMemberName={isGroup ? member : journey.members[0]?.name}
+          onDepthChange={(d) => {
+            if (d === 'deep_dive' && !js.deepDiveOpened) {
+              setShowDeep(true);
+              act('deep_dive');
+            }
+          }}
+        />
+      </div>
+
       <AnimatePresence mode="wait">
         {perspective && (
           <motion.article key={perspective.angleTitle + member} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-4">
             <div className="eyebrow text-gold">{dimLabel(perspective.dimension)}</div>
             <h3 className="font-display text-2xl mt-1">{perspective.angleTitle}</h3>
-            <p className="mt-2 leading-relaxed">{kid ? stop.childFriendlyStory : perspective.story}</p>
+            <p className="mt-2 leading-relaxed">{perspective.story}</p>
             {showDeep && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-3 text-sm leading-relaxed border-s-2 border-gold ps-3 text-muted-foreground">{perspective.deepDive}</motion.p>}
           </motion.article>
         )}
@@ -762,9 +997,6 @@ function StopDrawer({ js, journey, initialMember, onClose, onUpdate, onSwapTo }:
           <button onClick={() => { window.speechSynthesis.pause(); setSpeaking('paused'); }} aria-label="Pause" data-testid="button-audio-pause" className="p-2 rounded-full border border-border"><Pause className="h-4 w-4" /></button>
           <button onClick={() => { window.speechSynthesis.cancel(); setSpeaking('idle'); }} aria-label="Stop" data-testid="button-audio-stop" className="p-2 rounded-full border border-border"><Square className="h-4 w-4" /></button>
         </>}
-        {stop.childFriendlyStory && (
-          <button aria-pressed={kid} onClick={() => setKid((k) => !k)} data-testid="toggle-child-story" className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm border', kid ? 'bg-gold/20 border-gold' : 'border-border')}><Baby className="h-4 w-4" /> {t('jrn.childStory')}</button>
-        )}
       </div>
 
       <div className="mt-6 rounded-2xl lapis-panel p-5">
@@ -789,37 +1021,71 @@ function StopDrawer({ js, journey, initialMember, onClose, onUpdate, onSwapTo }:
           <Check className="h-4 w-4" />{js.lookUpDone ? 'Detail spotted · Tile stamped' : 'I spotted it — Reveal & stamp tile'}
         </button>
       </div>
-
-      <div className="mt-5 grid grid-cols-2 gap-2">
-        <ActBtn on={js.fascinated} icon={Heart} label={t('jrn.fascinated')} onClick={() => act('fascinated')} disabled={interact.isPending} id="fascinated" />
-        <ActBtn on={js.deepDiveOpened || showDeep} icon={BookOpen} label={t('jrn.deepDive')} onClick={() => { setShowDeep(true); act('deep_dive'); }} disabled={interact.isPending} id="deep-dive" />
-        <ActBtn on={js.status === 'completed'} icon={Check} label={t('jrn.markVisited')} onClick={() => act('complete')} disabled={interact.isPending} id="complete" />
-        <ActBtn on={js.status === 'skipped'} icon={SkipForward} label={t('jrn.skip')} onClick={() => act('skip')} disabled={interact.isPending} id="skip" />
-      </div>
-
-      <AnimatePresence>
-        {dnaNote && <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 rounded-xl bg-gold/15 p-3 text-sm flex gap-2" data-testid="text-dna-shift"><Sparkles className="h-4 w-4 text-gold shrink-0 mt-0.5" />{dnaNote}</motion.div>}
-        {suggestion && (
-          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-xl border border-dashed border-primary/40 p-4" data-testid="card-suggestion">
-            <div className="eyebrow text-primary">{t('jrn.optionalSug')}</div>
-            <div className="font-display text-lg mt-1">{suggestion.suggestedStopName}</div>
-            <p className="text-sm text-muted-foreground">{suggestion.reason}</p>
-            <div className="mt-3 flex gap-2">
-              <button onClick={() => { onSwapTo(suggestion.suggestedStopId); setSuggestion(null); }} data-testid="button-accept-suggestion" className="rounded-full bg-primary text-primary-foreground px-4 py-1.5 text-sm">{t('jrn.addToRoute')}</button>
-              <button onClick={() => setSuggestion(null)} data-testid="button-decline-suggestion" className="rounded-full px-4 py-1.5 text-sm">{t('jrn.noThanks')}</button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </Sheet>
   );
 }
 
-function ActBtn({ on, icon: Icon, label, onClick, disabled, id }: { on: boolean; icon: typeof Heart; label: string; onClick: () => void; disabled: boolean; id: string }) {
+const ACT_BTN_TONES = {
+  terracotta: {
+    idle: 'bg-card border-terracotta/40 text-foreground hover:bg-terracotta/10 hover:border-terracotta/70',
+    active: 'bg-terracotta text-white border-terracotta shadow-sm',
+    iconIdle: 'bg-terracotta/15 text-terracotta',
+    iconActive: 'bg-white/20 text-white',
+  },
+  primary: {
+    idle: 'bg-card border-primary/35 text-foreground hover:bg-primary/10 hover:border-primary/65',
+    active: 'bg-primary text-primary-foreground border-primary shadow-sm',
+    iconIdle: 'bg-primary/12 text-primary',
+    iconActive: 'bg-white/20 text-white',
+  },
+  nile: {
+    idle: 'bg-card border-nile/45 text-foreground hover:bg-nile/10 hover:border-nile/75',
+    active: 'bg-nile text-white border-nile shadow-sm',
+    iconIdle: 'bg-nile/15 text-nile',
+    iconActive: 'bg-white/20 text-white',
+  },
+  neutral: {
+    idle: 'bg-card border-border text-foreground hover:bg-secondary hover:border-foreground/30',
+    active: 'bg-foreground text-background border-foreground shadow-sm',
+    iconIdle: 'bg-secondary text-foreground/75',
+    iconActive: 'bg-background/20 text-background',
+  },
+} as const;
+
+function ActBtn({
+  on,
+  icon: Icon,
+  label,
+  onClick,
+  disabled,
+  id,
+  tone = 'neutral',
+}: {
+  on: boolean;
+  icon: typeof Heart;
+  label: string;
+  onClick: () => void;
+  disabled: boolean;
+  id: string;
+  tone?: keyof typeof ACT_BTN_TONES;
+}) {
+  const styles = ACT_BTN_TONES[tone];
   return (
-    <motion.button whileTap={{ scale: 0.95 }} onClick={onClick} disabled={disabled} data-testid={`button-action-${id}`}
-      className={cn('flex items-center gap-2 rounded-xl border p-3 text-sm transition-colors disabled:opacity-60', on ? 'bg-gold/20 border-gold' : 'bg-card border-card-border')}>
-      <Icon className={cn('h-4 w-4', on ? 'text-terracotta fill-current' : 'text-muted-foreground')} />{label}
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.96 }}
+      onClick={onClick}
+      disabled={disabled}
+      data-testid={`button-action-${id}`}
+      className={cn(
+        'flex items-center gap-2.5 rounded-xl border-2 px-3 py-2.5 text-sm font-semibold shadow-xs transition-all disabled:opacity-60 text-start',
+        on ? styles.active : styles.idle
+      )}
+    >
+      <span className={cn('h-7 w-7 rounded-full grid place-items-center shrink-0 transition-colors', on ? styles.iconActive : styles.iconIdle)}>
+        <Icon className={cn('h-4 w-4', on && id === 'fascinated' && 'fill-current')} />
+      </span>
+      <span className="leading-tight truncate">{label}</span>
     </motion.button>
   );
 }

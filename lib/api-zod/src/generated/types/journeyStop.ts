@@ -10,6 +10,7 @@ import type { JourneyStopStatus } from './journeyStopStatus';
 import type { MemberPerspective } from './memberPerspective';
 import type { MuseumStop } from './museumStop';
 import type { RouteDirections } from './routeDirections';
+import type { UtilityBreakdown } from './utilityBreakdown';
 
 export interface JourneyStop {
   stopId: string;
@@ -27,4 +28,5 @@ export interface JourneyStop {
   stop: MuseumStop;
   memberPerspectives: MemberPerspective[];
   directionsFromPrev: RouteDirections;
+  utilityBreakdown?: UtilityBreakdown;
 }

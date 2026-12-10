@@ -5,6 +5,7 @@
  * GEM Mosaic API specification — Adaptive museum journey companion for the Grand Egyptian Museum
  * OpenAPI spec version: 0.1.0
  */
+import type { ContentDepthLevel } from './contentDepthLevel';
 import type { DnaDimensionKey } from './dnaDimensionKey';
 
 export interface MemberPerspective {
@@ -14,4 +15,9 @@ export interface MemberPerspective {
   story: string;
   deepDive: string;
   audioScript: string;
+  contentDepth?: ContentDepthLevel;
+  /** @nullable */
+  observationActivity?: string | null;
+  /** @nullable */
+  accessibleNote?: string | null;
 }

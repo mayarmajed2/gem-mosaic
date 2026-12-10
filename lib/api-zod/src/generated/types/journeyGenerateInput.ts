@@ -6,15 +6,18 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AccessibilityPreferences } from './accessibilityPreferences';
+import type { ContentDepthLevel } from './contentDepthLevel';
 import type { GroupMemberInput } from './groupMemberInput';
 import type { JourneyGenerateInputMode } from './journeyGenerateInputMode';
+import type { VisitMode } from './visitMode';
+import type { VisitorContext } from './visitorContext';
 
 export interface JourneyGenerateInput {
   mode: JourneyGenerateInputMode;
   /** @minItems 1 */
   members: GroupMemberInput[];
   /**
-     * @minimum 45
+     * @minimum 15
      * @maximum 480
      */
   availableMinutes: number;
@@ -25,4 +28,8 @@ export interface JourneyGenerateInput {
   includeDining: boolean;
   /** @nullable */
   chapterTwoFromCode?: string | null;
+  visitMode?: VisitMode;
+  visitorContext?: VisitorContext;
+  preferredContentDepth?: ContentDepthLevel;
+  completedStopIds?: string[];
 }

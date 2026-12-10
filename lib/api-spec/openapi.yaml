@@ -187,7 +187,7 @@ paths:
     post:
       operationId: replanJourney
       tags: [journeys]
-      summary: Dynamically replan remaining stops in a journey
+      summary: Dynamically replan remaining stops in a journey (supports optional preview mode)
       parameters:
         - name: id
           in: path
@@ -202,11 +202,42 @@ paths:
               $ref: "#/components/schemas/JourneyReplanInput"
       responses:
         "200":
-          description: Updated replanned journey
+          description: Updated replanned journey (or preview when preview=true)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Journey"
+        "404":
+          description: Journey not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /journeys/{id}/replan/preview:
+    post:
+      operationId: previewReplanJourney
+      tags: [journeys]
+      summary: Preview a proposed dynamic replan with change explanations without persisting
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JourneyReplanInput"
+      responses:
+        "200":
+          description: Replan preview with proposed journey and diff summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplanPreviewResponse"
         "404":
           description: Journey not found
           content:
@@ -375,6 +406,176 @@ components:
         visualDetailHint:
           type: string
 
+    VisitMode:
+      type: string
+      enum:
+        - first_time_highlights
+        - quick_express
+        - deep_cultural
+        - family_kids
+        - senior_comfort
+        - academic_study
+        - photography_architecture
+        - hidden_gems
+        - returning_visitor
+        - quiet_mindful
+        - social_group_harmony
+
+    ContentDepthLevel:
+      type: string
+      enum:
+        - quick_story
+        - explore
+        - deep_dive
+        - young_explorer
+        - accessible_alternative
+
+    WalkingPace:
+      type: string
+      enum: [gentle, moderate, brisk]
+
+    RestPreference:
+      type: string
+      enum: [minimal, regular, frequent, essential]
+
+    VisitorContext:
+      type: object
+      properties:
+        origin:
+          type: string
+          enum: [local_egyptian, international, diaspora, unspecified]
+        familiarity:
+          type: string
+          enum: [first_time, some_familiarity, returning, specialist]
+        companionType:
+          type: string
+          enum: [solo, couple, family_with_kids, multigenerational, friends, school_or_study_group, tour_group]
+        ageBand:
+          type: string
+          enum: [child, teen, adult, senior, mixed]
+        language:
+          type: string
+        interestTags:
+          type: array
+          items:
+            type: string
+        educationFocus:
+          type: boolean
+        photographyInterest:
+          type: boolean
+        withChildren:
+          type: boolean
+        withSeniors:
+          type: boolean
+        isReturningVisitor:
+          type: boolean
+
+    StopContentLevels:
+      type: object
+      required: [quick_story, explore, deep_dive, young_explorer, accessible_alternative]
+      properties:
+        quick_story:
+          type: object
+          required: [title, body, estimatedReadSeconds]
+          properties:
+            title:
+              type: string
+            body:
+              type: string
+            estimatedReadSeconds:
+              type: integer
+        explore:
+          type: object
+          required: [title, body, keyTakeaway]
+          properties:
+            title:
+              type: string
+            body:
+              type: string
+            keyTakeaway:
+              type: string
+        deep_dive:
+          type: object
+          required: [title, body, scholarlyContext]
+          properties:
+            title:
+              type: string
+            body:
+              type: string
+            scholarlyContext:
+              type: string
+        young_explorer:
+          type: object
+          required: [title, story, observationActivity, safetyNote]
+          properties:
+            title:
+              type: string
+            story:
+              type: string
+            observationActivity:
+              type: string
+            safetyNote:
+              type: string
+        accessible_alternative:
+          type: object
+          required: [title, audioDescription, sensoryNotes, seatedViewingTip, plainLanguageSummary]
+          properties:
+            title:
+              type: string
+            audioDescription:
+              type: string
+            sensoryNotes:
+              type: string
+            seatedViewingTip:
+              type: string
+            plainLanguageSummary:
+              type: string
+
+    StopVerificationMetadata:
+      type: object
+      required:
+        - accessibilityVerified
+        - stepFreeVerified
+        - elevatorLocationVerified
+        - seatingVerified
+        - restroomProximityVerified
+        - photographyPolicy
+        - photographyVerified
+        - verificationNote
+      properties:
+        accessibilityVerified:
+          type: boolean
+        stepFreeVerified:
+          type: boolean
+        elevatorLocationVerified:
+          type: boolean
+        seatingVerified:
+          type: boolean
+        restroomProximityVerified:
+          type: boolean
+        photographyPolicy:
+          type: string
+          enum: [allowed_no_flash, restricted, unverified_check_onsite]
+        photographyVerified:
+          type: boolean
+        verificationNote:
+          type: string
+
+    StopRestAndFatigueMetadata:
+      type: object
+      required: [isRestStop, physicalExertion, sensoryIntensity, walkingMetersEstimate]
+      properties:
+        isRestStop:
+          type: boolean
+        physicalExertion:
+          type: string
+          enum: [low, moderate, high]
+        sensoryIntensity:
+          type: string
+          enum: [calm, moderate, intense]
+        walkingMetersEstimate:
+          type: integer
+
     MuseumStop:
       type: object
       required:
@@ -382,6 +583,7 @@ components:
         - name
         - arabicName
         - zone
+        - floorId
         - floorLevel
         - category
         - isSignature
@@ -409,6 +611,9 @@ components:
           type: string
         zone:
           type: string
+        floorId:
+          type: string
+          enum: [L1, L2]
         floorLevel:
           type: string
         category:
@@ -462,6 +667,20 @@ components:
         dataStatus:
           type: string
           enum: [verified_zone, demonstration_content]
+        contentLevels:
+          $ref: "#/components/schemas/StopContentLevels"
+        verification:
+          $ref: "#/components/schemas/StopVerificationMetadata"
+        restAndFatigue:
+          $ref: "#/components/schemas/StopRestAndFatigueMetadata"
+        thematicTags:
+          type: array
+          items:
+            type: string
+        recommendedVisitModes:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitMode"
 
     AccessGate:
       type: object
@@ -656,6 +875,30 @@ components:
           type: boolean
         childFriendly:
           type: boolean
+        stepFreeRequired:
+          type: boolean
+        reducedWalking:
+          type: boolean
+        frequentRests:
+          type: boolean
+        essentialRests:
+          type: boolean
+        walkingPace:
+          $ref: "#/components/schemas/WalkingPace"
+        restPreference:
+          $ref: "#/components/schemas/RestPreference"
+        largeText:
+          type: boolean
+        highContrast:
+          type: boolean
+        reducedMotion:
+          type: boolean
+        lowStimulation:
+          type: boolean
+        visualImpairmentSupport:
+          type: boolean
+        hearingImpairmentSupport:
+          type: boolean
 
     GroupMemberInput:
       type: object
@@ -672,6 +915,18 @@ components:
           $ref: "#/components/schemas/DnaVector"
         title:
           type: string
+        visitorContext:
+          $ref: "#/components/schemas/VisitorContext"
+        preferredVisitMode:
+          $ref: "#/components/schemas/VisitMode"
+        preferredContentDepth:
+          $ref: "#/components/schemas/ContentDepthLevel"
+        walkingPace:
+          $ref: "#/components/schemas/WalkingPace"
+        restPreference:
+          $ref: "#/components/schemas/RestPreference"
+        accessibility:
+          $ref: "#/components/schemas/AccessibilityPreferences"
 
     JourneyGenerateInput:
       type: object
@@ -687,7 +942,7 @@ components:
             $ref: "#/components/schemas/GroupMemberInput"
         availableMinutes:
           type: integer
-          minimum: 45
+          minimum: 15
           maximum: 480
         entryGate:
           type: string
@@ -700,6 +955,16 @@ components:
           type: boolean
         chapterTwoFromCode:
           type: ["string", "null"]
+        visitMode:
+          $ref: "#/components/schemas/VisitMode"
+        visitorContext:
+          $ref: "#/components/schemas/VisitorContext"
+        preferredContentDepth:
+          $ref: "#/components/schemas/ContentDepthLevel"
+        completedStopIds:
+          type: array
+          items:
+            type: string
 
     MemberPerspective:
       type: object
@@ -717,6 +982,75 @@ components:
           type: string
         audioScript:
           type: string
+        contentDepth:
+          $ref: "#/components/schemas/ContentDepthLevel"
+        observationActivity:
+          type: ["string", "null"]
+        accessibleNote:
+          type: ["string", "null"]
+
+    UtilityBreakdown:
+      type: object
+      required:
+        - totalUtility
+        - dnaAffinity
+        - visitModeRelevance
+        - curatorialSignificance
+        - discoveryValue
+        - groupFairness
+        - travelFatigueCost
+      properties:
+        totalUtility:
+          type: number
+        dnaAffinity:
+          type: number
+        visitModeRelevance:
+          type: number
+        curatorialSignificance:
+          type: number
+        discoveryValue:
+          type: number
+        groupFairness:
+          type: number
+        travelFatigueCost:
+          type: number
+
+    FeasibilityNotice:
+      type: object
+      required: [code, severity, message, practicalAlternative]
+      properties:
+        code:
+          type: string
+        severity:
+          type: string
+          enum: [info, warning, constraint_conflict]
+        message:
+          type: string
+        practicalAlternative:
+          type: string
+
+    EffectiveConstraints:
+      type: object
+      required:
+        - stepFreeRequired
+        - reducedWalking
+        - essentialRests
+        - walkingPace
+        - restPreference
+        - timeBudgetMinutes
+      properties:
+        stepFreeRequired:
+          type: boolean
+        reducedWalking:
+          type: boolean
+        essentialRests:
+          type: boolean
+        walkingPace:
+          $ref: "#/components/schemas/WalkingPace"
+        restPreference:
+          $ref: "#/components/schemas/RestPreference"
+        timeBudgetMinutes:
+          type: integer
 
     RouteDirections:
       type: object
@@ -784,6 +1118,8 @@ components:
             $ref: "#/components/schemas/MemberPerspective"
         directionsFromPrev:
           $ref: "#/components/schemas/RouteDirections"
+        utilityBreakdown:
+          $ref: "#/components/schemas/UtilityBreakdown"
 
     MemberFairnessScore:
       type: object
@@ -797,6 +1133,51 @@ components:
           type: integer
         crossroadsMatches:
           type: integer
+
+    ReplanPreviewSummary:
+      type: object
+      required:
+        - trigger
+        - summary
+        - addedStopIds
+        - removedStopIds
+        - preservedCompletedStopIds
+        - activeHardConstraints
+        - feasibilityNotices
+      properties:
+        trigger:
+          type: string
+        summary:
+          type: string
+        addedStopIds:
+          type: array
+          items:
+            type: string
+        removedStopIds:
+          type: array
+          items:
+            type: string
+        preservedCompletedStopIds:
+          type: array
+          items:
+            type: string
+        activeHardConstraints:
+          type: array
+          items:
+            type: string
+        feasibilityNotices:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeasibilityNotice"
+
+    ReplanPreviewResponse:
+      type: object
+      required: [proposedJourney, preview]
+      properties:
+        proposedJourney:
+          $ref: "#/components/schemas/Journey"
+        preview:
+          $ref: "#/components/schemas/ReplanPreviewSummary"
 
     Journey:
       type: object
@@ -825,6 +1206,28 @@ components:
         mode:
           type: string
           enum: [solo, group]
+        visitMode:
+          $ref: "#/components/schemas/VisitMode"
+        visitorContext:
+          $ref: "#/components/schemas/VisitorContext"
+        preferredContentDepth:
+          $ref: "#/components/schemas/ContentDepthLevel"
+        effectiveConstraints:
+          $ref: "#/components/schemas/EffectiveConstraints"
+        completedHistoryStopIds:
+          type: array
+          items:
+            type: string
+        feasibilityNotices:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeasibilityNotice"
+        avgMemberSatisfaction:
+          type: number
+        minMemberSatisfaction:
+          type: number
+        replanPreview:
+          $ref: "#/components/schemas/ReplanPreviewSummary"
         entryGate:
           type: string
         availableMinutes:
@@ -888,13 +1291,45 @@ components:
       properties:
         trigger:
           type: string
-          enum: [tired, hungry, less_time, more_time, surprise_me, avoid_crowds, swap_stop]
+          enum:
+            - tired
+            - hungry
+            - less_time
+            - more_time
+            - surprise_me
+            - avoid_crowds
+            - swap_stop
+            - need_break
+            - getting_tired
+            - child_tired
+            - learn_more
+            - want_to_eat
+            - something_different
+            - change_walking_pace
+            - accessible_route
+            - change_visit_mode
         newAvailableMinutes:
           type: ["integer", "null"]
+          minimum: 15
+          maximum: 480
         swapStopId:
           type: ["string", "null"]
         replacementStopId:
           type: ["string", "null"]
+        newWalkingPace:
+          anyOf:
+            - $ref: "#/components/schemas/WalkingPace"
+            - type: "null"
+        newVisitMode:
+          anyOf:
+            - $ref: "#/components/schemas/VisitMode"
+            - type: "null"
+        newContentDepth:
+          anyOf:
+            - $ref: "#/components/schemas/ContentDepthLevel"
+            - type: "null"
+        preview:
+          type: boolean
 
     StopInteractionInput:
       type: object

@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'wouter';
 import { motion } from 'framer-motion';
 import { Copy, Check, Printer, Heart, ArrowLeft } from 'lucide-react';
 import { useGetJourneyKeepsake, getGetJourneyKeepsakeQueryKey } from '@workspace/api-client-react';
 import { DnaRadar, StopImage, ErrorPanel } from '@/components/gem-ui';
 import { DIMS } from '@/lib/gem';
+import { recordCompletedStops } from '@/lib/returning-visitor';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -36,8 +37,20 @@ export default function Keepsake() {
   const q = useGetJourneyKeepsake(id, { query: { enabled: !!id, queryKey: getGetJourneyKeepsakeQueryKey(id) } });
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    if (!q.data) return;
+    recordCompletedStops(
+      q.data.discoveredStops.map((s) => s.stopId),
+      {
+        vector: q.data.evolvedVector,
+        title: q.data.visitorTitle,
+        chapterTwoCode: q.data.chapterTwoCode,
+      },
+    );
+  }, [q.data]);
+
   if (q.isLoading) return <div className="mx-auto max-w-4xl px-5 py-10 space-y-4"><div className="skeleton h-16 w-2/3" /><div className="skeleton h-96 rounded-3xl" /></div>;
-  if (q.isError || !q.data) return <ErrorPanel title="Your mosaic is still setting" onRetry={() => q.refetch()} />;
+  if (q.isError || !q.data) return <ErrorPanel title={t('keep.loadingError')} onRetry={() => q.refetch()} />;
   const k = q.data;
   const tiles = k.discoveredStops;
   const copy = () => { navigator.clipboard?.writeText(k.chapterTwoCode); setCopied(true); setTimeout(() => setCopied(false), 1800); };
@@ -62,7 +75,7 @@ export default function Keepsake() {
 
         <section className="p-4 md:p-6">
           {tiles.length === 0 ? (
-            <div className="text-center py-14 text-muted-foreground"><p className="font-display text-2xl text-foreground">An open mosaic</p><p className="text-sm mt-1">Mark stops as visited and they'll be set here like tiles.</p></div>
+            <div className="text-center py-14 text-muted-foreground"><p className="font-display text-2xl text-foreground">{t('keep.openMosaicTitle')}</p><p className="text-sm mt-1">{t('keep.openMosaicSub')}</p></div>
           ) : (
             <div className="grid grid-cols-3 md:grid-cols-4 auto-rows-[110px] md:auto-rows-[140px] gap-2">
               {tiles.map((tl, i) => (
@@ -103,7 +116,7 @@ export default function Keepsake() {
             <p className="font-display text-lg md:text-xl mt-1">{k.chapterTwoTeaser}</p>
             <div className="mt-3 flex items-center gap-2">
               <code className="font-mono text-lg tracking-widest bg-card px-3 py-1.5 rounded-lg border border-card-border" data-testid="text-chapter-code">{k.chapterTwoCode}</code>
-              <button onClick={copy} className="no-print p-2 rounded-full border border-border" aria-label="Copy code" data-testid="button-copy-code">{copied ? <Check className="h-4 w-4 text-nile" /> : <Copy className="h-4 w-4" />}</button>
+              <button onClick={copy} className="no-print p-2 rounded-full border border-border" aria-label={t('keep.copyCode')} data-testid="button-copy-code">{copied ? <Check className="h-4 w-4 text-nile" /> : <Copy className="h-4 w-4" />}</button>
             </div>
             <p className="text-[11px] text-muted-foreground mt-2">{t('keep.privacyNote')}</p>
           </div>

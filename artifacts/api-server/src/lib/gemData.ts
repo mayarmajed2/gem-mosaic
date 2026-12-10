@@ -1,3 +1,25 @@
+import {
+  STOP_ENRICHMENTS,
+  type VisitMode,
+  type ContentDepthLevel,
+  type WalkingPace,
+  type RestPreference,
+  type StopContentLevels,
+  type StopVerificationMetadata,
+  type StopRestAndFatigueMetadata,
+} from "./stopMetadata";
+
+export {
+  VISIT_MODES,
+  type VisitMode,
+  type ContentDepthLevel,
+  type WalkingPace,
+  type RestPreference,
+  type StopContentLevels,
+  type StopVerificationMetadata,
+  type StopRestAndFatigueMetadata,
+} from "./stopMetadata";
+
 export type DnaDimensionKey =
   | "monumentality"
   | "artisticDetail"
@@ -34,11 +56,14 @@ export interface PerspectiveLensData {
   audioScript: string;
 }
 
+export type FloorId = "L1" | "L2";
+
 export interface MuseumStopData {
   id: string;
   name: string;
   arabicName: string;
   zone: string;
+  floorId: FloorId;
   floorLevel: string;
   category: "gallery" | "monument" | "immersive" | "family" | "dining" | "garden" | "architecture";
   isSignature: boolean;
@@ -67,7 +92,17 @@ export interface MuseumStopData {
   wayfindingLandmark: string;
   simulatedCrowdLevel: "low" | "moderate" | "busy";
   dataStatus: "verified_zone" | "demonstration_content";
+  contentLevels: StopContentLevels;
+  verification: StopVerificationMetadata;
+  restAndFatigue: StopRestAndFatigueMetadata;
+  thematicTags: string[];
+  recommendedVisitModes: VisitMode[];
 }
+
+type RawMuseumStopData = Omit<
+  MuseumStopData,
+  "contentLevels" | "verification" | "restAndFatigue" | "thematicTags" | "recommendedVisitModes"
+>;
 
 function buildLenses(
   stopName: string,
@@ -82,12 +117,13 @@ function buildLenses(
   }));
 }
 
-export const MUSEUM_STOPS: MuseumStopData[] = [
+const RAW_MUSEUM_STOPS: RawMuseumStopData[] = [
   {
     id: "hanging-obelisk",
     name: "The Hanging Obelisk",
     arabicName: "المسلة المعلقة",
     zone: "Entrance Courtyard",
+    floorId: "L1",
     floorLevel: "Plaza Level (Outdoor)",
     category: "monument",
     isSignature: true,
@@ -174,6 +210,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Grand Hall & Colossus of Ramses II",
     arabicName: "البهو العظيم وتمثال رمسيس الثاني",
     zone: "Grand Hall",
+    floorId: "L1",
     floorLevel: "Ground Level (Atrium)",
     category: "monument",
     isSignature: true,
@@ -260,6 +297,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "The Grand Staircase",
     arabicName: "الدرج العظيم",
     zone: "Museum Building [MU]",
+    floorId: "L2",
     floorLevel: "Levels 1–4 (Escalators & Elevators Available)",
     category: "architecture",
     isSignature: true,
@@ -346,6 +384,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Pyramids Panoramic Overlook",
     arabicName: "إطلالة الأهرامات البانورامية",
     zone: "Museum Building [MU]",
+    floorId: "L2",
     floorLevel: "Upper Gallery Level",
     category: "architecture",
     isSignature: true,
@@ -432,6 +471,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Tutankhamun Galleries",
     arabicName: "قاعات توت عنخ آمون",
     zone: "Museum Building [MU]",
+    floorId: "L2",
     floorLevel: "Upper Gallery Level (Main Wing)",
     category: "gallery",
     isSignature: true,
@@ -518,6 +558,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Khufu's Boats Museum",
     arabicName: "متحف مراكب خوفو",
     zone: "Khufu's Boats Museum",
+    floorId: "L1",
     floorLevel: "Dedicated West Pavilion (Multi-Level Viewing)",
     category: "monument",
     isSignature: true,
@@ -604,6 +645,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Voices of the Artisans & Daily Life",
     arabicName: "حكايات الحرفيين والحياة اليومية",
     zone: "Museum Building [MU] — Society Galleries",
+    floorId: "L2",
     floorLevel: "Upper Gallery Level (Main Galleries)",
     category: "gallery",
     isSignature: false,
@@ -690,6 +732,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Games of Eternity & Sacred Amulets",
     arabicName: "ألغاز الخلود والتمائم المقدسة",
     zone: "Museum Building [MU] — Beliefs Galleries",
+    floorId: "L2",
     floorLevel: "Upper Gallery Level (Main Galleries)",
     category: "gallery",
     isSignature: false,
@@ -776,6 +819,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Royal Craft & Ceremonial Treasury",
     arabicName: "روائع الصياغة الملكية",
     zone: "Museum Building [MU] — Kingship Galleries",
+    floorId: "L2",
     floorLevel: "Upper Gallery Level (Main Galleries)",
     category: "gallery",
     isSignature: false,
@@ -862,6 +906,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Immersive Mixed-Reality Experience (HoloLens)",
     arabicName: "تجربة الواقع المختلط التفاعلية",
     zone: "Cultural Commercial Building [CCB] & Glass Court",
+    floorId: "L1",
     floorLevel: "Atrium / Commercial Level",
     category: "immersive",
     isSignature: false,
@@ -948,6 +993,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "GEM Children's Museum & Park",
     arabicName: "متحف وحديقة الطفل",
     zone: "Children's Park",
+    floorId: "L1",
     floorLevel: "Ground Level (West Wing)",
     category: "family",
     isSignature: false,
@@ -1034,6 +1080,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Conservation Science Showcase",
     arabicName: "نافذة علوم الترميم",
     zone: "Conservation Center",
+    floorId: "L1",
     floorLevel: "South-West Campus Wing (Demo Experience)",
     category: "immersive",
     isSignature: false,
@@ -1120,6 +1167,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Land of Egypt Gardens",
     arabicName: "حدائق أرض مصر",
     zone: "Land of Egypt Gardens",
+    floorId: "L1",
     floorLevel: "Ground Level (Outdoor)",
     category: "garden",
     isSignature: false,
@@ -1206,6 +1254,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Fine Dining & Pyramid View Terrace",
     arabicName: "المطاعم وإطلالة الأهرامات",
     zone: "Fine Dining",
+    floorId: "L1",
     floorLevel: "South Terrace (Gate 7 Side)",
     category: "dining",
     isSignature: false,
@@ -1292,6 +1341,7 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     name: "Glass Court & Cultural Commercial Atrium",
     arabicName: "الساحة الزجاجية والمنطقة الثقافية التجارية",
     zone: "Cultural Commercial Building [CCB] & Glass Court",
+    floorId: "L1",
     floorLevel: "Ground Level",
     category: "dining",
     isSignature: false,
@@ -1374,6 +1424,17 @@ export const MUSEUM_STOPS: MuseumStopData[] = [
     dataStatus: "verified_zone",
   },
 ];
+
+export const MUSEUM_STOPS: MuseumStopData[] = RAW_MUSEUM_STOPS.map((raw) => {
+  const enrichment = STOP_ENRICHMENTS[raw.id];
+  if (!enrichment) {
+    throw new Error(`Missing STOP_ENRICHMENTS entry for stop: ${raw.id}`);
+  }
+  return {
+    ...raw,
+    ...enrichment,
+  };
+});
 
 export const VERIFIED_ACCESS_GATES = [
   {

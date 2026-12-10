@@ -1,4 +1,12 @@
-import type { DnaVector, DnaDimensionKey, GroupMemberInput, Journey } from '@workspace/api-client-react';
+import type {
+  DnaVector,
+  DnaDimensionKey,
+  GroupMemberInput,
+  Journey,
+  VisitMode,
+  VisitorContext,
+} from '@workspace/api-client-react';
+import type { OnboardingGroupOption } from './visit-modes';
 
 export const DIMS: { key: DnaDimensionKey; label: string; short: string; ar: string }[] = [
   { key: 'monumentality', label: 'Monumentality', short: 'Scale', ar: 'العظمة' },
@@ -32,6 +40,15 @@ export type Session = {
   mode: 'solo' | 'group';
   members: GroupMemberInput[];
   chapterCode?: string | null;
+  visitorSegmentId?: string | null;
+  groupOption?: OnboardingGroupOption | null;
+  availableMinutes?: number;
+  visitMode?: VisitMode;
+  includeDining?: boolean;
+  entryGate?: string;
+  previousVisits?: number;
+  completedStopIds?: string[];
+  visitorContext?: VisitorContext;
 };
 
 const KEY = 'gem-mosaic-session';
@@ -43,7 +60,9 @@ export function getSession(): Session {
   return { mode: 'solo', members: [] };
 }
 export function setSession(s: Session) {
-  localStorage.setItem(KEY, JSON.stringify(s));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch { /* ignore */ }
 }
 
 export function cacheJourney(j: Journey) {

@@ -6,17 +6,32 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AccessibilityPreferences } from './accessibilityPreferences';
+import type { ContentDepthLevel } from './contentDepthLevel';
 import type { DnaVector } from './dnaVector';
+import type { EffectiveConstraints } from './effectiveConstraints';
+import type { FeasibilityNotice } from './feasibilityNotice';
 import type { GroupMemberInput } from './groupMemberInput';
 import type { JourneyDiscoveryBalance } from './journeyDiscoveryBalance';
 import type { JourneyMode } from './journeyMode';
 import type { JourneyNarrativeThread } from './journeyNarrativeThread';
 import type { JourneyStop } from './journeyStop';
 import type { MemberFairnessScore } from './memberFairnessScore';
+import type { ReplanPreviewSummary } from './replanPreviewSummary';
+import type { VisitMode } from './visitMode';
+import type { VisitorContext } from './visitorContext';
 
 export interface Journey {
   id: string;
   mode: JourneyMode;
+  visitMode?: VisitMode;
+  visitorContext?: VisitorContext;
+  preferredContentDepth?: ContentDepthLevel;
+  effectiveConstraints?: EffectiveConstraints;
+  completedHistoryStopIds?: string[];
+  feasibilityNotices?: FeasibilityNotice[];
+  avgMemberSatisfaction?: number;
+  minMemberSatisfaction?: number;
+  replanPreview?: ReplanPreviewSummary;
   entryGate: string;
   availableMinutes: number;
   totalPlannedMinutes: number;

@@ -72,6 +72,205 @@ export interface LookUpPrompt {
   visualDetailHint: string;
 }
 
+export type VisitMode = typeof VisitMode[keyof typeof VisitMode];
+
+
+export const VisitMode = {
+  first_time_highlights: 'first_time_highlights',
+  quick_express: 'quick_express',
+  deep_cultural: 'deep_cultural',
+  family_kids: 'family_kids',
+  senior_comfort: 'senior_comfort',
+  academic_study: 'academic_study',
+  photography_architecture: 'photography_architecture',
+  hidden_gems: 'hidden_gems',
+  returning_visitor: 'returning_visitor',
+  quiet_mindful: 'quiet_mindful',
+  social_group_harmony: 'social_group_harmony',
+} as const;
+
+export type ContentDepthLevel = typeof ContentDepthLevel[keyof typeof ContentDepthLevel];
+
+
+export const ContentDepthLevel = {
+  quick_story: 'quick_story',
+  explore: 'explore',
+  deep_dive: 'deep_dive',
+  young_explorer: 'young_explorer',
+  accessible_alternative: 'accessible_alternative',
+} as const;
+
+export type WalkingPace = typeof WalkingPace[keyof typeof WalkingPace];
+
+
+export const WalkingPace = {
+  gentle: 'gentle',
+  moderate: 'moderate',
+  brisk: 'brisk',
+} as const;
+
+export type RestPreference = typeof RestPreference[keyof typeof RestPreference];
+
+
+export const RestPreference = {
+  minimal: 'minimal',
+  regular: 'regular',
+  frequent: 'frequent',
+  essential: 'essential',
+} as const;
+
+export type VisitorContextOrigin = typeof VisitorContextOrigin[keyof typeof VisitorContextOrigin];
+
+
+export const VisitorContextOrigin = {
+  local_egyptian: 'local_egyptian',
+  international: 'international',
+  diaspora: 'diaspora',
+  unspecified: 'unspecified',
+} as const;
+
+export type VisitorContextFamiliarity = typeof VisitorContextFamiliarity[keyof typeof VisitorContextFamiliarity];
+
+
+export const VisitorContextFamiliarity = {
+  first_time: 'first_time',
+  some_familiarity: 'some_familiarity',
+  returning: 'returning',
+  specialist: 'specialist',
+} as const;
+
+export type VisitorContextCompanionType = typeof VisitorContextCompanionType[keyof typeof VisitorContextCompanionType];
+
+
+export const VisitorContextCompanionType = {
+  solo: 'solo',
+  couple: 'couple',
+  family_with_kids: 'family_with_kids',
+  multigenerational: 'multigenerational',
+  friends: 'friends',
+  school_or_study_group: 'school_or_study_group',
+  tour_group: 'tour_group',
+} as const;
+
+export type VisitorContextAgeBand = typeof VisitorContextAgeBand[keyof typeof VisitorContextAgeBand];
+
+
+export const VisitorContextAgeBand = {
+  child: 'child',
+  teen: 'teen',
+  adult: 'adult',
+  senior: 'senior',
+  mixed: 'mixed',
+} as const;
+
+export interface VisitorContext {
+  origin?: VisitorContextOrigin;
+  familiarity?: VisitorContextFamiliarity;
+  companionType?: VisitorContextCompanionType;
+  ageBand?: VisitorContextAgeBand;
+  language?: string;
+  interestTags?: string[];
+  educationFocus?: boolean;
+  photographyInterest?: boolean;
+  withChildren?: boolean;
+  withSeniors?: boolean;
+  isReturningVisitor?: boolean;
+}
+
+export type StopContentLevelsQuickStory = {
+  title: string;
+  body: string;
+  estimatedReadSeconds: number;
+};
+
+export type StopContentLevelsExplore = {
+  title: string;
+  body: string;
+  keyTakeaway: string;
+};
+
+export type StopContentLevelsDeepDive = {
+  title: string;
+  body: string;
+  scholarlyContext: string;
+};
+
+export type StopContentLevelsYoungExplorer = {
+  title: string;
+  story: string;
+  observationActivity: string;
+  safetyNote: string;
+};
+
+export type StopContentLevelsAccessibleAlternative = {
+  title: string;
+  audioDescription: string;
+  sensoryNotes: string;
+  seatedViewingTip: string;
+  plainLanguageSummary: string;
+};
+
+export interface StopContentLevels {
+  quick_story: StopContentLevelsQuickStory;
+  explore: StopContentLevelsExplore;
+  deep_dive: StopContentLevelsDeepDive;
+  young_explorer: StopContentLevelsYoungExplorer;
+  accessible_alternative: StopContentLevelsAccessibleAlternative;
+}
+
+export type StopVerificationMetadataPhotographyPolicy = typeof StopVerificationMetadataPhotographyPolicy[keyof typeof StopVerificationMetadataPhotographyPolicy];
+
+
+export const StopVerificationMetadataPhotographyPolicy = {
+  allowed_no_flash: 'allowed_no_flash',
+  restricted: 'restricted',
+  unverified_check_onsite: 'unverified_check_onsite',
+} as const;
+
+export interface StopVerificationMetadata {
+  accessibilityVerified: boolean;
+  stepFreeVerified: boolean;
+  elevatorLocationVerified: boolean;
+  seatingVerified: boolean;
+  restroomProximityVerified: boolean;
+  photographyPolicy: StopVerificationMetadataPhotographyPolicy;
+  photographyVerified: boolean;
+  verificationNote: string;
+}
+
+export type StopRestAndFatigueMetadataPhysicalExertion = typeof StopRestAndFatigueMetadataPhysicalExertion[keyof typeof StopRestAndFatigueMetadataPhysicalExertion];
+
+
+export const StopRestAndFatigueMetadataPhysicalExertion = {
+  low: 'low',
+  moderate: 'moderate',
+  high: 'high',
+} as const;
+
+export type StopRestAndFatigueMetadataSensoryIntensity = typeof StopRestAndFatigueMetadataSensoryIntensity[keyof typeof StopRestAndFatigueMetadataSensoryIntensity];
+
+
+export const StopRestAndFatigueMetadataSensoryIntensity = {
+  calm: 'calm',
+  moderate: 'moderate',
+  intense: 'intense',
+} as const;
+
+export interface StopRestAndFatigueMetadata {
+  isRestStop: boolean;
+  physicalExertion: StopRestAndFatigueMetadataPhysicalExertion;
+  sensoryIntensity: StopRestAndFatigueMetadataSensoryIntensity;
+  walkingMetersEstimate: number;
+}
+
+export type MuseumStopFloorId = typeof MuseumStopFloorId[keyof typeof MuseumStopFloorId];
+
+
+export const MuseumStopFloorId = {
+  L1: 'L1',
+  L2: 'L2',
+} as const;
+
 export type MuseumStopCategory = typeof MuseumStopCategory[keyof typeof MuseumStopCategory];
 
 
@@ -115,6 +314,7 @@ export interface MuseumStop {
   name: string;
   arabicName: string;
   zone: string;
+  floorId: MuseumStopFloorId;
   floorLevel: string;
   category: MuseumStopCategory;
   isSignature: boolean;
@@ -133,6 +333,11 @@ export interface MuseumStop {
   wayfindingLandmark: string;
   simulatedCrowdLevel: MuseumStopSimulatedCrowdLevel;
   dataStatus: MuseumStopDataStatus;
+  contentLevels?: StopContentLevels;
+  verification?: StopVerificationMetadata;
+  restAndFatigue?: StopRestAndFatigueMetadata;
+  thematicTags?: string[];
+  recommendedVisitModes?: VisitMode[];
 }
 
 export interface AccessGate {
@@ -255,6 +460,18 @@ export interface AccessibilityPreferences {
   audioFirst: boolean;
   sensoryFriendly: boolean;
   childFriendly: boolean;
+  stepFreeRequired?: boolean;
+  reducedWalking?: boolean;
+  frequentRests?: boolean;
+  essentialRests?: boolean;
+  walkingPace?: WalkingPace;
+  restPreference?: RestPreference;
+  largeText?: boolean;
+  highContrast?: boolean;
+  reducedMotion?: boolean;
+  lowStimulation?: boolean;
+  visualImpairmentSupport?: boolean;
+  hearingImpairmentSupport?: boolean;
 }
 
 export type GroupMemberInputAgeGroup = typeof GroupMemberInputAgeGroup[keyof typeof GroupMemberInputAgeGroup];
@@ -274,6 +491,12 @@ export interface GroupMemberInput {
   profileId?: string | null;
   vector: DnaVector;
   title: string;
+  visitorContext?: VisitorContext;
+  preferredVisitMode?: VisitMode;
+  preferredContentDepth?: ContentDepthLevel;
+  walkingPace?: WalkingPace;
+  restPreference?: RestPreference;
+  accessibility?: AccessibilityPreferences;
 }
 
 export type JourneyGenerateInputMode = typeof JourneyGenerateInputMode[keyof typeof JourneyGenerateInputMode];
@@ -289,7 +512,7 @@ export interface JourneyGenerateInput {
   /** @minItems 1 */
   members: GroupMemberInput[];
   /**
-     * @minimum 45
+     * @minimum 15
      * @maximum 480
      */
   availableMinutes: number;
@@ -300,6 +523,10 @@ export interface JourneyGenerateInput {
   includeDining: boolean;
   /** @nullable */
   chapterTwoFromCode?: string | null;
+  visitMode?: VisitMode;
+  visitorContext?: VisitorContext;
+  preferredContentDepth?: ContentDepthLevel;
+  completedStopIds?: string[];
 }
 
 export interface MemberPerspective {
@@ -309,6 +536,46 @@ export interface MemberPerspective {
   story: string;
   deepDive: string;
   audioScript: string;
+  contentDepth?: ContentDepthLevel;
+  /** @nullable */
+  observationActivity?: string | null;
+  /** @nullable */
+  accessibleNote?: string | null;
+}
+
+export interface UtilityBreakdown {
+  totalUtility: number;
+  dnaAffinity: number;
+  visitModeRelevance: number;
+  curatorialSignificance: number;
+  discoveryValue: number;
+  groupFairness: number;
+  travelFatigueCost: number;
+}
+
+export type FeasibilityNoticeSeverity = typeof FeasibilityNoticeSeverity[keyof typeof FeasibilityNoticeSeverity];
+
+
+export const FeasibilityNoticeSeverity = {
+  info: 'info',
+  warning: 'warning',
+  constraint_conflict: 'constraint_conflict',
+} as const;
+
+export interface FeasibilityNotice {
+  code: string;
+  severity: FeasibilityNoticeSeverity;
+  message: string;
+  practicalAlternative: string;
+}
+
+export interface EffectiveConstraints {
+  stepFreeRequired: boolean;
+  reducedWalking: boolean;
+  essentialRests: boolean;
+  walkingPace: WalkingPace;
+  restPreference: RestPreference;
+  timeBudgetMinutes: number;
 }
 
 export interface RouteDirections {
@@ -359,6 +626,7 @@ export interface JourneyStop {
   stop: MuseumStop;
   memberPerspectives: MemberPerspective[];
   directionsFromPrev: RouteDirections;
+  utilityBreakdown?: UtilityBreakdown;
 }
 
 export interface MemberFairnessScore {
@@ -366,6 +634,16 @@ export interface MemberFairnessScore {
   satisfactionScore: number;
   dedicatedMoments: number;
   crossroadsMatches: number;
+}
+
+export interface ReplanPreviewSummary {
+  trigger: string;
+  summary: string;
+  addedStopIds: string[];
+  removedStopIds: string[];
+  preservedCompletedStopIds: string[];
+  activeHardConstraints: string[];
+  feasibilityNotices: FeasibilityNotice[];
 }
 
 export type JourneyMode = typeof JourneyMode[keyof typeof JourneyMode];
@@ -392,6 +670,15 @@ export type JourneyDiscoveryBalance = {
 export interface Journey {
   id: string;
   mode: JourneyMode;
+  visitMode?: VisitMode;
+  visitorContext?: VisitorContext;
+  preferredContentDepth?: ContentDepthLevel;
+  effectiveConstraints?: EffectiveConstraints;
+  completedHistoryStopIds?: string[];
+  feasibilityNotices?: FeasibilityNotice[];
+  avgMemberSatisfaction?: number;
+  minMemberSatisfaction?: number;
+  replanPreview?: ReplanPreviewSummary;
   entryGate: string;
   availableMinutes: number;
   totalPlannedMinutes: number;
@@ -411,6 +698,11 @@ export interface Journey {
   createdAt: string;
 }
 
+export interface ReplanPreviewResponse {
+  proposedJourney: Journey;
+  preview: ReplanPreviewSummary;
+}
+
 export type JourneyReplanInputTrigger = typeof JourneyReplanInputTrigger[keyof typeof JourneyReplanInputTrigger];
 
 
@@ -422,16 +714,33 @@ export const JourneyReplanInputTrigger = {
   surprise_me: 'surprise_me',
   avoid_crowds: 'avoid_crowds',
   swap_stop: 'swap_stop',
+  need_break: 'need_break',
+  getting_tired: 'getting_tired',
+  child_tired: 'child_tired',
+  learn_more: 'learn_more',
+  want_to_eat: 'want_to_eat',
+  something_different: 'something_different',
+  change_walking_pace: 'change_walking_pace',
+  accessible_route: 'accessible_route',
+  change_visit_mode: 'change_visit_mode',
 } as const;
 
 export interface JourneyReplanInput {
   trigger: JourneyReplanInputTrigger;
-  /** @nullable */
+  /**
+     * @minimum 15
+     * @maximum 480
+     * @nullable
+     */
   newAvailableMinutes?: number | null;
   /** @nullable */
   swapStopId?: string | null;
   /** @nullable */
   replacementStopId?: string | null;
+  newWalkingPace?: WalkingPace | null;
+  newVisitMode?: VisitMode | null;
+  newContentDepth?: ContentDepthLevel | null;
+  preview?: boolean;
 }
 
 export type StopInteractionInputAction = typeof StopInteractionInputAction[keyof typeof StopInteractionInputAction];

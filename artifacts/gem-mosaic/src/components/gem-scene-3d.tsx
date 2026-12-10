@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { DnaVector } from '@workspace/api-client-react';
 import {
   ASSET_REGISTRY_3D,
+  NODE_TRAFFIC,
   computeArtifactDnaMatch,
   sampleRoute3D,
   type ArtifactAsset3D,
@@ -28,361 +29,234 @@ interface GemScene3DProps {
   journeyStopIds: string[];
   dnaVector?: DnaVector | null;
   cameraCommand?: CameraCommand | null;
+  isEmergencyRoute?: boolean;
+  showTraffic?: boolean;
   onSelectArtifact: (stopId: string) => void;
   onWebGLError?: () => void;
 }
 
-/** Build a recognizable low-poly 3D sculptural reconstruction for each artifact archetype */
-function createSculptureMesh(asset: ArtifactAsset3D): THREE.Group {
-  const group = new THREE.Group();
-  const graniteMat = new THREE.MeshStandardMaterial({ color: 0x8f7a67, roughness: 0.78, metalness: 0.08 });
-  const limestoneMat = new THREE.MeshStandardMaterial({ color: 0xdccbb0, roughness: 0.85, metalness: 0.05 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a438, roughness: 0.28, metalness: 0.72 });
-  const cedarMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.7, metalness: 0.05 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x9bd0e8,
-    roughness: 0.15,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.55,
-  });
-  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x4b8059, roughness: 0.8 });
+/** Real museum photography mapped to every GEM monument/gallery stopId */
+export const STOP_PHOTO_MAP: Record<string, string> = {
+  'hanging-obelisk': 'images/stop-hanging-obelisk.png',
+  'grand-hall-ramses': 'images/stop-grand-hall-ramses.png',
+  'grand-staircase': 'images/stop-grand-staircase.png',
+  'giza-panoramic-window': 'images/stop-giza-window.png',
+  'tutankhamun-galleries': 'images/stop-royal-regalia.png',
+  'khufu-boats-museum': 'images/stop-khufu-boat.png',
+  'daily-life-ostraca': 'images/stop-daily-life.png',
+  'senet-afterlife-mysteries': 'images/stop-senet-mystery.png',
+  'royal-regalia-treasury': 'images/stop-royal-regalia.png',
+  'glass-court-bazaar': 'images/stop-fine-dining.png',
+  'hololens-immersion': 'images/stop-hololens.png',
+  'children-museum': 'images/stop-children-museum.png',
+  'land-of-egypt-gardens': 'images/stop-gardens.png',
+  'conservation-center-overlook': 'images/stop-conservation-window.png',
+  'fine-dining-terrace': 'images/stop-fine-dining.png',
+};
 
-  switch (asset.archetype) {
-    case 'colossus': {
-      // Stepped plinth
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 2.2), limestoneMat);
-      plinth.position.y = 0.45;
-      plinth.castShadow = true;
-      group.add(plinth);
-      // Standing striding legs & kilt
-      const legs = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.1, 0.85), graniteMat);
-      legs.position.y = 1.95;
-      legs.castShadow = true;
-      group.add(legs);
-      // Broad pharaonic torso
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 0.78), graniteMat);
-      torso.position.y = 3.75;
-      torso.castShadow = true;
-      group.add(torso);
-      // Head + Nemes headdress
-      const nemes = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 0.95, 6), graniteMat);
-      nemes.position.y = 4.95;
-      nemes.castShadow = true;
-      group.add(nemes);
-      // Double Crown (Pschent)
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.85, 8), goldMat);
-      crown.position.y = 5.75;
-      group.add(crown);
-      break;
+/** Build a sleek museum-grade freestanding 3D photographic monument plinth (real GEM photography, zero cartoon shapes) */
+function createPhotographicMonument(
+  asset: ArtifactAsset3D,
+  loader: THREE.TextureLoader,
+  baseUrl: string
+): { root: THREE.Group; panel: THREE.Group } {
+  const root = new THREE.Group();
+  const isSignature =
+    asset.archetype === 'colossus' ||
+    asset.archetype === 'obelisk' ||
+    asset.archetype === 'solar_boat' ||
+    asset.archetype === 'golden_shrine' ||
+    asset.archetype === 'staircase_statues';
+
+  const w = isSignature ? 4.4 : 3.4;
+  const h = isSignature ? 3.2 : 2.5;
+
+  // Refined museum limestone & brushed-bronze base plinth
+  const plinthMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc9, roughness: 0.75, metalness: 0.08 });
+  const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xc59a45, roughness: 0.32, metalness: 0.65 });
+  const darkSlateMat = new THREE.MeshStandardMaterial({ color: 0x1a2744, roughness: 0.45, metalness: 0.25 });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.36, w * 0.42, 0.32, 24), plinthMat);
+  base.position.y = 0.16;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  root.add(base);
+
+  const trim = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.37, w * 0.37, 0.06, 24), bronzeMat);
+  trim.position.y = 0.33;
+  root.add(trim);
+
+  // Subtle vertical stem connecting plinth to framed monument showcase
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.7, 12), bronzeMat);
+  stem.position.y = 0.68;
+  root.add(stem);
+
+  // Pivoting architectural frame holding the real monument photograph (rotates gently toward camera)
+  const panel = new THREE.Group();
+  panel.position.y = 1.05 + h / 2;
+
+  const frameBacking = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, h + 0.24, 0.16), darkSlateMat);
+  frameBacking.castShadow = true;
+  panel.add(frameBacking);
+
+  const goldBezel = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.1), bronzeMat);
+  panel.add(goldBezel);
+
+  // Load real high-resolution GEM monument photo onto both front and back faces
+  const photoRel = STOP_PHOTO_MAP[asset.stopId] ?? 'images/stop-grand-hall-ramses.png';
+  const photoMat = new THREE.MeshBasicMaterial({ color: 0x263452 });
+  const tex = loader.load(
+    `${baseUrl}${photoRel}`,
+    (loadedTex) => {
+      loadedTex.colorSpace = THREE.SRGBColorSpace;
+      loadedTex.anisotropy = 8;
+      photoMat.color.setHex(0xffffff);
+      photoMat.map = loadedTex;
+      photoMat.needsUpdate = true;
+    },
+    undefined,
+    () => {
+      // Offline/uncached texture fallback: keep clean slate backing without crashing
     }
+  );
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const frontPhoto = new THREE.Mesh(new THREE.PlaneGeometry(w, h), photoMat);
+  frontPhoto.position.z = 0.09;
+  panel.add(frontPhoto);
 
-    case 'obelisk': {
-      // Raised open courtyard portal base (so the obelisk visibly "hangs")
-      const legGeo = new THREE.BoxGeometry(0.45, 1.3, 0.45);
-      for (const [lx, lz] of [[-0.95, -0.95], [0.95, -0.95], [-0.95, 0.95], [0.95, 0.95]]) {
-        const leg = new THREE.Mesh(legGeo, limestoneMat);
-        leg.position.set(lx, 0.65, lz);
-        group.add(leg);
-      }
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.3, 2.4), limestoneMat);
-      bridge.position.y = 1.35;
-      group.add(bridge);
-      // Tapered red granite shaft suspended above
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.56, 4.4, 4), graniteMat);
-      shaft.rotation.y = Math.PI / 4;
-      shaft.position.y = 3.85;
-      shaft.castShadow = true;
-      group.add(shaft);
-      // Gilded pyramidion tip
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.65, 4), goldMat);
-      tip.rotation.y = Math.PI / 4;
-      tip.position.y = 6.38;
-      group.add(tip);
-      break;
-    }
+  const backPhoto = new THREE.Mesh(new THREE.PlaneGeometry(w, h), photoMat);
+  backPhoto.rotation.y = Math.PI;
+  backPhoto.position.z = -0.09;
+  panel.add(backPhoto);
 
-    case 'solar_boat': {
-      // Display cradles
-      for (const cx of [-1.8, 0, 1.8]) {
-        const cradle = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.9, 1.4), limestoneMat);
-        cradle.position.set(cx, 0.45, 0);
-        group.add(cradle);
-      }
-      // Curved cedar royal barque hull
-      const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.45, 5.4, 10), cedarMat);
-      hull.rotation.z = Math.PI / 2;
-      hull.scale.set(0.65, 1, 1.15);
-      hull.position.y = 1.35;
-      hull.castShadow = true;
-      group.add(hull);
-      // Sweeping prow & stern lotus posts
-      const prow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.5, 6), cedarMat);
-      prow.position.set(-2.9, 2.15, 0);
-      prow.rotation.z = 0.45;
-      group.add(prow);
-      const stern = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.5, 6), cedarMat);
-      stern.position.set(2.9, 2.15, 0);
-      stern.rotation.z = -0.45;
-      group.add(stern);
-      // Central deck cabin
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.85, 0.95), goldMat);
-      cabin.position.y = 2.05;
-      group.add(cabin);
-      break;
-    }
+  root.add(panel);
 
-    case 'golden_shrine': {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 2.4), limestoneMat);
-      base.position.y = 0.25;
-      group.add(base);
-      const shrine = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.1, 1.75), goldMat);
-      shrine.position.y = 1.55;
-      shrine.castShadow = true;
-      group.add(shrine);
-      const cornice = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.28, 2.05), goldMat);
-      cornice.position.y = 2.72;
-      group.add(cornice);
-      const glassCover = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.7, 2.35), glassMat);
-      glassCover.position.y = 1.65;
-      group.add(glassCover);
-      break;
-    }
-
-    case 'staircase_statues': {
-      for (const sz of [-1.4, 1.4]) {
-        const ped = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 1.1), limestoneMat);
-        ped.position.set(0, 0.35, sz);
-        group.add(ped);
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.7, 0.65), graniteMat);
-        body.position.set(0, 1.55, sz);
-        body.castShadow = true;
-        group.add(body);
-        const head = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.75, 6), goldMat);
-        head.position.set(0, 2.75, sz);
-        group.add(head);
-      }
-      break;
-    }
-
-    case 'panoramic_portal': {
-      const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.4, 0.35), limestoneMat);
-      frameL.position.set(-1.6, 1.7, 0);
-      group.add(frameL);
-      const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.4, 0.35), limestoneMat);
-      frameR.position.set(1.6, 1.7, 0);
-      group.add(frameR);
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 0.45), goldMat);
-      lintel.position.set(0, 3.45, 0);
-      group.add(lintel);
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.0, 0.12), glassMat);
-      pane.position.set(0, 1.65, 0);
-      group.add(pane);
-      break;
-    }
-
-    case 'glass_pavilion': {
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.25, 2.4), limestoneMat);
-      floor.position.y = 0.125;
-      group.add(floor);
-      const cube = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, 2.0), glassMat);
-      cube.position.y = 1.25;
-      group.add(cube);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.9, 0.85, 4), goldMat);
-      roof.rotation.y = Math.PI / 4;
-      roof.position.y = 2.65;
-      group.add(roof);
-      break;
-    }
-
-    case 'gardens': {
-      const planter = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.65, 0.45, 12), limestoneMat);
-      planter.position.y = 0.225;
-      group.add(planter);
-      for (const [tx, tz, h] of [[-0.5, -0.3, 2.1], [0.55, 0.35, 1.7]]) {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, h, 6), cedarMat);
-        trunk.position.set(tx, 0.45 + h / 2, tz);
-        group.add(trunk);
-        const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.0, 7), foliageMat);
-        canopy.position.set(tx, 0.45 + h + 0.35, tz);
-        group.add(canopy);
-      }
-      break;
-    }
-
-    case 'dining_terrace': {
-      const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.1, 0.35, 16), limestoneMat);
-      deck.position.y = 0.175;
-      group.add(deck);
-      const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.85, 0.7, 6), goldMat);
-      canopy.position.y = 2.35;
-      group.add(canopy);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.0, 8), graniteMat);
-      pole.position.y = 1.2;
-      group.add(pole);
-      break;
-    }
-
-    default: {
-      // Museum display pedestal + illuminated artifact vitrine
-      const ped = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 1.6), limestoneMat);
-      ped.position.y = 0.55;
-      group.add(ped);
-      const relic = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), goldMat);
-      relic.position.y = 1.65;
-      group.add(relic);
-      const vitrine = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 1.5), glassMat);
-      vitrine.position.y = 1.8;
-      group.add(vitrine);
-      break;
-    }
-  }
-
-  group.scale.setScalar(asset.scale);
-  group.rotation.y = asset.rotationY;
-  group.position.set(asset.pos.x, asset.pos.y, asset.pos.z);
-  group.userData.stopId = asset.stopId;
-  group.traverse((child) => {
+  root.position.set(asset.pos.x, asset.pos.y, asset.pos.z);
+  root.userData.stopId = asset.stopId;
+  root.traverse((child) => {
     child.userData.stopId = asset.stopId;
   });
-  return group;
+
+  return { root, panel };
 }
 
-/** Build the warm-limestone architectural GEM campus (L1 + Grand Staircase + Elevators + L2 + Pyramids Horizon) */
-function buildMuseumArchitecture(): { l1Group: THREE.Group; l2Group: THREE.Group; horizonGroup: THREE.Group } {
+/** Build the warm-limestone architectural GEM campus with the real GEM masterplan on L1 */
+function buildMuseumArchitecture(
+  loader: THREE.TextureLoader,
+  baseUrl: string
+): { l1Group: THREE.Group; l2Group: THREE.Group; horizonGroup: THREE.Group } {
   const l1Group = new THREE.Group();
   const l2Group = new THREE.Group();
   const horizonGroup = new THREE.Group();
 
   const floorMat = new THREE.MeshStandardMaterial({ color: 0xf4eee2, roughness: 0.9, metalness: 0.02 });
-  const courtyardMat = new THREE.MeshStandardMaterial({ color: 0xebe0cc, roughness: 0.92 });
+  const courtyardMat = new THREE.MeshStandardMaterial({ color: 0xede3d2, roughness: 0.92 });
   const wallMat = new THREE.MeshStandardMaterial({
     color: 0xdccbb0,
     roughness: 0.82,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.35,
   });
   const upperDeckMat = new THREE.MeshStandardMaterial({
-    color: 0xf0e7d6,
-    roughness: 0.88,
+    color: 0xf5efe3,
+    roughness: 0.85,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.86,
   });
-  const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xb08a49, roughness: 0.4, metalness: 0.55 });
+  const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xb88f46, roughness: 0.35, metalness: 0.6 });
   const elevatorMat = new THREE.MeshStandardMaterial({
     color: 0x2b7a78,
     roughness: 0.2,
     metalness: 0.25,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.45,
   });
-  const gardenMat = new THREE.MeshStandardMaterial({ color: 0xd8e2cf, roughness: 0.95 });
 
-  // Ground Level (L1) base slab
-  const groundSlab = new THREE.Mesh(new THREE.BoxGeometry(62, 0.4, 52), courtyardMat);
+  // Ground Level (L1) architectural limestone slab
+  const groundSlab = new THREE.Mesh(new THREE.BoxGeometry(64, 0.4, 54), courtyardMat);
   groundSlab.position.set(4, -0.22, 2);
   groundSlab.receiveShadow = true;
   l1Group.add(groundSlab);
 
-  // Subtle architectural limestone floor grid on L1
-  const grid = new THREE.GridHelper(60, 30, 0xcab89a, 0xe2d5be);
-  grid.position.set(4, 0.01, 2);
-  l1Group.add(grid);
-
-  // Main Grand Hall & CCB interior floor pad
-  const atriumFloor = new THREE.Mesh(new THREE.BoxGeometry(24, 0.08, 30), floorMat);
-  atriumFloor.position.set(9, 0.02, -5);
-  atriumFloor.receiveShadow = true;
-  l1Group.add(atriumFloor);
-
-  // West Gardens & Children's Park soft green turf pad
-  const gardenPad = new THREE.Mesh(new THREE.BoxGeometry(16, 0.06, 24), gardenMat);
-  gardenPad.position.set(-16, 0.02, 10);
-  l1Group.add(gardenPad);
-
-  // Grand Hall Architectural Columns (instanced-style clean colonnade)
-  const colGeo = new THREE.CylinderGeometry(0.45, 0.52, 6.2, 10);
-  for (const [cx, cz] of [[16, -10], [16, 2], [6, -10], [6, 2], [-12, -18], [-12, -10]]) {
-    const col = new THREE.Mesh(colGeo, wallMat);
-    col.position.set(cx, 3.1, cz);
-    l1Group.add(col);
-  }
-
-  // Cutaway perimeter walls for Khufu's Boats Pavilion & CCB (low height so route is never blocked)
-  const khufuWallN = new THREE.Mesh(new THREE.BoxGeometry(11, 2.2, 0.35), wallMat);
-  khufuWallN.position.set(-17, 1.1, -19.5);
-  l1Group.add(khufuWallN);
-  const khufuWallW = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.2, 11), wallMat);
-  khufuWallW.position.set(-22.5, 1.1, -14);
-  l1Group.add(khufuWallW);
-
-  const ccbWallN = new THREE.Mesh(new THREE.BoxGeometry(20, 2.0, 0.35), wallMat);
-  ccbWallN.position.set(7, 1.0, -20.5);
-  l1Group.add(ccbWallN);
+  // Official GEM Master Site Plan subtly etched onto the 3D limestone floor
+  const planMat = new THREE.MeshStandardMaterial({
+    roughness: 0.95,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.58,
+    visible: false,
+  });
+  const planTex = loader.load(
+    `${baseUrl}images/gem-site-plan.png`,
+    (loadedTex) => {
+      loadedTex.colorSpace = THREE.SRGBColorSpace;
+      loadedTex.anisotropy = 8;
+      planMat.map = loadedTex;
+      planMat.visible = true;
+      planMat.needsUpdate = true;
+    },
+    undefined,
+    () => {
+      // Keep clean architectural limestone floor if site plan image is unavailable
+      planMat.visible = false;
+    }
+  );
+  planTex.colorSpace = THREE.SRGBColorSpace;
+  planTex.anisotropy = 8;
+  const planPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(60, 50),
+    planMat
+  );
+  planPlane.rotation.x = -Math.PI / 2;
+  planPlane.position.set(4, 0.01, 2);
+  planPlane.receiveShadow = true;
+  l1Group.add(planPlane);
 
   // Grand Staircase Stepped Ascending Spine (from x=3,y=0 to x=-4,y=6 at z=-2)
   const stepCount = 10;
   for (let i = 0; i < stepCount; i++) {
     const frac = (i + 0.5) / stepCount;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 5.2), floorMat);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 5.0), floorMat);
     step.position.set(3 - frac * 7, frac * 6 - 0.25, -2);
     step.receiveShadow = true;
     l1Group.add(step);
   }
-  // Bronze handrails on Grand Staircase
-  for (const rz of [-4.6, 0.6]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.16, 0.16), bronzeMat);
+  for (const rz of [-4.5, 0.5]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 0.14), bronzeMat);
     rail.position.set(-0.5, 3.55, rz);
     rail.rotation.z = -Math.atan2(6, 7);
     l1Group.add(rail);
   }
 
   // Panoramic Step-Free Glass Elevator Shaft connecting L1 (4,0,4) <-> L2 (-3,6,4)
-  const elevShaft = new THREE.Mesh(new THREE.BoxGeometry(2.4, 7.6, 2.4), elevatorMat);
-  elevShaft.position.set(0.5, 3.8, 4);
+  const elevShaft = new THREE.Mesh(new THREE.BoxGeometry(2.2, 7.2, 2.2), elevatorMat);
+  elevShaft.position.set(0.5, 3.6, 4);
   l1Group.add(elevShaft);
-  const elevCap = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.25, 2.7), bronzeMat);
-  elevCap.position.set(0.5, 7.65, 4);
+  const elevCap = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 2.5), bronzeMat);
+  elevCap.position.set(0.5, 7.25, 4);
   l1Group.add(elevCap);
 
-  // Upper Gallery Level (L2, y = 6) — Museum Building [MU] elevated deck
-  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(22, 0.35, 30), upperDeckMat);
-  upperDeck.position.set(-11, 5.82, 2.5);
+  // Upper Gallery Level (L2, y = 6) — Museum Building [MU] elevated glass-and-limestone deck
+  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(22, 0.3, 30), upperDeckMat);
+  upperDeck.position.set(-11, 5.85, 2.5);
   upperDeck.receiveShadow = true;
   l2Group.add(upperDeck);
 
-  // Cutaway Upper Gallery divider walls (semi-transparent low partitions so route & sculptures stay crisp)
+  // Subtle bronze border trim around L2 deck
+  const l2Border = new THREE.Mesh(new THREE.BoxGeometry(22.3, 0.12, 30.3), bronzeMat);
+  l2Border.position.set(-11, 5.72, 2.5);
+  l2Group.add(l2Border);
+
+  // Low translucent gallery dividers on L2
   const l2Partitions: [number, number, number, number][] = [
-    [-11, -12.3, 22, 0.3], // North edge
-    [-21.8, 2.5, 0.3, 30], // West edge
-    [-14, 1.5, 11, 0.25], // Society / Tutankhamun divider
-    [-9, 10.5, 0.25, 12], // Kingship / Overlook divider
+    [-11, -12.3, 22, 0.22],
+    [-21.8, 2.5, 0.22, 30],
   ];
   for (const [px, pz, pw, pd] of l2Partitions) {
-    const w = new THREE.Mesh(new THREE.BoxGeometry(pw, 1.85, pd), wallMat);
-    w.position.set(px, 6.92, pz);
+    const w = new THREE.Mesh(new THREE.BoxGeometry(pw, 1.4, pd), wallMat);
+    w.position.set(px, 6.7, pz);
     l2Group.add(w);
-  }
-
-  // GEM Signature Triangular Skylight Ribs overhead (delicate bronze lines, non-blocking)
-  for (let i = 0; i < 4; i++) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 28), bronzeMat);
-    rib.position.set(-20 + i * 6, 11.2, 2.5);
-    l2Group.add(rib);
-  }
-
-  // Distant Giza Pyramids Silhouette on Southern Horizon (+Z)
-  const pyramidMat = new THREE.MeshStandardMaterial({ color: 0xd9bf91, roughness: 0.95 });
-  const pyramids: [number, number, number, number][] = [
-    [-12, 11, 64, 14], // Great Pyramid of Khufu
-    [8, 9.5, 70, 12.5], // Pyramid of Khafre
-    [24, 6, 66, 8], // Pyramid of Menkaure
-  ];
-  for (const [px, py, pz, r] of pyramids) {
-    const pyr = new THREE.Mesh(new THREE.ConeGeometry(r, py * 2, 4), pyramidMat);
-    pyr.rotation.y = Math.PI / 4;
-    pyr.position.set(px, py - 0.5, pz);
-    horizonGroup.add(pyr);
   }
 
   return { l1Group, l2Group, horizonGroup };
@@ -397,6 +271,8 @@ export function GemScene3D({
   journeyStopIds,
   dnaVector,
   cameraCommand,
+  isEmergencyRoute = false,
+  showTraffic = false,
   onSelectArtifact,
   onWebGLError,
 }: GemScene3DProps) {
@@ -482,25 +358,29 @@ export function GemScene3D({
     sun.shadow.camera.bottom = -36;
     scene.add(sun);
 
-    const { l1Group, l2Group, horizonGroup } = buildMuseumArchitecture();
+    const textureLoader = new THREE.TextureLoader();
+    const baseUrl = import.meta.env.BASE_URL;
+    const { l1Group, l2Group, horizonGroup } = buildMuseumArchitecture(textureLoader, baseUrl);
     scene.add(l1Group, l2Group, horizonGroup);
 
-    // Place all 3D sculptural artifacts in world space with Visual DNA & selection halos
+    // Place all real photographic 3D monument plinths in world space with Visual DNA & selection halos
     const artifactMeshes: THREE.Object3D[] = [];
+    const billboardPanels: THREE.Group[] = [];
     const haloMap = new Map<string, THREE.Mesh>();
-    const ringGeo = new THREE.RingGeometry(1.55, 1.95, 28);
+    const ringGeo = new THREE.RingGeometry(1.65, 2.1, 32);
     ringGeo.rotateX(-Math.PI / 2);
 
     for (const asset of ASSET_REGISTRY_3D) {
-      const sculpture = createSculptureMesh(asset);
+      const { root, panel } = createPhotographicMonument(asset, textureLoader, baseUrl);
       const parentGroup = asset.floor === 'L2' ? l2Group : l1Group;
-      parentGroup.add(sculpture);
-      artifactMeshes.push(sculpture);
+      parentGroup.add(root);
+      artifactMeshes.push(root);
+      billboardPanels.push(panel);
 
       const haloMat = new THREE.MeshBasicMaterial({
         color: 0xd4a438,
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.35,
         side: THREE.DoubleSide,
       });
       const halo = new THREE.Mesh(ringGeo, haloMat);
@@ -616,6 +496,14 @@ export function GemScene3D({
         controls.target.lerp(tempTarget, 0.14);
       }
 
+      // Smoothly orient photographic monument panels toward the camera on the Y axis so photos stay crisp
+      for (const p of billboardPanels) {
+        const wp = p.parent?.position;
+        if (wp) {
+          p.rotation.y = Math.atan2(camera.position.x - wp.x, camera.position.z - wp.z);
+        }
+      }
+
       controls.update();
       renderer.render(scene, camera);
     };
@@ -664,12 +552,12 @@ export function GemScene3D({
     const casingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
     routeGroup.add(new THREE.Mesh(casingGeo, casingMat));
 
-    // Inner bright blue navigation tube
-    const tubeGeo = new THREE.TubeGeometry(curve, segments, 0.24, 8, false);
+    // Inner navigation tube (Blue normal route OR Safety Crimson in Emergency Safe-Exit Mode)
+    const tubeGeo = new THREE.TubeGeometry(curve, segments, 0.26, 8, false);
     const tubeMat = new THREE.MeshStandardMaterial({
-      color: 0x2563eb,
-      emissive: 0x1d4ed8,
-      emissiveIntensity: 0.35,
+      color: isEmergencyRoute ? 0xdc2626 : 0x2563eb,
+      emissive: isEmergencyRoute ? 0x991b1b : 0x1d4ed8,
+      emissiveIntensity: isEmergencyRoute ? 0.55 : 0.35,
       roughness: 0.3,
     });
     routeGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
@@ -677,7 +565,7 @@ export function GemScene3D({
     // Directional 3D chevrons positioned along the route
     const chevronGeo = new THREE.ConeGeometry(0.42, 0.9, 4);
     chevronGeo.rotateX(Math.PI / 2);
-    const chevronMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd });
+    const chevronMat = new THREE.MeshBasicMaterial({ color: isEmergencyRoute ? 0xfca5a5 : 0x93c5fd });
     const count = Math.min(10, Math.max(3, Math.floor(route.totalMeters / 16)));
     for (let i = 1; i <= count; i++) {
       const t = i / (count + 1);
@@ -693,12 +581,16 @@ export function GemScene3D({
     const dest = curvePts[curvePts.length - 1];
     const pinMesh = new THREE.Mesh(
       new THREE.ConeGeometry(0.65, 1.8, 12),
-      new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x1e40af, emissiveIntensity: 0.3 })
+      new THREE.MeshStandardMaterial({
+        color: isEmergencyRoute ? 0xdc2626 : 0x2563eb,
+        emissive: isEmergencyRoute ? 0x991b1b : 0x1e40af,
+        emissiveIntensity: 0.35,
+      })
     );
     pinMesh.rotation.x = Math.PI;
     pinMesh.position.set(dest.x, dest.y + 1.6, dest.z);
     routeGroup.add(pinMesh);
-  }, [route]);
+  }, [route, isEmergencyRoute]);
 
   // Update Floor visibility filter (All / L1 / L2)
   useEffect(() => {
@@ -708,7 +600,7 @@ export function GemScene3D({
     objs.l2Group.visible = floorFilter === 'all' || floorFilter === 'L2';
   }, [floorFilter]);
 
-  // Update Artifact Visual DNA & Selection Halos
+  // Update Artifact Visual DNA, Smart-City Traffic & Selection Halos
   useEffect(() => {
     const objs = sceneObjectsRef.current;
     if (!objs) return;
@@ -717,6 +609,13 @@ export function GemScene3D({
       const halo = objs.haloMap.get(asset.stopId);
       if (!halo) continue;
       const mat = halo.material as THREE.MeshBasicMaterial;
+      if (showTraffic) {
+        const level = NODE_TRAFFIC[asset.nodeId] ?? 'low';
+        mat.color.setHex(level === 'high' ? 0xdc2626 : level === 'moderate' ? 0xd97706 : 0x059669);
+        mat.opacity = level === 'high' ? 0.85 : 0.65;
+        halo.scale.setScalar(level === 'high' ? 1.45 : 1.2);
+        continue;
+      }
       const match = computeArtifactDnaMatch(asset, dnaVector);
       if (asset.stopId === selectedStopId) {
         mat.color.setHex(0x2563eb);
@@ -736,7 +635,7 @@ export function GemScene3D({
         halo.scale.setScalar(0.85);
       }
     }
-  }, [selectedStopId, journeyStopIds, dnaVector]);
+  }, [selectedStopId, journeyStopIds, dnaVector, showTraffic]);
 
   // Handle imperative Google Maps camera commands (Recenter, Fit Route, North-Up)
   useEffect(() => {

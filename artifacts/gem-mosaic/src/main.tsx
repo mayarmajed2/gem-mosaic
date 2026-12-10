@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 
 import App from './App';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { registerOfflineServiceWorker } from '@/lib/offline-sw';
 
 import './index.css';
 
@@ -15,3 +16,5 @@ createRoot(document.getElementById('root')!, {
     <App />
   </ErrorBoundary>,
 );
+
+void registerOfflineServiceWorker(import.meta.env.BASE_URL);

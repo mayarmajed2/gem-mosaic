@@ -17,4 +17,13 @@ export const JourneyReplanInputTrigger = {
   surprise_me: 'surprise_me',
   avoid_crowds: 'avoid_crowds',
   swap_stop: 'swap_stop',
+  need_break: 'need_break',
+  getting_tired: 'getting_tired',
+  child_tired: 'child_tired',
+  learn_more: 'learn_more',
+  want_to_eat: 'want_to_eat',
+  something_different: 'something_different',
+  change_walking_pace: 'change_walking_pace',
+  accessible_route: 'accessible_route',
+  change_visit_mode: 'change_visit_mode',
 } as const;

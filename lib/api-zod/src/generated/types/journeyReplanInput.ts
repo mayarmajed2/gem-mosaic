@@ -5,14 +5,25 @@
  * GEM Mosaic API specification — Adaptive museum journey companion for the Grand Egyptian Museum
  * OpenAPI spec version: 0.1.0
  */
+import type { ContentDepthLevel } from './contentDepthLevel';
 import type { JourneyReplanInputTrigger } from './journeyReplanInputTrigger';
+import type { VisitMode } from './visitMode';
+import type { WalkingPace } from './walkingPace';
 
 export interface JourneyReplanInput {
   trigger: JourneyReplanInputTrigger;
-  /** @nullable */
+  /**
+     * @minimum 15
+     * @maximum 480
+     * @nullable
+     */
   newAvailableMinutes?: number | null;
   /** @nullable */
   swapStopId?: string | null;
   /** @nullable */
   replacementStopId?: string | null;
+  newWalkingPace?: WalkingPace | null;
+  newVisitMode?: VisitMode | null;
+  newContentDepth?: ContentDepthLevel | null;
+  preview?: boolean;
 }

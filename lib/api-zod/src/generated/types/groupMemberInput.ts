@@ -5,8 +5,14 @@
  * GEM Mosaic API specification — Adaptive museum journey companion for the Grand Egyptian Museum
  * OpenAPI spec version: 0.1.0
  */
+import type { AccessibilityPreferences } from './accessibilityPreferences';
+import type { ContentDepthLevel } from './contentDepthLevel';
 import type { DnaVector } from './dnaVector';
 import type { GroupMemberInputAgeGroup } from './groupMemberInputAgeGroup';
+import type { RestPreference } from './restPreference';
+import type { VisitMode } from './visitMode';
+import type { VisitorContext } from './visitorContext';
+import type { WalkingPace } from './walkingPace';
 
 export interface GroupMemberInput {
   name: string;
@@ -15,4 +21,10 @@ export interface GroupMemberInput {
   profileId?: string | null;
   vector: DnaVector;
   title: string;
+  visitorContext?: VisitorContext;
+  preferredVisitMode?: VisitMode;
+  preferredContentDepth?: ContentDepthLevel;
+  walkingPace?: WalkingPace;
+  restPreference?: RestPreference;
+  accessibility?: AccessibilityPreferences;
 }

@@ -11,7 +11,7 @@ export default function Insights() {
   const { t } = useI18n();
   const q = useGetAnalyticsSummary();
   if (q.isLoading) return <div className="mx-auto max-w-6xl px-5 py-10 grid md:grid-cols-4 gap-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton h-32" />)}</div>;
-  if (q.isError || !q.data) return <ErrorPanel title="Insights unavailable" onRetry={() => q.refetch()} />;
+  if (q.isError || !q.data) return <ErrorPanel title={t('ins.unavailable')} onRetry={() => q.refetch()} />;
   const a = q.data;
   const harmony = a.avgFairnessHarmony <= 1 ? a.avgFairnessHarmony * 100 : a.avgFairnessHarmony;
   const soloPct = a.totalJourneys ? (a.soloCount / a.totalJourneys) * 100 : 0;
@@ -38,18 +38,18 @@ export default function Insights() {
       </div>
 
       <div className="mt-4 rounded-2xl bg-card border border-card-border p-5">
-        <div className="flex justify-between text-sm"><span>Solo {soloPct.toFixed(1)}%</span><span>Group {(100 - soloPct).toFixed(1)}%</span></div>
-        <div className="mt-2 h-3 rounded-full bg-terracotta overflow-hidden"><motion.div className="h-full bg-lapis origin-left" initial={{ scaleX: 0 }} animate={{ scaleX: soloPct / 100 }} transition={{ duration: 1 }} /></div>
+        <div className="flex justify-between text-sm"><span>{t('ins.solo')} {soloPct.toFixed(1)}%</span><span>{t('ins.groups')} {(100 - soloPct).toFixed(1)}%</span></div>
+        <div className="mt-2 h-3 rounded-full bg-terracotta overflow-hidden"><motion.div className="h-full bg-lapis origin-left rtl:origin-right" initial={{ scaleX: 0 }} animate={{ scaleX: soloPct / 100 }} transition={{ duration: 1 }} /></div>
       </div>
 
       <div className="mt-6 grid lg:grid-cols-2 gap-6">
         <div className="rounded-2xl bg-card border border-card-border p-5">
           <h3 className="font-display text-xl mb-4">{t('ins.topArchetypes')}</h3>
-          {a.topArchetypes.length === 0 ? <p className="text-sm text-muted-foreground">No archetypes yet.</p> : (
+          {a.topArchetypes.length === 0 ? <p className="text-sm text-muted-foreground">{t('ins.noArchetypes')}</p> : (
             <ul className="space-y-3">
               {a.topArchetypes.map((at, i) => { const max = a.topArchetypes[0].count || 1; return (
                 <li key={at.title}><div className="flex justify-between text-sm"><span>{at.title}</span><span className="font-mono">{at.count}</span></div>
-                  <div className="h-2 bg-muted rounded-full mt-1 overflow-hidden"><motion.div className="h-full origin-left rounded-full" style={{ background: PAL[i % 6] }} initial={{ scaleX: 0 }} animate={{ scaleX: at.count / max }} /></div></li>
+                  <div className="h-2 bg-muted rounded-full mt-1 overflow-hidden"><motion.div className="h-full origin-left rtl:origin-right rounded-full" style={{ background: PAL[i % 6] }} initial={{ scaleX: 0 }} animate={{ scaleX: at.count / max }} /></div></li>
               ); })}
             </ul>
           )}
@@ -76,8 +76,8 @@ export default function Insights() {
           <tbody>
             {engagement.map((s) => { const r = s.fascinationRate <= 1 ? s.fascinationRate * 100 : s.fascinationRate; return (
               <tr key={s.stopId} className="border-t border-border" data-testid={`row-engagement-${s.stopId}`}>
-                <td className="p-3 pl-5 font-medium">{s.name}</td><td className="p-3 text-muted-foreground hidden sm:table-cell">{s.zone}</td><td className="p-3 text-right font-mono">{s.visits}</td>
-                <td className="p-3 pr-5"><div className="flex items-center gap-2"><div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden"><div className="h-full bg-gold" style={{ width: `${r}%` }} /></div><span className="font-mono text-xs w-10 text-right">{r.toFixed(1)}%</span></div></td>
+                <td className="p-3 ps-5 font-medium">{s.name}</td><td className="p-3 text-muted-foreground hidden sm:table-cell">{s.zone}</td><td className="p-3 text-end font-mono">{s.visits}</td>
+                <td className="p-3 pe-5"><div className="flex items-center gap-2"><div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden"><div className="h-full bg-gold" style={{ width: `${r}%` }} /></div><span className="font-mono text-xs w-10 text-end">{r.toFixed(1)}%</span></div></td>
               </tr>
             ); })}
           </tbody>

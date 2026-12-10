@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Compass, Map, Sparkles, BarChart3, ImageOff, Globe, Check, ChevronDown } from 'lucide-react';
+import { Compass, Map, Sparkles, BarChart3, ImageOff, Globe, Check, ChevronDown, SlidersHorizontal, FlaskConical } from 'lucide-react';
 import { useHealthCheck } from '@workspace/api-client-react';
 import type { DnaVector } from '@workspace/api-client-react';
 import { DIMS, img } from '@/lib/gem';
 import { LANGUAGES, useI18n } from '@/lib/i18n';
+import { useComfort } from '@/lib/comfort';
+import { ComfortDrawer } from '@/components/comfort-drawer';
 import { cn } from '@/lib/utils';
 
 export function Logo() {
@@ -105,40 +107,97 @@ const NAV = [
 export function Shell({ children }: { children: ReactNode }) {
   const [loc] = useLocation();
   const { t, lang } = useI18n();
+  const { setDrawerOpen, activeCount } = useComfort();
   const health = useHealthCheck();
   const ok = health.data?.status === 'ok' || !!health.data;
   return (
     <div className={cn('min-h-[100dvh] pb-24 md:pb-0', lang === 'ar' && 'font-ar')}>
-      <header className="sticky top-0 z-40 no-print border-b border-border/60 bg-background/80 backdrop-blur-md">
-        <div className="mx-auto max-w-6xl px-4 md:px-5 h-16 flex items-center justify-between gap-3">
+      <a href="#main-content" className="skip-to-content">
+        {t('a11y.skipToMain')}
+      </a>
+      <header className="sticky top-0 z-40 no-print border-b border-border/60 bg-background/85 backdrop-blur-md">
+        <div className="mx-auto max-w-6xl px-4 md:px-5 h-16 flex items-center justify-between gap-2.5">
           <Logo />
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
             {NAV.map((n) => {
               const active = n.href === '/' ? loc === '/' : loc.startsWith(n.href);
               return (
-                <Link key={n.href} href={n.href} data-testid={`link-nav-${n.id}`}
-                  className={cn('px-4 py-2 rounded-full text-sm transition-colors', active ? 'bg-primary text-primary-foreground' : 'hover:bg-secondary')}>
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  data-testid={`link-nav-${n.id}`}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'px-4 py-2 rounded-full text-sm transition-colors',
+                    active ? 'bg-primary text-primary-foreground font-medium' : 'hover:bg-secondary',
+                  )}
+                >
                   {t(n.key)}
                 </Link>
               );
             })}
           </nav>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <Link
+              href="/jury"
+              data-testid="link-nav-jury"
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                loc.startsWith('/jury')
+                  ? 'bg-terracotta text-white border-terracotta'
+                  : 'border-terracotta/40 bg-terracotta/10 text-terracotta hover:bg-terracotta/15',
+              )}
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t('jury.navLabel')}</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label={t('comfort.buttonAria')}
+              data-testid="button-open-comfort-drawer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3 py-1.5 text-xs font-medium hover:bg-secondary transition-colors"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+              <span className="hidden sm:inline">{t('comfort.button')}</span>
+              {activeCount > 0 && (
+                <span
+                  data-testid="badge-comfort-count"
+                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-nile text-primary-foreground text-[10px] font-mono px-1"
+                >
+                  {activeCount}
+                </span>
+              )}
+            </button>
             <LanguageSwitcher />
-            <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground" data-testid="status-health">
+            <div className="hidden lg:flex items-center gap-2 text-xs text-muted-foreground" data-testid="status-health">
               <span className={cn('h-2 w-2 rounded-full', health.isLoading ? 'bg-gold' : ok ? 'bg-nile' : 'bg-terracotta')} />
               <span className="eyebrow">{health.isLoading ? t('status.connecting') : ok ? t('status.live') : t('status.offline')}</span>
             </div>
           </div>
         </div>
       </header>
-      <main>{children}</main>
-      <nav className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg grid grid-cols-4">
+      <main id="main-content" tabIndex={-1}>
+        {children}
+      </main>
+      <ComfortDrawer />
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-3 inset-x-3 z-40 no-print rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg grid grid-cols-4"
+      >
         {NAV.map((n) => {
           const active = n.href === '/' ? loc === '/' : loc.startsWith(n.href);
           return (
-            <Link key={n.href} href={n.href} data-testid={`link-tab-${n.id}`}
-              className={cn('flex flex-col items-center gap-1 py-2.5 text-[11px]', active ? 'text-primary font-semibold' : 'text-muted-foreground')}>
+            <Link
+              key={n.href}
+              href={n.href}
+              data-testid={`link-tab-${n.id}`}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'flex flex-col items-center gap-1 py-2.5 text-[11px]',
+                active ? 'text-primary font-semibold' : 'text-muted-foreground',
+              )}
+            >
               <n.icon className="h-5 w-5" />
               {t(n.key)}
             </Link>
@@ -150,6 +209,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 export function StopImage({ src, alt, className }: { src?: string; alt: string; className?: string }) {
+  const { t } = useI18n();
   const [loaded, setLoaded] = useState(false);
   const [err, setErr] = useState(false);
   return (
@@ -157,7 +217,7 @@ export function StopImage({ src, alt, className }: { src?: string; alt: string; 
       {!loaded && !err && <div className="absolute inset-0 skeleton rounded-none" />}
       {err ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-muted-foreground gap-1">
-          <ImageOff className="h-5 w-5" /><span className="eyebrow">Image resting</span>
+          <ImageOff className="h-5 w-5" /><span className="eyebrow">{t('err.imageResting')}</span>
         </div>
       ) : (
         <img src={img(src)} alt={alt} loading="lazy" onLoad={() => setLoaded(true)} onError={() => setErr(true)}

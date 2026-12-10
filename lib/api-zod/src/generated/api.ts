@@ -45,6 +45,7 @@ export const ListStopsResponseItem = zod.object({
   "name": zod.string(),
   "arabicName": zod.string(),
   "zone": zod.string(),
+  "floorId": zod.enum(['L1', 'L2']),
   "floorLevel": zod.string(),
   "category": zod.enum(['gallery', 'monument', 'immersive', 'family', 'dining', 'garden', 'architecture']),
   "isSignature": zod.boolean(),
@@ -85,7 +86,55 @@ export const ListStopsResponseItem = zod.object({
 }),
   "wayfindingLandmark": zod.string(),
   "simulatedCrowdLevel": zod.enum(['low', 'moderate', 'busy']),
-  "dataStatus": zod.enum(['verified_zone', 'demonstration_content'])
+  "dataStatus": zod.enum(['verified_zone', 'demonstration_content']),
+  "contentLevels": zod.object({
+  "quick_story": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "estimatedReadSeconds": zod.int()
+}),
+  "explore": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "keyTakeaway": zod.string()
+}),
+  "deep_dive": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "scholarlyContext": zod.string()
+}),
+  "young_explorer": zod.object({
+  "title": zod.string(),
+  "story": zod.string(),
+  "observationActivity": zod.string(),
+  "safetyNote": zod.string()
+}),
+  "accessible_alternative": zod.object({
+  "title": zod.string(),
+  "audioDescription": zod.string(),
+  "sensoryNotes": zod.string(),
+  "seatedViewingTip": zod.string(),
+  "plainLanguageSummary": zod.string()
+})
+}).optional(),
+  "verification": zod.object({
+  "accessibilityVerified": zod.boolean(),
+  "stepFreeVerified": zod.boolean(),
+  "elevatorLocationVerified": zod.boolean(),
+  "seatingVerified": zod.boolean(),
+  "restroomProximityVerified": zod.boolean(),
+  "photographyPolicy": zod.enum(['allowed_no_flash', 'restricted', 'unverified_check_onsite']),
+  "photographyVerified": zod.boolean(),
+  "verificationNote": zod.string()
+}).optional(),
+  "restAndFatigue": zod.object({
+  "isRestStop": zod.boolean(),
+  "physicalExertion": zod.enum(['low', 'moderate', 'high']),
+  "sensoryIntensity": zod.enum(['calm', 'moderate', 'intense']),
+  "walkingMetersEstimate": zod.int()
+}).optional(),
+  "thematicTags": zod.array(zod.string()).optional(),
+  "recommendedVisitModes": zod.array(zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony'])).optional()
 })
 export const ListStopsResponse = zod.array(ListStopsResponseItem)
 
@@ -122,6 +171,7 @@ export const GetStopResponse = zod.object({
   "name": zod.string(),
   "arabicName": zod.string(),
   "zone": zod.string(),
+  "floorId": zod.enum(['L1', 'L2']),
   "floorLevel": zod.string(),
   "category": zod.enum(['gallery', 'monument', 'immersive', 'family', 'dining', 'garden', 'architecture']),
   "isSignature": zod.boolean(),
@@ -162,7 +212,55 @@ export const GetStopResponse = zod.object({
 }),
   "wayfindingLandmark": zod.string(),
   "simulatedCrowdLevel": zod.enum(['low', 'moderate', 'busy']),
-  "dataStatus": zod.enum(['verified_zone', 'demonstration_content'])
+  "dataStatus": zod.enum(['verified_zone', 'demonstration_content']),
+  "contentLevels": zod.object({
+  "quick_story": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "estimatedReadSeconds": zod.int()
+}),
+  "explore": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "keyTakeaway": zod.string()
+}),
+  "deep_dive": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "scholarlyContext": zod.string()
+}),
+  "young_explorer": zod.object({
+  "title": zod.string(),
+  "story": zod.string(),
+  "observationActivity": zod.string(),
+  "safetyNote": zod.string()
+}),
+  "accessible_alternative": zod.object({
+  "title": zod.string(),
+  "audioDescription": zod.string(),
+  "sensoryNotes": zod.string(),
+  "seatedViewingTip": zod.string(),
+  "plainLanguageSummary": zod.string()
+})
+}).optional(),
+  "verification": zod.object({
+  "accessibilityVerified": zod.boolean(),
+  "stepFreeVerified": zod.boolean(),
+  "elevatorLocationVerified": zod.boolean(),
+  "seatingVerified": zod.boolean(),
+  "restroomProximityVerified": zod.boolean(),
+  "photographyPolicy": zod.enum(['allowed_no_flash', 'restricted', 'unverified_check_onsite']),
+  "photographyVerified": zod.boolean(),
+  "verificationNote": zod.string()
+}).optional(),
+  "restAndFatigue": zod.object({
+  "isRestStop": zod.boolean(),
+  "physicalExertion": zod.enum(['low', 'moderate', 'high']),
+  "sensoryIntensity": zod.enum(['calm', 'moderate', 'intense']),
+  "walkingMetersEstimate": zod.int()
+}).optional(),
+  "thematicTags": zod.array(zod.string()).optional(),
+  "recommendedVisitModes": zod.array(zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony'])).optional()
 })
 
 
@@ -458,7 +556,7 @@ export const generateJourneyBodyMembersItemVectorEngineeringInnovationMax = 1;
 
 export const generateJourneyBodyMembersMin = 1;
 
-export const generateJourneyBodyAvailableMinutesMin = 45;
+export const generateJourneyBodyAvailableMinutesMin = 15;
 export const generateJourneyBodyAvailableMinutesMax = 480;
 
 export const generateJourneyBodyPreviousVisitsMin = 0;
@@ -479,7 +577,43 @@ export const GenerateJourneyBody = zod.object({
   "powerRoyalty": zod.number().min(generateJourneyBodyMembersItemVectorPowerRoyaltyMin).max(generateJourneyBodyMembersItemVectorPowerRoyaltyMax),
   "engineeringInnovation": zod.number().min(generateJourneyBodyMembersItemVectorEngineeringInnovationMin).max(generateJourneyBodyMembersItemVectorEngineeringInnovationMax)
 }),
-  "title": zod.string()
+  "title": zod.string(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredVisitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "accessibility": zod.object({
+  "wheelchairFriendly": zod.boolean(),
+  "avoidStairs": zod.boolean(),
+  "audioFirst": zod.boolean(),
+  "sensoryFriendly": zod.boolean(),
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
+}).optional()
 })).min(generateJourneyBodyMembersMin),
   "availableMinutes": zod.int().min(generateJourneyBodyAvailableMinutesMin).max(generateJourneyBodyAvailableMinutesMax),
   "entryGate": zod.string(),
@@ -489,10 +623,38 @@ export const GenerateJourneyBody = zod.object({
   "avoidStairs": zod.boolean(),
   "audioFirst": zod.boolean(),
   "sensoryFriendly": zod.boolean(),
-  "childFriendly": zod.boolean()
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
 }),
   "includeDining": zod.boolean(),
-  "chapterTwoFromCode": zod.string().nullish()
+  "chapterTwoFromCode": zod.string().nullish(),
+  "visitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "completedStopIds": zod.array(zod.string()).optional()
 })
 
 export const generateJourneyResponseMembersItemVectorMonumentalityMin = 0;
@@ -572,6 +734,52 @@ export const generateJourneyResponseStopsItemStopVectorEngineeringInnovationMax 
 export const GenerateJourneyResponse = zod.object({
   "id": zod.string(),
   "mode": zod.enum(['solo', 'group']),
+  "visitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "effectiveConstraints": zod.object({
+  "stepFreeRequired": zod.boolean(),
+  "reducedWalking": zod.boolean(),
+  "essentialRests": zod.boolean(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']),
+  "timeBudgetMinutes": zod.int()
+}).optional(),
+  "completedHistoryStopIds": zod.array(zod.string()).optional(),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+})).optional(),
+  "avgMemberSatisfaction": zod.number().optional(),
+  "minMemberSatisfaction": zod.number().optional(),
+  "replanPreview": zod.object({
+  "trigger": zod.string(),
+  "summary": zod.string(),
+  "addedStopIds": zod.array(zod.string()),
+  "removedStopIds": zod.array(zod.string()),
+  "preservedCompletedStopIds": zod.array(zod.string()),
+  "activeHardConstraints": zod.array(zod.string()),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+}))
+}).optional(),
   "entryGate": zod.string(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
@@ -581,7 +789,19 @@ export const GenerateJourneyResponse = zod.object({
   "avoidStairs": zod.boolean(),
   "audioFirst": zod.boolean(),
   "sensoryFriendly": zod.boolean(),
-  "childFriendly": zod.boolean()
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
 }),
   "narrativeThread": zod.object({
   "title": zod.string(),
@@ -600,7 +820,43 @@ export const GenerateJourneyResponse = zod.object({
   "powerRoyalty": zod.number().min(generateJourneyResponseMembersItemVectorPowerRoyaltyMin).max(generateJourneyResponseMembersItemVectorPowerRoyaltyMax),
   "engineeringInnovation": zod.number().min(generateJourneyResponseMembersItemVectorEngineeringInnovationMin).max(generateJourneyResponseMembersItemVectorEngineeringInnovationMax)
 }),
-  "title": zod.string()
+  "title": zod.string(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredVisitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "accessibility": zod.object({
+  "wheelchairFriendly": zod.boolean(),
+  "avoidStairs": zod.boolean(),
+  "audioFirst": zod.boolean(),
+  "sensoryFriendly": zod.boolean(),
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
+}).optional()
 })),
   "initialVector": zod.object({
   "monumentality": zod.number().min(generateJourneyResponseInitialVectorMonumentalityMin).max(generateJourneyResponseInitialVectorMonumentalityMax),
@@ -635,6 +891,7 @@ export const GenerateJourneyResponse = zod.object({
   "name": zod.string(),
   "arabicName": zod.string(),
   "zone": zod.string(),
+  "floorId": zod.enum(['L1', 'L2']),
   "floorLevel": zod.string(),
   "category": zod.enum(['gallery', 'monument', 'immersive', 'family', 'dining', 'garden', 'architecture']),
   "isSignature": zod.boolean(),
@@ -675,7 +932,55 @@ export const GenerateJourneyResponse = zod.object({
 }),
   "wayfindingLandmark": zod.string(),
   "simulatedCrowdLevel": zod.enum(['low', 'moderate', 'busy']),
-  "dataStatus": zod.enum(['verified_zone', 'demonstration_content'])
+  "dataStatus": zod.enum(['verified_zone', 'demonstration_content']),
+  "contentLevels": zod.object({
+  "quick_story": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "estimatedReadSeconds": zod.int()
+}),
+  "explore": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "keyTakeaway": zod.string()
+}),
+  "deep_dive": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "scholarlyContext": zod.string()
+}),
+  "young_explorer": zod.object({
+  "title": zod.string(),
+  "story": zod.string(),
+  "observationActivity": zod.string(),
+  "safetyNote": zod.string()
+}),
+  "accessible_alternative": zod.object({
+  "title": zod.string(),
+  "audioDescription": zod.string(),
+  "sensoryNotes": zod.string(),
+  "seatedViewingTip": zod.string(),
+  "plainLanguageSummary": zod.string()
+})
+}).optional(),
+  "verification": zod.object({
+  "accessibilityVerified": zod.boolean(),
+  "stepFreeVerified": zod.boolean(),
+  "elevatorLocationVerified": zod.boolean(),
+  "seatingVerified": zod.boolean(),
+  "restroomProximityVerified": zod.boolean(),
+  "photographyPolicy": zod.enum(['allowed_no_flash', 'restricted', 'unverified_check_onsite']),
+  "photographyVerified": zod.boolean(),
+  "verificationNote": zod.string()
+}).optional(),
+  "restAndFatigue": zod.object({
+  "isRestStop": zod.boolean(),
+  "physicalExertion": zod.enum(['low', 'moderate', 'high']),
+  "sensoryIntensity": zod.enum(['calm', 'moderate', 'intense']),
+  "walkingMetersEstimate": zod.int()
+}).optional(),
+  "thematicTags": zod.array(zod.string()).optional(),
+  "recommendedVisitModes": zod.array(zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony'])).optional()
 }),
   "memberPerspectives": zod.array(zod.object({
   "memberName": zod.string(),
@@ -683,7 +988,10 @@ export const GenerateJourneyResponse = zod.object({
   "angleTitle": zod.string(),
   "story": zod.string(),
   "deepDive": zod.string(),
-  "audioScript": zod.string()
+  "audioScript": zod.string(),
+  "contentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "observationActivity": zod.string().nullish(),
+  "accessibleNote": zod.string().nullish()
 })),
   "directionsFromPrev": zod.object({
   "summary": zod.string(),
@@ -691,7 +999,16 @@ export const GenerateJourneyResponse = zod.object({
   "floorChange": zod.string().nullable(),
   "accessibleRouteNote": zod.string(),
   "signageCue": zod.string()
-})
+}),
+  "utilityBreakdown": zod.object({
+  "totalUtility": zod.number(),
+  "dnaAffinity": zod.number(),
+  "visitModeRelevance": zod.number(),
+  "curatorialSignificance": zod.number(),
+  "discoveryValue": zod.number(),
+  "groupFairness": zod.number(),
+  "travelFatigueCost": zod.number()
+}).optional()
 })),
   "discoveryBalance": zod.object({
   "matchCount": zod.int(),
@@ -796,6 +1113,52 @@ export const getJourneyResponseStopsItemStopVectorEngineeringInnovationMax = 1;
 export const GetJourneyResponse = zod.object({
   "id": zod.string(),
   "mode": zod.enum(['solo', 'group']),
+  "visitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "effectiveConstraints": zod.object({
+  "stepFreeRequired": zod.boolean(),
+  "reducedWalking": zod.boolean(),
+  "essentialRests": zod.boolean(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']),
+  "timeBudgetMinutes": zod.int()
+}).optional(),
+  "completedHistoryStopIds": zod.array(zod.string()).optional(),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+})).optional(),
+  "avgMemberSatisfaction": zod.number().optional(),
+  "minMemberSatisfaction": zod.number().optional(),
+  "replanPreview": zod.object({
+  "trigger": zod.string(),
+  "summary": zod.string(),
+  "addedStopIds": zod.array(zod.string()),
+  "removedStopIds": zod.array(zod.string()),
+  "preservedCompletedStopIds": zod.array(zod.string()),
+  "activeHardConstraints": zod.array(zod.string()),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+}))
+}).optional(),
   "entryGate": zod.string(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
@@ -805,7 +1168,19 @@ export const GetJourneyResponse = zod.object({
   "avoidStairs": zod.boolean(),
   "audioFirst": zod.boolean(),
   "sensoryFriendly": zod.boolean(),
-  "childFriendly": zod.boolean()
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
 }),
   "narrativeThread": zod.object({
   "title": zod.string(),
@@ -824,7 +1199,43 @@ export const GetJourneyResponse = zod.object({
   "powerRoyalty": zod.number().min(getJourneyResponseMembersItemVectorPowerRoyaltyMin).max(getJourneyResponseMembersItemVectorPowerRoyaltyMax),
   "engineeringInnovation": zod.number().min(getJourneyResponseMembersItemVectorEngineeringInnovationMin).max(getJourneyResponseMembersItemVectorEngineeringInnovationMax)
 }),
-  "title": zod.string()
+  "title": zod.string(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredVisitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "accessibility": zod.object({
+  "wheelchairFriendly": zod.boolean(),
+  "avoidStairs": zod.boolean(),
+  "audioFirst": zod.boolean(),
+  "sensoryFriendly": zod.boolean(),
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
+}).optional()
 })),
   "initialVector": zod.object({
   "monumentality": zod.number().min(getJourneyResponseInitialVectorMonumentalityMin).max(getJourneyResponseInitialVectorMonumentalityMax),
@@ -859,6 +1270,7 @@ export const GetJourneyResponse = zod.object({
   "name": zod.string(),
   "arabicName": zod.string(),
   "zone": zod.string(),
+  "floorId": zod.enum(['L1', 'L2']),
   "floorLevel": zod.string(),
   "category": zod.enum(['gallery', 'monument', 'immersive', 'family', 'dining', 'garden', 'architecture']),
   "isSignature": zod.boolean(),
@@ -899,7 +1311,55 @@ export const GetJourneyResponse = zod.object({
 }),
   "wayfindingLandmark": zod.string(),
   "simulatedCrowdLevel": zod.enum(['low', 'moderate', 'busy']),
-  "dataStatus": zod.enum(['verified_zone', 'demonstration_content'])
+  "dataStatus": zod.enum(['verified_zone', 'demonstration_content']),
+  "contentLevels": zod.object({
+  "quick_story": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "estimatedReadSeconds": zod.int()
+}),
+  "explore": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "keyTakeaway": zod.string()
+}),
+  "deep_dive": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "scholarlyContext": zod.string()
+}),
+  "young_explorer": zod.object({
+  "title": zod.string(),
+  "story": zod.string(),
+  "observationActivity": zod.string(),
+  "safetyNote": zod.string()
+}),
+  "accessible_alternative": zod.object({
+  "title": zod.string(),
+  "audioDescription": zod.string(),
+  "sensoryNotes": zod.string(),
+  "seatedViewingTip": zod.string(),
+  "plainLanguageSummary": zod.string()
+})
+}).optional(),
+  "verification": zod.object({
+  "accessibilityVerified": zod.boolean(),
+  "stepFreeVerified": zod.boolean(),
+  "elevatorLocationVerified": zod.boolean(),
+  "seatingVerified": zod.boolean(),
+  "restroomProximityVerified": zod.boolean(),
+  "photographyPolicy": zod.enum(['allowed_no_flash', 'restricted', 'unverified_check_onsite']),
+  "photographyVerified": zod.boolean(),
+  "verificationNote": zod.string()
+}).optional(),
+  "restAndFatigue": zod.object({
+  "isRestStop": zod.boolean(),
+  "physicalExertion": zod.enum(['low', 'moderate', 'high']),
+  "sensoryIntensity": zod.enum(['calm', 'moderate', 'intense']),
+  "walkingMetersEstimate": zod.int()
+}).optional(),
+  "thematicTags": zod.array(zod.string()).optional(),
+  "recommendedVisitModes": zod.array(zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony'])).optional()
 }),
   "memberPerspectives": zod.array(zod.object({
   "memberName": zod.string(),
@@ -907,7 +1367,10 @@ export const GetJourneyResponse = zod.object({
   "angleTitle": zod.string(),
   "story": zod.string(),
   "deepDive": zod.string(),
-  "audioScript": zod.string()
+  "audioScript": zod.string(),
+  "contentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "observationActivity": zod.string().nullish(),
+  "accessibleNote": zod.string().nullish()
 })),
   "directionsFromPrev": zod.object({
   "summary": zod.string(),
@@ -915,7 +1378,16 @@ export const GetJourneyResponse = zod.object({
   "floorChange": zod.string().nullable(),
   "accessibleRouteNote": zod.string(),
   "signageCue": zod.string()
-})
+}),
+  "utilityBreakdown": zod.object({
+  "totalUtility": zod.number(),
+  "dnaAffinity": zod.number(),
+  "visitModeRelevance": zod.number(),
+  "curatorialSignificance": zod.number(),
+  "discoveryValue": zod.number(),
+  "groupFairness": zod.number(),
+  "travelFatigueCost": zod.number()
+}).optional()
 })),
   "discoveryBalance": zod.object({
   "matchCount": zod.int(),
@@ -937,17 +1409,26 @@ export const GetJourneyResponse = zod.object({
 
 
 /**
- * @summary Dynamically replan remaining stops in a journey
+ * @summary Dynamically replan remaining stops in a journey (supports optional preview mode)
  */
 export const ReplanJourneyParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const replanJourneyBodyNewAvailableMinutesMin = 15;
+export const replanJourneyBodyNewAvailableMinutesMax = 480;
+
+
+
 export const ReplanJourneyBody = zod.object({
-  "trigger": zod.enum(['tired', 'hungry', 'less_time', 'more_time', 'surprise_me', 'avoid_crowds', 'swap_stop']),
-  "newAvailableMinutes": zod.int().nullish(),
+  "trigger": zod.enum(['tired', 'hungry', 'less_time', 'more_time', 'surprise_me', 'avoid_crowds', 'swap_stop', 'need_break', 'getting_tired', 'child_tired', 'learn_more', 'want_to_eat', 'something_different', 'change_walking_pace', 'accessible_route', 'change_visit_mode']),
+  "newAvailableMinutes": zod.int().min(replanJourneyBodyNewAvailableMinutesMin).max(replanJourneyBodyNewAvailableMinutesMax).nullish(),
   "swapStopId": zod.string().nullish(),
-  "replacementStopId": zod.string().nullish()
+  "replacementStopId": zod.string().nullish(),
+  "newWalkingPace": zod.union([zod.enum(['gentle', 'moderate', 'brisk']),zod.null()]).optional(),
+  "newVisitMode": zod.union([zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']),zod.null()]).optional(),
+  "newContentDepth": zod.union([zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']),zod.null()]).optional(),
+  "preview": zod.boolean().optional()
 })
 
 export const replanJourneyResponseMembersItemVectorMonumentalityMin = 0;
@@ -1027,6 +1508,52 @@ export const replanJourneyResponseStopsItemStopVectorEngineeringInnovationMax = 
 export const ReplanJourneyResponse = zod.object({
   "id": zod.string(),
   "mode": zod.enum(['solo', 'group']),
+  "visitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "effectiveConstraints": zod.object({
+  "stepFreeRequired": zod.boolean(),
+  "reducedWalking": zod.boolean(),
+  "essentialRests": zod.boolean(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']),
+  "timeBudgetMinutes": zod.int()
+}).optional(),
+  "completedHistoryStopIds": zod.array(zod.string()).optional(),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+})).optional(),
+  "avgMemberSatisfaction": zod.number().optional(),
+  "minMemberSatisfaction": zod.number().optional(),
+  "replanPreview": zod.object({
+  "trigger": zod.string(),
+  "summary": zod.string(),
+  "addedStopIds": zod.array(zod.string()),
+  "removedStopIds": zod.array(zod.string()),
+  "preservedCompletedStopIds": zod.array(zod.string()),
+  "activeHardConstraints": zod.array(zod.string()),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+}))
+}).optional(),
   "entryGate": zod.string(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
@@ -1036,7 +1563,19 @@ export const ReplanJourneyResponse = zod.object({
   "avoidStairs": zod.boolean(),
   "audioFirst": zod.boolean(),
   "sensoryFriendly": zod.boolean(),
-  "childFriendly": zod.boolean()
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
 }),
   "narrativeThread": zod.object({
   "title": zod.string(),
@@ -1055,7 +1594,43 @@ export const ReplanJourneyResponse = zod.object({
   "powerRoyalty": zod.number().min(replanJourneyResponseMembersItemVectorPowerRoyaltyMin).max(replanJourneyResponseMembersItemVectorPowerRoyaltyMax),
   "engineeringInnovation": zod.number().min(replanJourneyResponseMembersItemVectorEngineeringInnovationMin).max(replanJourneyResponseMembersItemVectorEngineeringInnovationMax)
 }),
-  "title": zod.string()
+  "title": zod.string(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredVisitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "accessibility": zod.object({
+  "wheelchairFriendly": zod.boolean(),
+  "avoidStairs": zod.boolean(),
+  "audioFirst": zod.boolean(),
+  "sensoryFriendly": zod.boolean(),
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
+}).optional()
 })),
   "initialVector": zod.object({
   "monumentality": zod.number().min(replanJourneyResponseInitialVectorMonumentalityMin).max(replanJourneyResponseInitialVectorMonumentalityMax),
@@ -1090,6 +1665,7 @@ export const ReplanJourneyResponse = zod.object({
   "name": zod.string(),
   "arabicName": zod.string(),
   "zone": zod.string(),
+  "floorId": zod.enum(['L1', 'L2']),
   "floorLevel": zod.string(),
   "category": zod.enum(['gallery', 'monument', 'immersive', 'family', 'dining', 'garden', 'architecture']),
   "isSignature": zod.boolean(),
@@ -1130,7 +1706,55 @@ export const ReplanJourneyResponse = zod.object({
 }),
   "wayfindingLandmark": zod.string(),
   "simulatedCrowdLevel": zod.enum(['low', 'moderate', 'busy']),
-  "dataStatus": zod.enum(['verified_zone', 'demonstration_content'])
+  "dataStatus": zod.enum(['verified_zone', 'demonstration_content']),
+  "contentLevels": zod.object({
+  "quick_story": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "estimatedReadSeconds": zod.int()
+}),
+  "explore": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "keyTakeaway": zod.string()
+}),
+  "deep_dive": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "scholarlyContext": zod.string()
+}),
+  "young_explorer": zod.object({
+  "title": zod.string(),
+  "story": zod.string(),
+  "observationActivity": zod.string(),
+  "safetyNote": zod.string()
+}),
+  "accessible_alternative": zod.object({
+  "title": zod.string(),
+  "audioDescription": zod.string(),
+  "sensoryNotes": zod.string(),
+  "seatedViewingTip": zod.string(),
+  "plainLanguageSummary": zod.string()
+})
+}).optional(),
+  "verification": zod.object({
+  "accessibilityVerified": zod.boolean(),
+  "stepFreeVerified": zod.boolean(),
+  "elevatorLocationVerified": zod.boolean(),
+  "seatingVerified": zod.boolean(),
+  "restroomProximityVerified": zod.boolean(),
+  "photographyPolicy": zod.enum(['allowed_no_flash', 'restricted', 'unverified_check_onsite']),
+  "photographyVerified": zod.boolean(),
+  "verificationNote": zod.string()
+}).optional(),
+  "restAndFatigue": zod.object({
+  "isRestStop": zod.boolean(),
+  "physicalExertion": zod.enum(['low', 'moderate', 'high']),
+  "sensoryIntensity": zod.enum(['calm', 'moderate', 'intense']),
+  "walkingMetersEstimate": zod.int()
+}).optional(),
+  "thematicTags": zod.array(zod.string()).optional(),
+  "recommendedVisitModes": zod.array(zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony'])).optional()
 }),
   "memberPerspectives": zod.array(zod.object({
   "memberName": zod.string(),
@@ -1138,7 +1762,10 @@ export const ReplanJourneyResponse = zod.object({
   "angleTitle": zod.string(),
   "story": zod.string(),
   "deepDive": zod.string(),
-  "audioScript": zod.string()
+  "audioScript": zod.string(),
+  "contentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "observationActivity": zod.string().nullish(),
+  "accessibleNote": zod.string().nullish()
 })),
   "directionsFromPrev": zod.object({
   "summary": zod.string(),
@@ -1146,7 +1773,16 @@ export const ReplanJourneyResponse = zod.object({
   "floorChange": zod.string().nullable(),
   "accessibleRouteNote": zod.string(),
   "signageCue": zod.string()
-})
+}),
+  "utilityBreakdown": zod.object({
+  "totalUtility": zod.number(),
+  "dnaAffinity": zod.number(),
+  "visitModeRelevance": zod.number(),
+  "curatorialSignificance": zod.number(),
+  "discoveryValue": zod.number(),
+  "groupFairness": zod.number(),
+  "travelFatigueCost": zod.number()
+}).optional()
 })),
   "discoveryBalance": zod.object({
   "matchCount": zod.int(),
@@ -1164,6 +1800,417 @@ export const ReplanJourneyResponse = zod.object({
   "replanCount": zod.int(),
   "lastReplanReason": zod.string().nullable(),
   "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Preview a proposed dynamic replan with change explanations without persisting
+ */
+export const PreviewReplanJourneyParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const previewReplanJourneyBodyNewAvailableMinutesMin = 15;
+export const previewReplanJourneyBodyNewAvailableMinutesMax = 480;
+
+
+
+export const PreviewReplanJourneyBody = zod.object({
+  "trigger": zod.enum(['tired', 'hungry', 'less_time', 'more_time', 'surprise_me', 'avoid_crowds', 'swap_stop', 'need_break', 'getting_tired', 'child_tired', 'learn_more', 'want_to_eat', 'something_different', 'change_walking_pace', 'accessible_route', 'change_visit_mode']),
+  "newAvailableMinutes": zod.int().min(previewReplanJourneyBodyNewAvailableMinutesMin).max(previewReplanJourneyBodyNewAvailableMinutesMax).nullish(),
+  "swapStopId": zod.string().nullish(),
+  "replacementStopId": zod.string().nullish(),
+  "newWalkingPace": zod.union([zod.enum(['gentle', 'moderate', 'brisk']),zod.null()]).optional(),
+  "newVisitMode": zod.union([zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']),zod.null()]).optional(),
+  "newContentDepth": zod.union([zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']),zod.null()]).optional(),
+  "preview": zod.boolean().optional()
+})
+
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorMonumentalityMin = 0;
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorMonumentalityMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorArtisticDetailMin = 0;
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorArtisticDetailMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorMysteryMin = 0;
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorMysteryMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorHumanStoriesMin = 0;
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorHumanStoriesMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorPowerRoyaltyMin = 0;
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorPowerRoyaltyMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorEngineeringInnovationMin = 0;
+export const previewReplanJourneyResponseProposedJourneyMembersItemVectorEngineeringInnovationMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyInitialVectorMonumentalityMin = 0;
+export const previewReplanJourneyResponseProposedJourneyInitialVectorMonumentalityMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyInitialVectorArtisticDetailMin = 0;
+export const previewReplanJourneyResponseProposedJourneyInitialVectorArtisticDetailMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyInitialVectorMysteryMin = 0;
+export const previewReplanJourneyResponseProposedJourneyInitialVectorMysteryMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyInitialVectorHumanStoriesMin = 0;
+export const previewReplanJourneyResponseProposedJourneyInitialVectorHumanStoriesMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyInitialVectorPowerRoyaltyMin = 0;
+export const previewReplanJourneyResponseProposedJourneyInitialVectorPowerRoyaltyMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyInitialVectorEngineeringInnovationMin = 0;
+export const previewReplanJourneyResponseProposedJourneyInitialVectorEngineeringInnovationMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorMonumentalityMin = 0;
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorMonumentalityMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorArtisticDetailMin = 0;
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorArtisticDetailMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorMysteryMin = 0;
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorMysteryMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorHumanStoriesMin = 0;
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorHumanStoriesMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorPowerRoyaltyMin = 0;
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorPowerRoyaltyMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorEngineeringInnovationMin = 0;
+export const previewReplanJourneyResponseProposedJourneyEvolvedVectorEngineeringInnovationMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorMonumentalityMin = 0;
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorMonumentalityMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorArtisticDetailMin = 0;
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorArtisticDetailMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorMysteryMin = 0;
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorMysteryMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorHumanStoriesMin = 0;
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorHumanStoriesMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorPowerRoyaltyMin = 0;
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorPowerRoyaltyMax = 1;
+
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorEngineeringInnovationMin = 0;
+export const previewReplanJourneyResponseProposedJourneyStopsItemStopVectorEngineeringInnovationMax = 1;
+
+
+
+export const PreviewReplanJourneyResponse = zod.object({
+  "proposedJourney": zod.object({
+  "id": zod.string(),
+  "mode": zod.enum(['solo', 'group']),
+  "visitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "effectiveConstraints": zod.object({
+  "stepFreeRequired": zod.boolean(),
+  "reducedWalking": zod.boolean(),
+  "essentialRests": zod.boolean(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']),
+  "timeBudgetMinutes": zod.int()
+}).optional(),
+  "completedHistoryStopIds": zod.array(zod.string()).optional(),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+})).optional(),
+  "avgMemberSatisfaction": zod.number().optional(),
+  "minMemberSatisfaction": zod.number().optional(),
+  "replanPreview": zod.object({
+  "trigger": zod.string(),
+  "summary": zod.string(),
+  "addedStopIds": zod.array(zod.string()),
+  "removedStopIds": zod.array(zod.string()),
+  "preservedCompletedStopIds": zod.array(zod.string()),
+  "activeHardConstraints": zod.array(zod.string()),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+}))
+}).optional(),
+  "entryGate": zod.string(),
+  "availableMinutes": zod.int(),
+  "totalPlannedMinutes": zod.int(),
+  "previousVisits": zod.int(),
+  "accessibility": zod.object({
+  "wheelchairFriendly": zod.boolean(),
+  "avoidStairs": zod.boolean(),
+  "audioFirst": zod.boolean(),
+  "sensoryFriendly": zod.boolean(),
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
+}),
+  "narrativeThread": zod.object({
+  "title": zod.string(),
+  "centralQuestion": zod.string(),
+  "summary": zod.string()
+}),
+  "members": zod.array(zod.object({
+  "name": zod.string(),
+  "ageGroup": zod.enum(['child', 'teen', 'adult', 'senior']),
+  "profileId": zod.string().nullish(),
+  "vector": zod.object({
+  "monumentality": zod.number().min(previewReplanJourneyResponseProposedJourneyMembersItemVectorMonumentalityMin).max(previewReplanJourneyResponseProposedJourneyMembersItemVectorMonumentalityMax),
+  "artisticDetail": zod.number().min(previewReplanJourneyResponseProposedJourneyMembersItemVectorArtisticDetailMin).max(previewReplanJourneyResponseProposedJourneyMembersItemVectorArtisticDetailMax),
+  "mystery": zod.number().min(previewReplanJourneyResponseProposedJourneyMembersItemVectorMysteryMin).max(previewReplanJourneyResponseProposedJourneyMembersItemVectorMysteryMax),
+  "humanStories": zod.number().min(previewReplanJourneyResponseProposedJourneyMembersItemVectorHumanStoriesMin).max(previewReplanJourneyResponseProposedJourneyMembersItemVectorHumanStoriesMax),
+  "powerRoyalty": zod.number().min(previewReplanJourneyResponseProposedJourneyMembersItemVectorPowerRoyaltyMin).max(previewReplanJourneyResponseProposedJourneyMembersItemVectorPowerRoyaltyMax),
+  "engineeringInnovation": zod.number().min(previewReplanJourneyResponseProposedJourneyMembersItemVectorEngineeringInnovationMin).max(previewReplanJourneyResponseProposedJourneyMembersItemVectorEngineeringInnovationMax)
+}),
+  "title": zod.string(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredVisitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "accessibility": zod.object({
+  "wheelchairFriendly": zod.boolean(),
+  "avoidStairs": zod.boolean(),
+  "audioFirst": zod.boolean(),
+  "sensoryFriendly": zod.boolean(),
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
+}).optional()
+})),
+  "initialVector": zod.object({
+  "monumentality": zod.number().min(previewReplanJourneyResponseProposedJourneyInitialVectorMonumentalityMin).max(previewReplanJourneyResponseProposedJourneyInitialVectorMonumentalityMax),
+  "artisticDetail": zod.number().min(previewReplanJourneyResponseProposedJourneyInitialVectorArtisticDetailMin).max(previewReplanJourneyResponseProposedJourneyInitialVectorArtisticDetailMax),
+  "mystery": zod.number().min(previewReplanJourneyResponseProposedJourneyInitialVectorMysteryMin).max(previewReplanJourneyResponseProposedJourneyInitialVectorMysteryMax),
+  "humanStories": zod.number().min(previewReplanJourneyResponseProposedJourneyInitialVectorHumanStoriesMin).max(previewReplanJourneyResponseProposedJourneyInitialVectorHumanStoriesMax),
+  "powerRoyalty": zod.number().min(previewReplanJourneyResponseProposedJourneyInitialVectorPowerRoyaltyMin).max(previewReplanJourneyResponseProposedJourneyInitialVectorPowerRoyaltyMax),
+  "engineeringInnovation": zod.number().min(previewReplanJourneyResponseProposedJourneyInitialVectorEngineeringInnovationMin).max(previewReplanJourneyResponseProposedJourneyInitialVectorEngineeringInnovationMax)
+}),
+  "evolvedVector": zod.object({
+  "monumentality": zod.number().min(previewReplanJourneyResponseProposedJourneyEvolvedVectorMonumentalityMin).max(previewReplanJourneyResponseProposedJourneyEvolvedVectorMonumentalityMax),
+  "artisticDetail": zod.number().min(previewReplanJourneyResponseProposedJourneyEvolvedVectorArtisticDetailMin).max(previewReplanJourneyResponseProposedJourneyEvolvedVectorArtisticDetailMax),
+  "mystery": zod.number().min(previewReplanJourneyResponseProposedJourneyEvolvedVectorMysteryMin).max(previewReplanJourneyResponseProposedJourneyEvolvedVectorMysteryMax),
+  "humanStories": zod.number().min(previewReplanJourneyResponseProposedJourneyEvolvedVectorHumanStoriesMin).max(previewReplanJourneyResponseProposedJourneyEvolvedVectorHumanStoriesMax),
+  "powerRoyalty": zod.number().min(previewReplanJourneyResponseProposedJourneyEvolvedVectorPowerRoyaltyMin).max(previewReplanJourneyResponseProposedJourneyEvolvedVectorPowerRoyaltyMax),
+  "engineeringInnovation": zod.number().min(previewReplanJourneyResponseProposedJourneyEvolvedVectorEngineeringInnovationMin).max(previewReplanJourneyResponseProposedJourneyEvolvedVectorEngineeringInnovationMax)
+}),
+  "stops": zod.array(zod.object({
+  "stopId": zod.string(),
+  "order": zod.int(),
+  "role": zod.enum(['signature', 'match', 'hidden_gem', 'crossroads', 'your_moment', 'shared_discovery', 'break']),
+  "assignedToMember": zod.string().nullish(),
+  "whyRecommended": zod.string(),
+  "walkingMinutesFromPrev": zod.int(),
+  "estimatedMinutes": zod.int(),
+  "status": zod.enum(['upcoming', 'current', 'completed', 'skipped']),
+  "fascinated": zod.boolean(),
+  "deepDiveOpened": zod.boolean(),
+  "lookUpDone": zod.boolean(),
+  "stop": zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "arabicName": zod.string(),
+  "zone": zod.string(),
+  "floorId": zod.enum(['L1', 'L2']),
+  "floorLevel": zod.string(),
+  "category": zod.enum(['gallery', 'monument', 'immersive', 'family', 'dining', 'garden', 'architecture']),
+  "isSignature": zod.boolean(),
+  "isHiddenGem": zod.boolean(),
+  "estimatedMinutes": zod.int(),
+  "mapX": zod.number(),
+  "mapY": zod.number(),
+  "imageUrl": zod.string(),
+  "imageAlt": zod.string(),
+  "shortDescription": zod.string(),
+  "childFriendlyStory": zod.string(),
+  "accessibility": zod.object({
+  "wheelchairFriendly": zod.boolean(),
+  "stepFree": zod.boolean(),
+  "seatingAvailable": zod.boolean(),
+  "quietZone": zod.boolean(),
+  "audioAvailable": zod.boolean()
+}),
+  "vector": zod.object({
+  "monumentality": zod.number().min(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorMonumentalityMin).max(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorMonumentalityMax),
+  "artisticDetail": zod.number().min(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorArtisticDetailMin).max(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorArtisticDetailMax),
+  "mystery": zod.number().min(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorMysteryMin).max(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorMysteryMax),
+  "humanStories": zod.number().min(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorHumanStoriesMin).max(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorHumanStoriesMax),
+  "powerRoyalty": zod.number().min(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorPowerRoyaltyMin).max(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorPowerRoyaltyMax),
+  "engineeringInnovation": zod.number().min(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorEngineeringInnovationMin).max(previewReplanJourneyResponseProposedJourneyStopsItemStopVectorEngineeringInnovationMax)
+}),
+  "lenses": zod.array(zod.object({
+  "dimension": zod.enum(['monumentality', 'artisticDetail', 'mystery', 'humanStories', 'powerRoyalty', 'engineeringInnovation']),
+  "angleTitle": zod.string(),
+  "story": zod.string(),
+  "deepDive": zod.string(),
+  "audioScript": zod.string()
+})),
+  "lookUp": zod.object({
+  "soloQuestion": zod.string(),
+  "groupQuestion": zod.string(),
+  "visualDetailHint": zod.string()
+}),
+  "wayfindingLandmark": zod.string(),
+  "simulatedCrowdLevel": zod.enum(['low', 'moderate', 'busy']),
+  "dataStatus": zod.enum(['verified_zone', 'demonstration_content']),
+  "contentLevels": zod.object({
+  "quick_story": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "estimatedReadSeconds": zod.int()
+}),
+  "explore": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "keyTakeaway": zod.string()
+}),
+  "deep_dive": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "scholarlyContext": zod.string()
+}),
+  "young_explorer": zod.object({
+  "title": zod.string(),
+  "story": zod.string(),
+  "observationActivity": zod.string(),
+  "safetyNote": zod.string()
+}),
+  "accessible_alternative": zod.object({
+  "title": zod.string(),
+  "audioDescription": zod.string(),
+  "sensoryNotes": zod.string(),
+  "seatedViewingTip": zod.string(),
+  "plainLanguageSummary": zod.string()
+})
+}).optional(),
+  "verification": zod.object({
+  "accessibilityVerified": zod.boolean(),
+  "stepFreeVerified": zod.boolean(),
+  "elevatorLocationVerified": zod.boolean(),
+  "seatingVerified": zod.boolean(),
+  "restroomProximityVerified": zod.boolean(),
+  "photographyPolicy": zod.enum(['allowed_no_flash', 'restricted', 'unverified_check_onsite']),
+  "photographyVerified": zod.boolean(),
+  "verificationNote": zod.string()
+}).optional(),
+  "restAndFatigue": zod.object({
+  "isRestStop": zod.boolean(),
+  "physicalExertion": zod.enum(['low', 'moderate', 'high']),
+  "sensoryIntensity": zod.enum(['calm', 'moderate', 'intense']),
+  "walkingMetersEstimate": zod.int()
+}).optional(),
+  "thematicTags": zod.array(zod.string()).optional(),
+  "recommendedVisitModes": zod.array(zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony'])).optional()
+}),
+  "memberPerspectives": zod.array(zod.object({
+  "memberName": zod.string(),
+  "dimension": zod.enum(['monumentality', 'artisticDetail', 'mystery', 'humanStories', 'powerRoyalty', 'engineeringInnovation']),
+  "angleTitle": zod.string(),
+  "story": zod.string(),
+  "deepDive": zod.string(),
+  "audioScript": zod.string(),
+  "contentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "observationActivity": zod.string().nullish(),
+  "accessibleNote": zod.string().nullish()
+})),
+  "directionsFromPrev": zod.object({
+  "summary": zod.string(),
+  "steps": zod.array(zod.string()),
+  "floorChange": zod.string().nullable(),
+  "accessibleRouteNote": zod.string(),
+  "signageCue": zod.string()
+}),
+  "utilityBreakdown": zod.object({
+  "totalUtility": zod.number(),
+  "dnaAffinity": zod.number(),
+  "visitModeRelevance": zod.number(),
+  "curatorialSignificance": zod.number(),
+  "discoveryValue": zod.number(),
+  "groupFairness": zod.number(),
+  "travelFatigueCost": zod.number()
+}).optional()
+})),
+  "discoveryBalance": zod.object({
+  "matchCount": zod.int(),
+  "signatureCount": zod.int(),
+  "hiddenGemCount": zod.int(),
+  "breakCount": zod.int()
+}),
+  "fairnessScores": zod.array(zod.object({
+  "memberName": zod.string(),
+  "satisfactionScore": zod.number(),
+  "dedicatedMoments": zod.int(),
+  "crossroadsMatches": zod.int()
+})),
+  "fairnessHarmonyIndex": zod.number(),
+  "replanCount": zod.int(),
+  "lastReplanReason": zod.string().nullable(),
+  "createdAt": zod.string()
+}),
+  "preview": zod.object({
+  "trigger": zod.string(),
+  "summary": zod.string(),
+  "addedStopIds": zod.array(zod.string()),
+  "removedStopIds": zod.array(zod.string()),
+  "preservedCompletedStopIds": zod.array(zod.string()),
+  "activeHardConstraints": zod.array(zod.string()),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+}))
+})
 })
 
 
@@ -1258,6 +2305,52 @@ export const InteractWithStopResponse = zod.object({
   "journey": zod.object({
   "id": zod.string(),
   "mode": zod.enum(['solo', 'group']),
+  "visitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "effectiveConstraints": zod.object({
+  "stepFreeRequired": zod.boolean(),
+  "reducedWalking": zod.boolean(),
+  "essentialRests": zod.boolean(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']),
+  "timeBudgetMinutes": zod.int()
+}).optional(),
+  "completedHistoryStopIds": zod.array(zod.string()).optional(),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+})).optional(),
+  "avgMemberSatisfaction": zod.number().optional(),
+  "minMemberSatisfaction": zod.number().optional(),
+  "replanPreview": zod.object({
+  "trigger": zod.string(),
+  "summary": zod.string(),
+  "addedStopIds": zod.array(zod.string()),
+  "removedStopIds": zod.array(zod.string()),
+  "preservedCompletedStopIds": zod.array(zod.string()),
+  "activeHardConstraints": zod.array(zod.string()),
+  "feasibilityNotices": zod.array(zod.object({
+  "code": zod.string(),
+  "severity": zod.enum(['info', 'warning', 'constraint_conflict']),
+  "message": zod.string(),
+  "practicalAlternative": zod.string()
+}))
+}).optional(),
   "entryGate": zod.string(),
   "availableMinutes": zod.int(),
   "totalPlannedMinutes": zod.int(),
@@ -1267,7 +2360,19 @@ export const InteractWithStopResponse = zod.object({
   "avoidStairs": zod.boolean(),
   "audioFirst": zod.boolean(),
   "sensoryFriendly": zod.boolean(),
-  "childFriendly": zod.boolean()
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
 }),
   "narrativeThread": zod.object({
   "title": zod.string(),
@@ -1286,7 +2391,43 @@ export const InteractWithStopResponse = zod.object({
   "powerRoyalty": zod.number().min(interactWithStopResponseJourneyMembersItemVectorPowerRoyaltyMin).max(interactWithStopResponseJourneyMembersItemVectorPowerRoyaltyMax),
   "engineeringInnovation": zod.number().min(interactWithStopResponseJourneyMembersItemVectorEngineeringInnovationMin).max(interactWithStopResponseJourneyMembersItemVectorEngineeringInnovationMax)
 }),
-  "title": zod.string()
+  "title": zod.string(),
+  "visitorContext": zod.object({
+  "origin": zod.enum(['local_egyptian', 'international', 'diaspora', 'unspecified']).optional(),
+  "familiarity": zod.enum(['first_time', 'some_familiarity', 'returning', 'specialist']).optional(),
+  "companionType": zod.enum(['solo', 'couple', 'family_with_kids', 'multigenerational', 'friends', 'school_or_study_group', 'tour_group']).optional(),
+  "ageBand": zod.enum(['child', 'teen', 'adult', 'senior', 'mixed']).optional(),
+  "language": zod.string().optional(),
+  "interestTags": zod.array(zod.string()).optional(),
+  "educationFocus": zod.boolean().optional(),
+  "photographyInterest": zod.boolean().optional(),
+  "withChildren": zod.boolean().optional(),
+  "withSeniors": zod.boolean().optional(),
+  "isReturningVisitor": zod.boolean().optional()
+}).optional(),
+  "preferredVisitMode": zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony']).optional(),
+  "preferredContentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "accessibility": zod.object({
+  "wheelchairFriendly": zod.boolean(),
+  "avoidStairs": zod.boolean(),
+  "audioFirst": zod.boolean(),
+  "sensoryFriendly": zod.boolean(),
+  "childFriendly": zod.boolean(),
+  "stepFreeRequired": zod.boolean().optional(),
+  "reducedWalking": zod.boolean().optional(),
+  "frequentRests": zod.boolean().optional(),
+  "essentialRests": zod.boolean().optional(),
+  "walkingPace": zod.enum(['gentle', 'moderate', 'brisk']).optional(),
+  "restPreference": zod.enum(['minimal', 'regular', 'frequent', 'essential']).optional(),
+  "largeText": zod.boolean().optional(),
+  "highContrast": zod.boolean().optional(),
+  "reducedMotion": zod.boolean().optional(),
+  "lowStimulation": zod.boolean().optional(),
+  "visualImpairmentSupport": zod.boolean().optional(),
+  "hearingImpairmentSupport": zod.boolean().optional()
+}).optional()
 })),
   "initialVector": zod.object({
   "monumentality": zod.number().min(interactWithStopResponseJourneyInitialVectorMonumentalityMin).max(interactWithStopResponseJourneyInitialVectorMonumentalityMax),
@@ -1321,6 +2462,7 @@ export const InteractWithStopResponse = zod.object({
   "name": zod.string(),
   "arabicName": zod.string(),
   "zone": zod.string(),
+  "floorId": zod.enum(['L1', 'L2']),
   "floorLevel": zod.string(),
   "category": zod.enum(['gallery', 'monument', 'immersive', 'family', 'dining', 'garden', 'architecture']),
   "isSignature": zod.boolean(),
@@ -1361,7 +2503,55 @@ export const InteractWithStopResponse = zod.object({
 }),
   "wayfindingLandmark": zod.string(),
   "simulatedCrowdLevel": zod.enum(['low', 'moderate', 'busy']),
-  "dataStatus": zod.enum(['verified_zone', 'demonstration_content'])
+  "dataStatus": zod.enum(['verified_zone', 'demonstration_content']),
+  "contentLevels": zod.object({
+  "quick_story": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "estimatedReadSeconds": zod.int()
+}),
+  "explore": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "keyTakeaway": zod.string()
+}),
+  "deep_dive": zod.object({
+  "title": zod.string(),
+  "body": zod.string(),
+  "scholarlyContext": zod.string()
+}),
+  "young_explorer": zod.object({
+  "title": zod.string(),
+  "story": zod.string(),
+  "observationActivity": zod.string(),
+  "safetyNote": zod.string()
+}),
+  "accessible_alternative": zod.object({
+  "title": zod.string(),
+  "audioDescription": zod.string(),
+  "sensoryNotes": zod.string(),
+  "seatedViewingTip": zod.string(),
+  "plainLanguageSummary": zod.string()
+})
+}).optional(),
+  "verification": zod.object({
+  "accessibilityVerified": zod.boolean(),
+  "stepFreeVerified": zod.boolean(),
+  "elevatorLocationVerified": zod.boolean(),
+  "seatingVerified": zod.boolean(),
+  "restroomProximityVerified": zod.boolean(),
+  "photographyPolicy": zod.enum(['allowed_no_flash', 'restricted', 'unverified_check_onsite']),
+  "photographyVerified": zod.boolean(),
+  "verificationNote": zod.string()
+}).optional(),
+  "restAndFatigue": zod.object({
+  "isRestStop": zod.boolean(),
+  "physicalExertion": zod.enum(['low', 'moderate', 'high']),
+  "sensoryIntensity": zod.enum(['calm', 'moderate', 'intense']),
+  "walkingMetersEstimate": zod.int()
+}).optional(),
+  "thematicTags": zod.array(zod.string()).optional(),
+  "recommendedVisitModes": zod.array(zod.enum(['first_time_highlights', 'quick_express', 'deep_cultural', 'family_kids', 'senior_comfort', 'academic_study', 'photography_architecture', 'hidden_gems', 'returning_visitor', 'quiet_mindful', 'social_group_harmony'])).optional()
 }),
   "memberPerspectives": zod.array(zod.object({
   "memberName": zod.string(),
@@ -1369,7 +2559,10 @@ export const InteractWithStopResponse = zod.object({
   "angleTitle": zod.string(),
   "story": zod.string(),
   "deepDive": zod.string(),
-  "audioScript": zod.string()
+  "audioScript": zod.string(),
+  "contentDepth": zod.enum(['quick_story', 'explore', 'deep_dive', 'young_explorer', 'accessible_alternative']).optional(),
+  "observationActivity": zod.string().nullish(),
+  "accessibleNote": zod.string().nullish()
 })),
   "directionsFromPrev": zod.object({
   "summary": zod.string(),
@@ -1377,7 +2570,16 @@ export const InteractWithStopResponse = zod.object({
   "floorChange": zod.string().nullable(),
   "accessibleRouteNote": zod.string(),
   "signageCue": zod.string()
-})
+}),
+  "utilityBreakdown": zod.object({
+  "totalUtility": zod.number(),
+  "dnaAffinity": zod.number(),
+  "visitModeRelevance": zod.number(),
+  "curatorialSignificance": zod.number(),
+  "discoveryValue": zod.number(),
+  "groupFairness": zod.number(),
+  "travelFatigueCost": zod.number()
+}).optional()
 })),
   "discoveryBalance": zod.object({
   "matchCount": zod.int(),

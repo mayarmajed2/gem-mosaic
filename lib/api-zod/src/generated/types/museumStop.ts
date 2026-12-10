@@ -10,14 +10,20 @@ import type { LookUpPrompt } from './lookUpPrompt';
 import type { MuseumStopAccessibility } from './museumStopAccessibility';
 import type { MuseumStopCategory } from './museumStopCategory';
 import type { MuseumStopDataStatus } from './museumStopDataStatus';
+import type { MuseumStopFloorId } from './museumStopFloorId';
 import type { MuseumStopSimulatedCrowdLevel } from './museumStopSimulatedCrowdLevel';
 import type { PerspectiveLens } from './perspectiveLens';
+import type { StopContentLevels } from './stopContentLevels';
+import type { StopRestAndFatigueMetadata } from './stopRestAndFatigueMetadata';
+import type { StopVerificationMetadata } from './stopVerificationMetadata';
+import type { VisitMode } from './visitMode';
 
 export interface MuseumStop {
   id: string;
   name: string;
   arabicName: string;
   zone: string;
+  floorId: MuseumStopFloorId;
   floorLevel: string;
   category: MuseumStopCategory;
   isSignature: boolean;
@@ -36,4 +42,9 @@ export interface MuseumStop {
   wayfindingLandmark: string;
   simulatedCrowdLevel: MuseumStopSimulatedCrowdLevel;
   dataStatus: MuseumStopDataStatus;
+  contentLevels?: StopContentLevels;
+  verification?: StopVerificationMetadata;
+  restAndFatigue?: StopRestAndFatigueMetadata;
+  thematicTags?: string[];
+  recommendedVisitModes?: VisitMode[];
 }

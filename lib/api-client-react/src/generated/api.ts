@@ -38,6 +38,7 @@ import type {
   JourneyReplanInput,
   MosaicKeepsake,
   MuseumStop,
+  ReplanPreviewResponse,
   SourceRegistryEntry,
   StopInteractionInput,
   StopInteractionResponse
@@ -934,7 +935,7 @@ export const getReplanJourneyUrl = (id: string,) => {
 }
 
 /**
- * @summary Dynamically replan remaining stops in a journey
+ * @summary Dynamically replan remaining stops in a journey (supports optional preview mode)
  */
 export const replanJourney = async (id: string,
     journeyReplanInput: JourneyReplanInput, options?: Parameters<typeof customFetch>[1]): Promise<Journey> => {
@@ -986,7 +987,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReplanJourneyMutationError = ErrorType<ErrorResponse>
     export type ReplanJourneyMutationVariables = {id: string;data: BodyType<JourneyReplanInput>}
 
-    /** @summary Dynamically replan remaining stops in a journey */
+    /** @summary Dynamically replan remaining stops in a journey (supports optional preview mode) */
 export const useReplanJourney = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replanJourney>>, TError,ReplanJourneyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -996,6 +997,79 @@ export const useReplanJourney = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getReplanJourneyMutationOptions(options), queryClient);
+    }
+
+export const getPreviewReplanJourneyUrl = (id: string,) => {
+
+
+
+
+  return `/api/journeys/${id}/replan/preview`
+}
+
+/**
+ * @summary Preview a proposed dynamic replan with change explanations without persisting
+ */
+export const previewReplanJourney = async (id: string,
+    journeyReplanInput: JourneyReplanInput, options?: Parameters<typeof customFetch>[1]): Promise<ReplanPreviewResponse> => {
+
+  return customFetch<ReplanPreviewResponse>(getPreviewReplanJourneyUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(journeyReplanInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewReplanJourneyMutationKey = () => ['previewReplanJourney'] as const;
+
+export const getPreviewReplanJourneyMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewReplanJourney>>, TError,PreviewReplanJourneyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewReplanJourney>>, TError,PreviewReplanJourneyMutationVariables, TContext> => {
+
+const mutationKey = getPreviewReplanJourneyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewReplanJourney>>, PreviewReplanJourneyMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  previewReplanJourney(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewReplanJourneyMutationResult = NonNullable<Awaited<ReturnType<typeof previewReplanJourney>>>
+    export type PreviewReplanJourneyMutationBody = BodyType<JourneyReplanInput>
+    export type PreviewReplanJourneyMutationError = ErrorType<ErrorResponse>
+    export type PreviewReplanJourneyMutationVariables = {id: string;data: BodyType<JourneyReplanInput>}
+
+    /** @summary Preview a proposed dynamic replan with change explanations without persisting */
+export const usePreviewReplanJourney = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewReplanJourney>>, TError,PreviewReplanJourneyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewReplanJourney>>,
+        TError,
+        PreviewReplanJourneyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewReplanJourneyMutationOptions(options), queryClient);
     }
 
 export const getInteractWithStopUrl = (id: string,

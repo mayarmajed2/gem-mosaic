@@ -4,26 +4,33 @@ import {
   Navigation, ArrowUp, CornerUpRight, CornerUpLeft, ArrowUpRight, ArrowDownRight, Flag,
   Play, Pause, X, Eye, Search, Compass, Crosshair, Maximize2, MapPin, Accessibility,
   ChevronUp, ChevronDown, Plus, Sparkles, Info, Layers, Footprints, Map as MapIcon, Box,
+  Volume2, VolumeX, ShieldAlert, Activity, Camera, Baby, GraduationCap, ShieldCheck, WifiOff,
 } from 'lucide-react';
 import type { Journey, JourneyStop } from '@workspace/api-client-react';
 import { dimLabel } from '@/lib/gem';
+import { loadVisitorHistory } from '@/lib/returning-visitor';
 import { useI18n } from '@/lib/i18n';
+import { useComfort } from '@/lib/comfort';
 import { cn } from '@/lib/utils';
 import {
   ASSET_BY_STOP,
   ASSET_REGISTRY_3D,
   NODE_MAP,
+  NODE_TRAFFIC,
   SPATIAL_EDGES,
   SPATIAL_NODES,
   computeArtifactDnaMatch,
+  computeEmergencySafeRoute,
   computeSpatialRoute,
+  formatManeuverInstruction,
   nodeIdForStop,
   sampleRoute3D,
+  type EmergencyTargetKind,
   type FloorFilter,
   type ManeuverType,
   type PlaceCategory,
 } from '@/lib/museumGraph3D';
-import { GemScene3D, type CameraCommand } from '@/components/gem-scene-3d';
+import { GemScene3D, STOP_PHOTO_MAP, type CameraCommand } from '@/components/gem-scene-3d';
 
 type MapViewMode = '3d' | 'walk' | '2d';
 
@@ -47,6 +54,7 @@ interface IndoorMapProps {
   onOpen: (stopId: string) => void;
   onAddStop?: (stopId: string) => void;
   autoStartNav?: boolean;
+  isOffline?: boolean;
 }
 
 export function IndoorMap({
@@ -56,9 +64,16 @@ export function IndoorMap({
   onOpen,
   onAddStop,
   autoStartNav = false,
+  isOffline,
 }: IndoorMapProps) {
-  const { lang } = useI18n();
+  const { lang, t, meta: langMeta } = useI18n();
+  const { prefs } = useComfort();
   const isAr = lang === 'ar';
+  const offlineMode = isOffline ?? (typeof navigator !== 'undefined' && !navigator.onLine);
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined';
 
   const currentStop = stops.find((s) => s.status === 'current') ?? stops[0] ?? null;
   const currentIdx = Math.max(0, stops.findIndex((s) => s.stopId === currentStop?.stopId));
@@ -81,16 +96,43 @@ export function IndoorMap({
   const [confirmedLocation, setConfirmedLocation] = useState(false);
   const [showConfirmPicker, setShowConfirmPicker] = useState(false);
 
-  // Accessibility step-free routing (defaults to journey's accessibility profile)
-  const [stepFreeOnly, setStepFreeOnly] = useState<boolean>(
-    Boolean(journey?.accessibility?.wheelchairFriendly || journey?.accessibility?.avoidStairs)
+  // Accessibility step-free routing (defaults to journey's accessibility profile or comfort prefs)
+  const journeyRequiresStepFree = Boolean(
+    journey?.accessibility?.wheelchairFriendly ||
+      journey?.accessibility?.avoidStairs ||
+      journey?.accessibility?.stepFreeRequired ||
+      prefs.wheelchairFriendly ||
+      prefs.stepFreeRequired ||
+      prefs.avoidStairs
   );
+  const [stepFreeOnly, setStepFreeOnly] = useState<boolean>(journeyRequiresStepFree);
 
-  // Search, Filter & Selected 3D Artifact Info Sheet
+  useEffect(() => {
+    setStepFreeOnly(journeyRequiresStepFree);
+  }, [journeyRequiresStepFree]);
+
+  // Hands-free voice guidance (auto-enabled when journey's audioFirst preference is set)
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(
+    Boolean(journey?.accessibility?.audioFirst)
+  );
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const userToggledVoiceRef = useRef(false);
+  const lastSpokenKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!userToggledVoiceRef.current) {
+      setVoiceEnabled(Boolean(journey?.accessibility?.audioFirst));
+    }
+  }, [journey?.accessibility?.audioFirst]);
+
+  // Search, Filter, Smart-City Traffic & Emergency Safe-Exit Protocol
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<PlaceCategory | 'all'>('all');
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
   const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
+  const [showTraffic, setShowTraffic] = useState(false);
+  const [emergencyMode, setEmergencyMode] = useState<EmergencyTargetKind | null>(null);
+  const [showEmergencyMenu, setShowEmergencyMenu] = useState(false);
 
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef<number | null>(null);
@@ -98,6 +140,7 @@ export function IndoorMap({
   // Sync autoStartNav from LiveCompanionCard
   useEffect(() => {
     if (autoStartNav) {
+      setEmergencyMode(null);
       setOriginNodeId(prevStop ? nodeIdForStop(prevStop) : 'gate-entry');
       setDestNodeId(nodeIdForStop(currentStop));
       setViewMode(webglFailed ? '2d' : '3d');
@@ -107,15 +150,27 @@ export function IndoorMap({
     }
   }, [autoStartNav, currentStop, prevStop, webglFailed]);
 
-  // Compute real multi-floor Dijkstra spatial route
+  // Compute real multi-floor Dijkstra spatial route (or Emergency Safe-Exit override)
   const route = useMemo(
     () =>
-      computeSpatialRoute(originNodeId, destNodeId, {
-        avoidStairs: stepFreeOnly,
-        wheelchairFriendly: stepFreeOnly,
-      }),
-    [originNodeId, destNodeId, stepFreeOnly]
+      emergencyMode
+        ? computeEmergencySafeRoute(originNodeId, emergencyMode, { avoidStairs: true })
+        : computeSpatialRoute(originNodeId, destNodeId, {
+            avoidStairs: stepFreeOnly,
+            wheelchairFriendly: stepFreeOnly,
+          }),
+    [originNodeId, destNodeId, stepFreeOnly, emergencyMode]
   );
+
+  const triggerEmergency = (kind: EmergencyTargetKind) => {
+    setEmergencyMode(kind);
+    setShowEmergencyMenu(false);
+    setNavigating(true);
+    setSimPlaying(true);
+    setProgress(0);
+    setSelectedStopId(null);
+    triggerCamera('fitRoute');
+  };
 
   // Continuous Jury Simulation animation (clearly labeled as simulation)
   useEffect(() => {
@@ -150,9 +205,86 @@ export function IndoorMap({
 
   // Current active maneuver based on simulation/visitor progress
   const activeManeuver = useMemo(() => {
-    const found = route.maneuvers.find((m) => progress >= m.progressStart && progress <= m.progressEnd);
+    if (route.maneuvers.length === 0) return undefined;
+    const arrive = route.maneuvers[route.maneuvers.length - 1];
+    if (arrive && progress >= arrive.progressStart) return arrive;
+    const found = route.maneuvers.find((m) => progress >= m.progressStart && progress < m.progressEnd);
     return found ?? route.maneuvers[0];
   }, [route.maneuvers, progress]);
+
+  const activeManeuverText = useMemo(
+    () => (activeManeuver ? formatManeuverInstruction(activeManeuver, isAr, t) : ''),
+    [activeManeuver, isAr, t]
+  );
+
+  // Announce each turn-by-turn maneuver via Web Speech API in the active language
+  useEffect(() => {
+    if (!speechSupported) return;
+    const synth = window.speechSynthesis;
+
+    if (!navigating || !voiceEnabled || !activeManeuver || !activeManeuverText) {
+      synth.cancel();
+      setIsSpeaking(false);
+      lastSpokenKeyRef.current = null;
+      return;
+    }
+
+    const maneuverKey = `${originNodeId}->${destNodeId}:${stepFreeOnly ? 'sf' : 'std'}:${activeManeuver.id}:${lang}`;
+    if (lastSpokenKeyRef.current === maneuverKey) return;
+    lastSpokenKeyRef.current = maneuverKey;
+
+    try {
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(activeManeuverText);
+      utterance.lang = langMeta.speechLang;
+      utterance.rate = 0.98;
+      const voices = synth.getVoices?.() ?? [];
+      const exactVoice =
+        voices.find((v) => v.lang.toLowerCase() === langMeta.speechLang.toLowerCase()) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+      if (exactVoice) utterance.voice = exactVoice;
+      utterance.onstart = () => setIsSpeaking(true);
+      utterance.onend = () => setIsSpeaking(false);
+      utterance.onerror = () => setIsSpeaking(false);
+      synth.speak(utterance);
+    } catch {
+      setIsSpeaking(false);
+    }
+  }, [
+    speechSupported,
+    navigating,
+    voiceEnabled,
+    activeManeuver,
+    activeManeuverText,
+    originNodeId,
+    destNodeId,
+    stepFreeOnly,
+    lang,
+    langMeta.speechLang,
+  ]);
+
+  // Cancel any active speech synthesis when unmounting
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const toggleVoiceGuidance = () => {
+    if (!speechSupported) return;
+    userToggledVoiceRef.current = true;
+    setVoiceEnabled((prev) => {
+      const next = !prev;
+      if (!next) {
+        window.speechSynthesis.cancel();
+        setIsSpeaking(false);
+        lastSpokenKeyRef.current = null;
+      }
+      return next;
+    });
+  };
 
   const remainingMeters = Math.max(0, Math.round(route.totalMeters * (1 - progress)));
   const remainingMinutes = Math.max(remainingMeters > 0 ? 1 : 0, Math.round(remainingMeters / (stepFreeOnly ? 38 : 48)));
@@ -176,6 +308,48 @@ export function IndoorMap({
   }, [searchQuery, activeCategory]);
 
   const journeyStopIds = useMemo(() => stops.map((s) => s.stopId), [stops]);
+  const completedHistorySet = useMemo(() => {
+    const local = loadVisitorHistory()?.completedStopIds ?? [];
+    const fromJourney = journey?.completedHistoryStopIds ?? [];
+    const doneNow = stops.filter((s) => s.status === 'completed').map((s) => s.stopId);
+    return new Set([...local, ...fromJourney, ...doneNow]);
+  }, [journey?.completedHistoryStopIds, stops]);
+
+  const destJourneyStop = useMemo(
+    () => (destNode?.stopId ? stops.find((s) => s.stopId === destNode.stopId) ?? null : currentStop),
+    [destNode?.stopId, stops, currentStop],
+  );
+
+  const unfamiliarNearbyAssets = useMemo(
+    () =>
+      ASSET_REGISTRY_3D.filter(
+        (a) =>
+          !completedHistorySet.has(a.stopId) &&
+          a.stopId !== destNode?.stopId &&
+          a.stopId !== currentStop?.stopId,
+      ).slice(0, 3),
+    [completedHistorySet, destNode?.stopId, currentStop?.stopId],
+  );
+
+  const isReturningContext = Boolean(
+    journey?.visitMode === 'returning_visitor' ||
+      journey?.visitMode === 'hidden_gems' ||
+      (journey?.previousVisits ?? 0) > 0 ||
+      journey?.visitorContext?.isReturningVisitor,
+  );
+  const isFamilyContext = Boolean(
+    journey?.visitMode === 'family_kids' ||
+      journey?.accessibility?.childFriendly ||
+      journey?.visitorContext?.withChildren ||
+      prefs.childFriendly,
+  );
+  const isPhotoContext = journey?.visitMode === 'photography_architecture';
+  const isResearchContext = Boolean(
+    journey?.visitMode === 'academic_study' ||
+      journey?.visitMode === 'deep_cultural' ||
+      journey?.preferredContentDepth === 'deep_dive',
+  );
+
   const selectedAsset = selectedStopId ? ASSET_BY_STOP.get(selectedStopId) ?? null : null;
   const selectedJourneyStop = selectedStopId ? stops.find((s) => s.stopId === selectedStopId) ?? null : null;
   const selectedDnaMatch = selectedAsset
@@ -219,6 +393,8 @@ export function IndoorMap({
             journeyStopIds={journeyStopIds}
             dnaVector={journey?.evolvedVector}
             cameraCommand={cameraCommand}
+            isEmergencyRoute={Boolean(emergencyMode)}
+            showTraffic={showTraffic}
             onSelectArtifact={(sid) => setSelectedStopId(sid)}
             onWebGLError={() => {
               setWebglFailed(true);
@@ -232,55 +408,93 @@ export function IndoorMap({
             selectedStopId={selectedStopId}
             journeyStopIds={journeyStopIds}
             visitorPos={sampled2D.pos}
+            isEmergencyRoute={Boolean(emergencyMode)}
+            showTraffic={showTraffic}
             onSelectArtifact={(sid) => setSelectedStopId(sid)}
           />
         )}
 
-        {/* TOP BAR: Google Maps Turn-by-Turn Banner (when navigating) OR Search + Filters (when browsing) */}
+        {/* TOP BAR: Google Maps Turn-by-Turn Banner (or Emergency Safe-Exit Protocol) OR Search + Filters */}
         <div className="absolute top-3 left-3 right-3 sm:right-44 z-20 pointer-events-none flex flex-col gap-1.5 max-w-md">
           {navigating && activeManeuver ? (
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               data-testid="turn-by-turn-banner"
-              className="pointer-events-auto rounded-2xl bg-[#136f45] text-white shadow-lg px-3.5 py-2.5 flex items-center gap-3"
+              className={cn(
+                'pointer-events-auto rounded-2xl text-white shadow-lg px-3.5 py-2.5 flex items-center gap-3',
+                emergencyMode ? 'bg-red-600 ring-2 ring-red-300' : 'bg-[#136f45]'
+              )}
             >
               <span className="h-10 w-10 rounded-xl bg-white/15 grid place-items-center shrink-0">
-                <ManeuverIcon type={activeManeuver.type} className="h-5 w-5" />
+                {emergencyMode ? <ShieldAlert className="h-5 w-5" /> : <ManeuverIcon type={activeManeuver.type} className="h-5 w-5" />}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-[11px] font-mono text-white/80">
-                  <span>{remainingMeters > 0 ? `${remainingMeters} m` : 'Arrived'}</span>
+                <div className="flex items-center gap-2 text-[11px] font-mono text-white/85 flex-wrap">
+                  {emergencyMode && <span className="font-bold uppercase tracking-wider">SAFE EXIT ·</span>}
+                  <span>{remainingMeters > 0 ? `${remainingMeters} m` : t('nav3d.arrived')}</span>
                   <span>·</span>
-                  <span>{activeManeuver.floor === 'L2' ? 'L2 Upper' : 'L1 Ground'}</span>
-                  {stepFreeOnly && (
+                  <span>{activeManeuver.floor === 'L2' ? t('nav3d.level2') : t('nav3d.level1')}</span>
+                  {(stepFreeOnly || emergencyMode) && (
                     <span className="inline-flex items-center gap-0.5 rounded bg-white/20 px-1.5 py-0.5 text-[10px]">
-                      <Accessibility className="h-3 w-3" /> Step-free
+                      <Accessibility className="h-3 w-3" /> {t('nav3d.stepFree')}
                     </span>
                   )}
                 </div>
-                <p className="text-sm font-medium leading-snug line-clamp-2">{activeManeuver.instruction}</p>
+                <p className="text-sm font-medium leading-snug line-clamp-2" data-testid="text-active-maneuver">
+                  {activeManeuverText}
+                </p>
               </div>
-              <button
-                onClick={() => {
-                  setNavigating(false);
-                  setSimPlaying(false);
-                }}
-                aria-label="Exit navigation"
-                className="h-7 w-7 rounded-full bg-white/15 hover:bg-white/25 grid place-items-center shrink-0"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleVoiceGuidance}
+                  disabled={!speechSupported}
+                  aria-label={voiceEnabled ? t('nav3d.muteVoice') : t('nav3d.unmuteVoice')}
+                  aria-pressed={voiceEnabled}
+                  title={
+                    !speechSupported
+                      ? t('nav3d.voiceUnsupported')
+                      : voiceEnabled
+                        ? t('nav3d.muteVoice')
+                        : t('nav3d.unmuteVoice')
+                  }
+                  data-testid="button-toggle-voice-guidance"
+                  className={cn(
+                    'h-8 w-8 rounded-full grid place-items-center shrink-0 transition-colors',
+                    voiceEnabled
+                      ? 'bg-white text-[#136f45] hover:bg-white/90'
+                      : 'bg-white/15 text-white hover:bg-white/25',
+                    isSpeaking && voiceEnabled && 'ring-2 ring-white/60',
+                    !speechSupported && 'opacity-40 cursor-not-allowed'
+                  )}
+                >
+                  {voiceEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmergencyMode(null);
+                    setNavigating(false);
+                    setSimPlaying(false);
+                  }}
+                  aria-label={t('nav3d.exitNav')}
+                  data-testid="button-exit-navigation"
+                  className="h-8 w-8 rounded-full bg-white/15 hover:bg-white/25 grid place-items-center shrink-0"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </motion.div>
           ) : (
-            <div className="pointer-events-auto space-y-2">
+            <div className="pointer-events-auto space-y-1.5">
               {/* Compact Google Maps Search Box */}
               <div className="relative flex items-center rounded-full bg-card/95 backdrop-blur-md shadow-md border border-border/80 px-3.5 py-2">
                 <Search className="h-4 w-4 text-muted-foreground shrink-0" />
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search artifacts, galleries, dining, elevators..."
+                  placeholder="Search monuments, galleries, dining, elevators..."
                   data-testid="input-map-search"
                   className="w-full bg-transparent px-2.5 text-xs sm:text-sm focus:outline-none placeholder:text-muted-foreground"
                 />
@@ -289,32 +503,6 @@ export function IndoorMap({
                     <X className="h-3.5 w-3.5 text-muted-foreground" />
                   </button>
                 )}
-              </div>
-
-              {/* Compact Category Filter Pills */}
-              <div className="flex gap-1.5 overflow-x-auto pb-0.5 pr-12 sm:pr-0">
-                {(
-                  [
-                    { id: 'all', label: 'All' },
-                    { id: 'artifact', label: 'Artifacts' },
-                    { id: 'gallery', label: 'Galleries' },
-                    { id: 'food', label: 'Food' },
-                    { id: 'accessibility', label: 'Accessibility' },
-                  ] as const
-                ).map((cat) => (
-                  <button
-                    key={cat.id}
-                    onClick={() => setActiveCategory(cat.id)}
-                    className={cn(
-                      'rounded-full px-2.5 py-1 text-[11px] font-medium shadow-sm transition-colors backdrop-blur-md',
-                      activeCategory === cat.id
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-card/90 text-foreground border border-border/70 hover:bg-card'
-                    )}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
               </div>
 
               {/* Autocomplete Search Results */}
@@ -350,24 +538,109 @@ export function IndoorMap({
             </div>
           )}
 
-          {/* Compact Simulation / Confirmed Location Status Pill */}
+          {/* Single clean row of utility pills: Simulated Status · Offline · Confirm location · City Traffic · Safe Exit */}
           <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-card/90 backdrop-blur-md border border-border/80 px-2.5 py-1 text-[10px] font-medium shadow-sm">
+            {offlineMode && (
+              <span
+                data-testid="badge-map-offline"
+                className="inline-flex items-center gap-1 rounded-full bg-terracotta/90 text-white border border-terracotta px-2.5 py-1 text-[10px] font-semibold shadow-sm"
+              >
+                <WifiOff className="h-3 w-3" /> {t('mapCtx.offlineMap')}
+              </span>
+            )}
+            <span
+              data-testid="badge-simulated-positioning"
+              className="inline-flex items-center gap-1.5 rounded-full bg-card/90 backdrop-blur-md border border-border/80 px-2.5 py-1 text-[10px] font-medium shadow-sm"
+            >
               <span className={cn('h-2 w-2 rounded-full', confirmedLocation ? 'bg-emerald-500' : 'bg-blue-600')} />
               {confirmedLocation
                 ? `Location confirmed: ${originNode?.name ?? entryGate}`
-                : simPlaying
-                  ? 'Jury Simulation Mode (Simulated walk)'
-                  : `Start: ${originNode?.name ?? entryGate}`}
+                : `${t('mapCtx.simulatedPos')} · ${originNode?.name ?? entryGate}`}
             </span>
             <button
               onClick={() => setShowConfirmPicker((v) => !v)}
               data-testid="button-confirm-location"
               className="inline-flex items-center gap-1 rounded-full bg-card/90 hover:bg-card backdrop-blur-md border border-border/80 px-2.5 py-1 text-[10px] font-medium shadow-sm text-primary"
             >
-              <MapPin className="h-3 w-3" /> Confirm location
+              <MapPin className="h-3 w-3" /> {confirmedLocation ? (originNode?.name.slice(0, 18) ?? 'Confirmed') : 'Confirm location'}
+            </button>
+            <button
+              onClick={() => setShowTraffic((v) => !v)}
+              data-testid="button-toggle-traffic"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full backdrop-blur-md border px-2.5 py-1 text-[10px] font-medium shadow-sm transition-colors',
+                showTraffic
+                  ? 'bg-amber-600 text-white border-amber-700'
+                  : 'bg-card/90 hover:bg-card border-border/80 text-foreground'
+              )}
+            >
+              <Activity className="h-3 w-3" /> {isAr ? 'كثافة الزحام' : 'City Traffic'}
+            </button>
+            <button
+              onClick={() => setShowEmergencyMenu((v) => !v)}
+              data-testid="button-emergency-protocol"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full backdrop-blur-md border px-2.5 py-1 text-[10px] font-semibold shadow-sm transition-colors',
+                emergencyMode
+                  ? 'bg-red-600 text-white border-red-700 animate-pulse'
+                  : 'bg-red-50/95 hover:bg-red-100 border-red-300 text-red-700'
+              )}
+            >
+              <ShieldAlert className="h-3 w-3" /> {isAr ? 'مخرج طوارئ' : 'Safe Exit'}
             </button>
           </div>
+
+          {showTraffic && (
+            <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-full bg-card/95 backdrop-blur-md border border-border/80 px-3 py-1 text-[10px] shadow-sm w-fit">
+              <span className="font-semibold text-muted-foreground">{isAr ? 'تدفق الزوار (محاكاة):' : 'Crowd Flow (Simulated):'}</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-600" /> Low</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-600" /> Moderate</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-red-600" /> High</span>
+            </div>
+          )}
+
+          {showEmergencyMenu && (
+            <div
+              data-testid="panel-emergency-protocol"
+              className="pointer-events-auto rounded-2xl bg-card/98 backdrop-blur-md border-2 border-red-500/70 shadow-xl p-3 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-red-700 inline-flex items-center gap-1.5">
+                  <ShieldAlert className="h-4 w-4" />
+                  {isAr ? 'بروتوكول الطوارئ والمخارج الآمنة (GIS)' : 'Emergency & Crisis GIS Protocol'}
+                </span>
+                <button onClick={() => setShowEmergencyMenu(false)} aria-label="Close"><X className="h-3.5 w-3.5" /></button>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {isAr
+                  ? 'يتجاوز التخصيص فوراً ويحسب أقرب مسار آمن بالمصاعد بعيداً عن المناطق المزدحمة (محاكاة توضيحية).'
+                  : 'Instantly overrides personalization and routes step-free away from high-traffic corridors (simulated GIS demo).'}
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  onClick={() => triggerEmergency('exit')}
+                  data-testid="button-emergency-exit"
+                  className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-2.5 py-2 text-[11px] font-semibold text-center"
+                >
+                  {isAr ? 'أقرب مخرج آمن' : 'Nearest Safe Exit'}
+                </button>
+                <button
+                  onClick={() => triggerEmergency('medical')}
+                  data-testid="button-emergency-medical"
+                  className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-2.5 py-2 text-[11px] font-semibold text-center"
+                >
+                  {isAr ? 'إسعافات أولية' : 'First-Aid Point'}
+                </button>
+                <button
+                  onClick={() => triggerEmergency('assembly')}
+                  data-testid="button-emergency-assembly"
+                  className="rounded-xl bg-slate-800 hover:bg-slate-900 text-white px-2.5 py-2 text-[11px] font-semibold text-center"
+                >
+                  {isAr ? 'تجمع العائلات' : 'Assembly Point'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* RIGHT-SIDE FLOATING CONTROLS: View Switcher + Floor Selector + Camera Tools */}
@@ -430,34 +703,16 @@ export function IndoorMap({
             ))}
           </div>
 
-          {/* Camera Actions: Recenter, Fit Route, North-Up */}
+          {/* Single clean Recenter button */}
           {viewMode === '3d' && !webglFailed && (
-            <div className="flex flex-col gap-1.5">
-              <button
-                onClick={() => triggerCamera('recenter')}
-                title="Recenter on visitor"
-                aria-label="Recenter on visitor"
-                className="h-8 w-8 rounded-full bg-card/95 backdrop-blur-md border border-border/80 shadow-md grid place-items-center text-foreground hover:bg-secondary"
-              >
-                <Crosshair className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => triggerCamera('fitRoute')}
-                title="Fit entire route"
-                aria-label="Fit entire route"
-                className="h-8 w-8 rounded-full bg-card/95 backdrop-blur-md border border-border/80 shadow-md grid place-items-center text-foreground hover:bg-secondary"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={() => triggerCamera('northUp')}
-                title="Top-down North orientation"
-                aria-label="Top-down North orientation"
-                className="h-8 w-8 rounded-full bg-card/95 backdrop-blur-md border border-border/80 shadow-md grid place-items-center text-foreground hover:bg-secondary"
-              >
-                <Compass className="h-4 w-4" />
-              </button>
-            </div>
+            <button
+              onClick={() => triggerCamera('recenter')}
+              title="Recenter on visitor"
+              aria-label="Recenter on visitor"
+              className="h-8 w-8 rounded-full bg-card/95 backdrop-blur-md border border-border/80 shadow-md grid place-items-center text-foreground hover:bg-secondary"
+            >
+              <Crosshair className="h-4 w-4" />
+            </button>
           )}
         </div>
 
@@ -543,7 +798,7 @@ export function IndoorMap({
                 {selectedJourneyStop?.stop.shortDescription ?? selectedAsset.reconstructionNote}
               </p>
 
-              {/* Visual DNA & Group Perspective preview */}
+              {/* Visual DNA, Returning Visitor & Group Perspective preview */}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {selectedAsset.primaryDimensions.map((dim) => (
                   <span
@@ -553,12 +808,53 @@ export function IndoorMap({
                     {dimLabel(dim)}
                   </span>
                 ))}
+                {completedHistorySet.size > 0 && (
+                  <span
+                    className={cn(
+                      'text-[10px] px-2 py-0.5 rounded-full font-medium',
+                      completedHistorySet.has(selectedAsset.stopId)
+                        ? 'bg-secondary text-muted-foreground'
+                        : 'bg-nile/15 text-nile',
+                    )}
+                  >
+                    {completedHistorySet.has(selectedAsset.stopId) ? t('ret.visitedBefore') : t('ret.newToYou')}
+                  </span>
+                )}
                 {journey?.mode === 'group' && selectedJourneyStop?.assignedToMember && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-nile/15 text-nile font-medium">
                     Highlight for {selectedJourneyStop.assignedToMember}
                   </span>
                 )}
               </div>
+
+              {/* Context-aware verification & highlight callout */}
+              {selectedJourneyStop?.stop.verification && (
+                <div className="mt-2 rounded-xl bg-secondary/65 p-2 space-y-1 text-[10px] text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-foreground font-medium">
+                      {selectedJourneyStop.stop.verification.stepFreeVerified ? (
+                        <ShieldCheck className="h-3 w-3 text-nile" />
+                      ) : (
+                        <ShieldAlert className="h-3 w-3 text-terracotta" />
+                      )}
+                      {selectedJourneyStop.stop.verification.stepFreeVerified
+                        ? t('mapCtx.stepFreeVerified')
+                        : 'Check step-free access on site'}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Camera className="h-3 w-3 text-gold" />
+                      {selectedJourneyStop.stop.verification.photographyPolicy === 'allowed_no_flash'
+                        ? t('mapCtx.photoAllowed')
+                        : selectedJourneyStop.stop.verification.photographyPolicy === 'restricted'
+                          ? t('mapCtx.photoRestricted')
+                          : t('mapCtx.photoUnverified')}
+                    </span>
+                  </div>
+                  {!selectedJourneyStop.stop.verification.elevatorLocationVerified && stepFreeOnly && (
+                    <p className="text-terracotta leading-snug">{t('mapCtx.elevatorUnverified')}</p>
+                  )}
+                </div>
+              )}
 
               {/* Transparent 3D Registry notice */}
               <div className="mt-2 text-[10px] text-muted-foreground flex items-center gap-1">
@@ -586,12 +882,13 @@ export function IndoorMap({
                 ) : (
                   onAddStop && (
                     <button
+                      disabled={offlineMode}
                       onClick={() => {
                         onAddStop(selectedAsset.stopId);
                         setSelectedStopId(null);
                       }}
                       data-testid="button-artifact-add"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border hover:bg-secondary px-3.5 py-2 text-xs font-medium"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border hover:bg-secondary px-3.5 py-2 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Plus className="h-3.5 w-3.5" /> Add to Journey
                     </button>
@@ -705,7 +1002,9 @@ export function IndoorMap({
                             >
                               <ManeuverIcon type={m.type} className="h-3.5 w-3.5" />
                             </span>
-                            <span className="flex-1 leading-snug">{m.instruction}</span>
+                            <span className="flex-1 leading-snug">
+                              {formatManeuverInstruction(m, isAr, t)}
+                            </span>
                             {m.distanceMeters > 0 && (
                               <span className="font-mono text-[10px] shrink-0">{m.distanceMeters} m</span>
                             )}
@@ -750,6 +1049,121 @@ export function IndoorMap({
         </div>
       </div>
 
+      {/* Context-Adaptive Visitor Navigation HUD Strip (prioritizes cues by visitor context & visit mode) */}
+      <div
+        className="rounded-2xl bg-card border border-card-border p-3.5 space-y-2.5 text-xs"
+        data-testid="map-visitor-context-hud"
+      >
+        {/* Step-Free / Mobility Priority */}
+        {(stepFreeOnly || journey?.visitMode === 'senior_comfort') && (
+          <div className="flex items-start gap-2 rounded-xl bg-nile/10 border border-nile/30 p-2.5">
+            <Accessibility className="h-4 w-4 text-nile shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="font-semibold text-foreground">{t('mapCtx.stepFreeVerified')}</div>
+              <p className="text-muted-foreground leading-snug">
+                {destJourneyStop?.stop.verification && !destJourneyStop.stop.verification.elevatorLocationVerified
+                  ? t('mapCtx.elevatorUnverified')
+                  : route.accessibilityNote}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Family / Kids Priority */}
+        {isFamilyContext && (
+          <div className="flex items-start gap-2 rounded-xl bg-gold/12 border border-gold/35 p-2.5">
+            <Baby className="h-4 w-4 text-gold shrink-0 mt-0.5" />
+            <div className="space-y-1 flex-1">
+              <div className="font-semibold text-foreground">{t('mapCtx.familySpot')}</div>
+              <p className="text-muted-foreground leading-snug">
+                {destJourneyStop?.stop.contentLevels?.young_explorer?.observationActivity ??
+                  'Nearby family rest & interactive highlight: Children’s Museum & Atrium Garden benches.'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Photography & Architecture Priority */}
+        {isPhotoContext && (
+          <div className="flex items-start gap-2 rounded-xl bg-secondary/70 border border-border p-2.5">
+            <Camera className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="font-semibold text-foreground">
+                {destJourneyStop?.stop.verification?.photographyPolicy === 'allowed_no_flash'
+                  ? t('mapCtx.photoAllowed')
+                  : destJourneyStop?.stop.verification?.photographyPolicy === 'restricted'
+                    ? t('mapCtx.photoRestricted')
+                    : t('mapCtx.photoUnverified')}
+              </div>
+              {destJourneyStop?.stop.verification?.verificationNote && (
+                <p className="text-muted-foreground leading-snug">
+                  {destJourneyStop.stop.verification.verificationNote}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Researcher / Deep Cultural Priority */}
+        {isResearchContext && destJourneyStop?.stop.contentLevels?.deep_dive && (
+          <div className="flex items-start gap-2 rounded-xl bg-primary/8 border border-primary/25 p-2.5">
+            <GraduationCap className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-semibold text-foreground">{t('mapCtx.researcherLinks')}</div>
+              <p className="text-muted-foreground leading-snug">
+                {destJourneyStop.stop.contentLevels.deep_dive.scholarlyContext}
+              </p>
+              {destJourneyStop.stop.thematicTags && destJourneyStop.stop.thematicTags.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {destJourneyStop.stop.thematicTags.slice(0, 4).map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-full bg-card border border-border px-2 py-0.5 text-[10px] font-mono text-muted-foreground"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Returning Visitor / Hidden Gems: Unfamiliar Nearby Stops */}
+        {(isReturningContext || completedHistorySet.size > 0) && unfamiliarNearbyAssets.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="font-semibold text-foreground flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-gold" /> {t('mapCtx.unfamiliarNearby')}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {unfamiliarNearbyAssets.map((a) => (
+                <button
+                  key={a.stopId}
+                  type="button"
+                  onClick={() => setSelectedStopId(a.stopId)}
+                  data-testid={`button-unfamiliar-stop-${a.stopId}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-secondary hover:bg-secondary/80 border border-border px-2.5 py-1 text-[11px] font-medium transition-colors"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-nile" />
+                  {isAr ? a.arabicName : a.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Landmark Wayfinding Cue (always available as concise anchor) */}
+        {destJourneyStop && (
+          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+            <Compass className="h-3.5 w-3.5 text-gold shrink-0" />
+            <span>
+              <strong className="text-foreground">{t('mapCtx.landmarkCue')}:</strong>{' '}
+              {destJourneyStop.stop.wayfindingLandmark}
+            </span>
+          </div>
+        )}
+      </div>
+
       {/* Quick Journey Stop Pills below the 3D canvas for 1-tap destination switching */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {stops.map((s, idx) => {
@@ -786,6 +1200,8 @@ function FallbackMap2D({
   selectedStopId,
   journeyStopIds,
   visitorPos,
+  isEmergencyRoute = false,
+  showTraffic = false,
   onSelectArtifact,
 }: {
   route: ReturnType<typeof computeSpatialRoute>;
@@ -793,8 +1209,11 @@ function FallbackMap2D({
   selectedStopId: string | null;
   journeyStopIds: string[];
   visitorPos: { x: number; y: number; z: number };
+  isEmergencyRoute?: boolean;
+  showTraffic?: boolean;
   onSelectArtifact: (stopId: string) => void;
 }) {
+  const [sitePlanFailed, setSitePlanFailed] = useState(false);
   const journeySet = new Set(journeyStopIds);
   // Project world X [-24, 30] -> [35, 565] and Z [-22, 26] -> [35, 365]
   const px = (x: number) => ((x + 25) / 56) * 540 + 30;
@@ -809,85 +1228,106 @@ function FallbackMap2D({
     .join(' ');
 
   return (
-    <div className="w-full h-full bg-[#f3ece0] flex items-center justify-center p-2" data-testid="fallback-map-2d">
-      <svg viewBox="0 0 600 400" className="w-full h-full max-h-full">
-        {/* Campus zones */}
-        <rect x="20" y="20" width="560" height="360" rx="18" fill="#ebe0cc" stroke="#d1bfa2" strokeWidth="1.5" />
-        <rect x="240" y="60" width="230" height="190" rx="12" fill="#f5efe4" stroke="#cbb899" />
-        <rect x="40" y="130" width="160" height="220" rx="12" fill="#dae4d1" stroke="#b9c9ac" />
-        <rect x="85" y="75" width="195" height="215" rx="12" fill="#efe4d0" fillOpacity="0.82" stroke="#b08a49" strokeDasharray="4 3" />
+    <div className="relative w-full h-full bg-[#f4eee2] flex items-center justify-center overflow-hidden" data-testid="fallback-map-2d">
+      {!sitePlanFailed && (
+        <img
+          src={`${import.meta.env.BASE_URL}images/gem-site-plan.png`}
+          alt="Grand Egyptian Museum architectural site plan"
+          onError={() => setSitePlanFailed(true)}
+          className="absolute inset-0 w-full h-full object-contain opacity-45 pointer-events-none select-none"
+        />
+      )}
+      <svg viewBox="0 0 600 400" className="relative w-full h-full max-h-full">
+        <defs>
+          {visibleNodes
+            .filter((n) => n.stopId && STOP_PHOTO_MAP[n.stopId])
+            .map((n) => (
+              <clipPath key={`clip-${n.id}`} id={`clip-${n.id}`}>
+                <circle cx={px(n.pos.x)} cy={py(n.pos.z)} r={n.stopId === selectedStopId ? 17 : 13} />
+              </clipPath>
+            ))}
+        </defs>
 
-        {/* Zone labels */}
-        <text x="355" y="82" textAnchor="middle" fontSize="10" fill="#7c684a" fontWeight="600">GRAND HALL & COURTYARD (L1)</text>
-        <text x="180" y="96" textAnchor="middle" fontSize="10" fill="#7c5f2d" fontWeight="600">UPPER GALLERIES & TUTANKHAMUN (L2)</text>
-        <text x="120" y="340" textAnchor="middle" fontSize="9" fill="#4f6b47">GARDENS & CHILDREN&apos;S PARK</text>
-        <text x="300" y="374" textAnchor="middle" fontSize="9" fill="#8b7350">▼ GIZA PYRAMIDS HORIZON ▼</text>
-
-        {/* Walkable network edges */}
-        {SPATIAL_EDGES.map((e, i) => {
-          const a = NODE_MAP.get(e.from);
-          const b = NODE_MAP.get(e.to);
-          if (!a || !b) return null;
-          return (
-            <line
-              key={i}
-              x1={px(a.pos.x)}
-              y1={py(a.pos.z)}
-              x2={px(b.pos.x)}
-              y2={py(b.pos.z)}
-              stroke={e.isElevator ? '#2b7a78' : '#cab89a'}
-              strokeWidth={e.isElevator ? 2.5 : 1.2}
-              strokeDasharray={e.isElevator ? '3 2' : undefined}
-            />
-          );
-        })}
-
-        {/* Active blue route */}
+        {/* Active navigation route (Blue normal OR Crimson Emergency Safe-Exit) */}
         {route.points.length >= 2 && (
           <>
-            <path d={routePathD} fill="none" stroke="#ffffff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={routePathD} fill="none" stroke="#2563eb" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={routePathD} fill="none" stroke="#ffffff" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={routePathD} fill="none" stroke={isEmergencyRoute ? '#dc2626' : '#2563eb'} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
           </>
         )}
 
-        {/* Artifact & Landmark pins */}
+        {/* Real Monument Photographic Pins */}
         {visibleNodes
           .filter((n) => n.kind !== 'junction')
           .map((n) => {
             const isSel = n.stopId === selectedStopId;
             const inJourney = n.stopId ? journeySet.has(n.stopId) : false;
+            const photoRel = n.stopId ? STOP_PHOTO_MAP[n.stopId] : null;
+            const r = isSel ? 17 : 13;
+            const cx = px(n.pos.x);
+            const cy = py(n.pos.z);
+            const traffic = NODE_TRAFFIC[n.id] ?? 'low';
+            const trafficColor = traffic === 'high' ? '#dc2626' : traffic === 'moderate' ? '#d97706' : '#059669';
+
+            if (photoRel) {
+              return (
+                <g
+                  key={n.id}
+                  onClick={() => n.stopId && onSelectArtifact(n.stopId)}
+                  className="cursor-pointer"
+                >
+                  {showTraffic && (
+                    <circle cx={cx} cy={cy} r={r + 7} fill={trafficColor} fillOpacity="0.22" stroke={trafficColor} strokeWidth="1.5" />
+                  )}
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={r + 2.5}
+                    fill={showTraffic ? trafficColor : isSel ? '#2563eb' : inJourney ? '#c8963e' : '#ffffff'}
+                    stroke="#ffffff"
+                    strokeWidth="2"
+                  />
+                  <image
+                    href={`${import.meta.env.BASE_URL}${photoRel}`}
+                    x={cx - r}
+                    y={cy - r}
+                    width={r * 2}
+                    height={r * 2}
+                    preserveAspectRatio="xMidYMid slice"
+                    clipPath={`url(#clip-${n.id})`}
+                  />
+                  {(isSel || inJourney) && (
+                    <text
+                      x={cx}
+                      y={cy - r - 5}
+                      textAnchor="middle"
+                      fontSize="8.5"
+                      fill="#1e293b"
+                      fontWeight={isSel ? '700' : '600'}
+                    >
+                      {n.name.length > 22 ? `${n.name.slice(0, 20)}…` : n.name}
+                    </text>
+                  )}
+                </g>
+              );
+            }
+
             return (
-              <g
-                key={n.id}
-                onClick={() => n.stopId && onSelectArtifact(n.stopId)}
-                className={n.stopId ? 'cursor-pointer' : undefined}
-              >
+              <g key={n.id}>
                 <circle
-                  cx={px(n.pos.x)}
-                  cy={py(n.pos.z)}
-                  r={isSel ? 8 : inJourney ? 6.5 : 4.5}
-                  fill={isSel ? '#2563eb' : inJourney ? '#c8963e' : n.kind === 'elevator' ? '#2b7a78' : '#7a6852'}
+                  cx={cx}
+                  cy={cy}
+                  r="5"
+                  fill={n.kind === 'elevator' ? '#2b7a78' : '#7a6852'}
                   stroke="#ffffff"
-                  strokeWidth="2"
+                  strokeWidth="1.5"
                 />
-                {(isSel || inJourney || ASSET_REGISTRY_3D.some((a) => a.stopId === n.stopId && a.archetype !== 'gallery_pedestal')) && (
-                  <text
-                    x={px(n.pos.x)}
-                    y={py(n.pos.z) - 10}
-                    textAnchor="middle"
-                    fontSize="8.5"
-                    fill="#3a3022"
-                    fontWeight={isSel ? '700' : '500'}
-                  >
-                    {n.name.length > 22 ? `${n.name.slice(0, 20)}…` : n.name}
-                  </text>
-                )}
               </g>
             );
           })}
 
         {/* Visitor live blue puck */}
-        <circle cx={px(visitorPos.x)} cy={py(visitorPos.z)} r="9" fill="#3b82f6" fillOpacity="0.28" />
+        <circle cx={px(visitorPos.x)} cy={py(visitorPos.z)} r="10" fill="#3b82f6" fillOpacity="0.28" />
         <circle cx={px(visitorPos.x)} cy={py(visitorPos.z)} r="5.5" fill="#2563eb" stroke="#ffffff" strokeWidth="2.5" />
       </svg>
     </div>

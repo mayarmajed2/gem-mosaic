@@ -5,24 +5,34 @@ import {
   type DnaDimensionKey,
   type DnaVector,
   type MuseumStopData,
+  type VisitMode,
+  type ContentDepthLevel,
+  type WalkingPace,
+  type RestPreference,
 } from "./gemData";
 import { deriveArchetype } from "./dnaEngine";
+import {
+  computeDnaAffinity,
+  resolveEffectiveConstraints,
+  resolveMemberContentDepth,
+  filterByHardConstraints,
+  computeStopUtility,
+  type VisitorContext,
+  type AccessibilityPrefs,
+  type GroupMember,
+  type EffectiveConstraints,
+  type FeasibilityNotice,
+  type UtilityBreakdown,
+} from "./scoringEngine";
 
-export interface AccessibilityPrefs {
-  wheelchairFriendly: boolean;
-  avoidStairs: boolean;
-  audioFirst: boolean;
-  sensoryFriendly: boolean;
-  childFriendly: boolean;
-}
-
-export interface GroupMember {
-  name: string;
-  ageGroup: "child" | "teen" | "adult" | "senior";
-  profileId?: string | null;
-  vector: DnaVector;
-  title: string;
-}
+export type {
+  VisitorContext,
+  AccessibilityPrefs,
+  GroupMember,
+  EffectiveConstraints,
+  FeasibilityNotice,
+  UtilityBreakdown,
+};
 
 export interface MemberPerspectiveData {
   memberName: string;
@@ -31,6 +41,9 @@ export interface MemberPerspectiveData {
   story: string;
   deepDive: string;
   audioScript: string;
+  contentDepth?: ContentDepthLevel;
+  observationActivity?: string | null;
+  accessibleNote?: string | null;
 }
 
 export interface RouteDirectionsData {
@@ -56,6 +69,7 @@ export interface JourneyStopData {
   stop: MuseumStopData;
   memberPerspectives: MemberPerspectiveData[];
   directionsFromPrev: RouteDirectionsData;
+  utilityBreakdown?: UtilityBreakdown;
 }
 
 export interface MemberFairnessData {
@@ -65,9 +79,57 @@ export interface MemberFairnessData {
   crossroadsMatches: number;
 }
 
+export interface ReplanPreviewSummary {
+  trigger: string;
+  summary: string;
+  addedStopIds: string[];
+  removedStopIds: string[];
+  preservedCompletedStopIds: string[];
+  activeHardConstraints: string[];
+  feasibilityNotices: FeasibilityNotice[];
+}
+
+export type ReplanTrigger =
+  | "tired"
+  | "hungry"
+  | "less_time"
+  | "more_time"
+  | "surprise_me"
+  | "avoid_crowds"
+  | "swap_stop"
+  | "need_break"
+  | "getting_tired"
+  | "child_tired"
+  | "learn_more"
+  | "want_to_eat"
+  | "something_different"
+  | "change_walking_pace"
+  | "accessible_route"
+  | "change_visit_mode";
+
+export interface DynamicReplanInput {
+  trigger: ReplanTrigger;
+  newAvailableMinutes?: number | null;
+  swapStopId?: string | null;
+  replacementStopId?: string | null;
+  newWalkingPace?: WalkingPace | null;
+  newVisitMode?: VisitMode | null;
+  newContentDepth?: ContentDepthLevel | null;
+  preview?: boolean;
+}
+
 export interface JourneyData {
   id: string;
   mode: "solo" | "group";
+  visitMode: VisitMode;
+  visitorContext: VisitorContext;
+  preferredContentDepth: ContentDepthLevel;
+  effectiveConstraints: EffectiveConstraints;
+  completedHistoryStopIds: string[];
+  feasibilityNotices: FeasibilityNotice[];
+  avgMemberSatisfaction: number;
+  minMemberSatisfaction: number;
+  replanPreview?: ReplanPreviewSummary;
   entryGate: string;
   availableMinutes: number;
   totalPlannedMinutes: number;
@@ -97,20 +159,15 @@ export interface JourneyData {
 
 /** Cosine-like dot affinity in [0, 1] between a visitor DNA vector and a stop vector */
 export function computeAffinity(visitor: DnaVector, stop: DnaVector): number {
-  let dot = 0;
-  let normV = 0;
-  let normS = 0;
-  for (const d of DNA_DIMENSIONS) {
-    dot += visitor[d] * stop[d];
-    normV += visitor[d] * visitor[d];
-    normS += stop[d] * stop[d];
-  }
-  if (normV === 0 || normS === 0) return 0.5;
-  return Number((dot / (Math.sqrt(normV) * Math.sqrt(normS))).toFixed(3));
+  return computeDnaAffinity(visitor, stop);
 }
 
 export function topDimensionOf(vector: DnaVector): DnaDimensionKey {
   return [...DNA_DIMENSIONS].sort((a, b) => vector[b] - vector[a])[0];
+}
+
+export function rankedDimensionsOf(vector: DnaVector): DnaDimensionKey[] {
+  return [...DNA_DIMENSIONS].sort((a, b) => vector[b] - vector[a]);
 }
 
 export function averageVectors(members: GroupMember[]): DnaVector {
@@ -122,9 +179,13 @@ export function averageVectors(members: GroupMember[]): DnaVector {
     powerRoyalty: 0,
     engineeringInnovation: 0,
   };
+  if (members.length === 0) {
+    for (const d of DNA_DIMENSIONS) avg[d] = 0.5;
+    return avg;
+  }
   for (const m of members) {
     for (const d of DNA_DIMENSIONS) {
-      avg[d] += m.vector[d] / members.length;
+      avg[d] += (m.vector?.[d] ?? 0.5) / members.length;
     }
   }
   for (const d of DNA_DIMENSIONS) {
@@ -133,23 +194,90 @@ export function averageVectors(members: GroupMember[]): DnaVector {
   return avg;
 }
 
-/** Build tailored perspective lenses for every member standing at a stop */
+/**
+ * Build tailored perspective lenses for every member standing at a stop,
+ * honoring each member's independent Visual DNA AND independent content depth
+ * (never letting age restrict content depth).
+ */
 export function buildMemberPerspectives(
   stop: MuseumStopData,
   members: GroupMember[],
-  childFriendly: boolean
+  journeyAccessibility: AccessibilityPrefs,
+  journeyPreferredDepth?: ContentDepthLevel
 ): MemberPerspectiveData[] {
   return members.map((m) => {
     const dim = topDimensionOf(m.vector);
     const lens = stop.lenses.find((l) => l.dimension === dim) ?? stop.lenses[0];
-    const useChild = childFriendly || m.ageGroup === "child";
+    const depth = resolveMemberContentDepth(m, journeyPreferredDepth, journeyAccessibility);
+    const cl = stop.contentLevels;
+
+    if (depth === "quick_story" && cl?.quick_story) {
+      return {
+        memberName: m.name,
+        dimension: lens.dimension,
+        angleTitle: `${cl.quick_story.title} · Quick Story`,
+        story: cl.quick_story.body,
+        deepDive: lens.deepDive,
+        audioScript: `${stop.name}. ${cl.quick_story.body}`,
+        contentDepth: "quick_story",
+        observationActivity: null,
+        accessibleNote: null,
+      };
+    }
+
+    if (depth === "deep_dive" && cl?.deep_dive) {
+      return {
+        memberName: m.name,
+        dimension: lens.dimension,
+        angleTitle: `${lens.angleTitle} · Deep Dive`,
+        story: `${lens.story} ${cl.deep_dive.body}`,
+        deepDive: `${lens.deepDive} (${cl.deep_dive.scholarlyContext})`,
+        audioScript: `${stop.name} — ${lens.angleTitle}. ${cl.deep_dive.body} ${cl.deep_dive.scholarlyContext}`,
+        contentDepth: "deep_dive",
+        observationActivity: null,
+        accessibleNote: null,
+      };
+    }
+
+    if (depth === "young_explorer" && cl?.young_explorer) {
+      return {
+        memberName: m.name,
+        dimension: lens.dimension,
+        angleTitle: `${cl.young_explorer.title} (Young Explorer)`,
+        story: cl.young_explorer.story,
+        deepDive: `${cl.young_explorer.observationActivity} ${cl.young_explorer.safetyNote}`,
+        audioScript: `${stop.name}. ${cl.young_explorer.story} Try this: ${cl.young_explorer.observationActivity}`,
+        contentDepth: "young_explorer",
+        observationActivity: cl.young_explorer.observationActivity,
+        accessibleNote: cl.young_explorer.safetyNote,
+      };
+    }
+
+    if (depth === "accessible_alternative" && cl?.accessible_alternative) {
+      return {
+        memberName: m.name,
+        dimension: lens.dimension,
+        angleTitle: `${cl.accessible_alternative.title} · Accessible Guide`,
+        story: `${cl.accessible_alternative.plainLanguageSummary} ${cl.accessible_alternative.audioDescription}`,
+        deepDive: `${cl.accessible_alternative.sensoryNotes} ${cl.accessible_alternative.seatedViewingTip}`,
+        audioScript: `${stop.name}. ${cl.accessible_alternative.audioDescription} ${cl.accessible_alternative.seatedViewingTip}`,
+        contentDepth: "accessible_alternative",
+        observationActivity: null,
+        accessibleNote: `${cl.accessible_alternative.sensoryNotes} ${cl.accessible_alternative.seatedViewingTip}`,
+      };
+    }
+
+    // Default: "explore"
     return {
       memberName: m.name,
       dimension: lens.dimension,
-      angleTitle: useChild ? `${lens.angleTitle} (Young Explorer)` : lens.angleTitle,
-      story: useChild ? stop.childFriendlyStory : lens.story,
-      deepDive: lens.deepDive,
-      audioScript: useChild ? `${stop.name}. ${stop.childFriendlyStory}` : lens.audioScript,
+      angleTitle: lens.angleTitle,
+      story: lens.story,
+      deepDive: cl?.explore ? `${lens.deepDive} Key takeaway: ${cl.explore.keyTakeaway}` : lens.deepDive,
+      audioScript: lens.audioScript,
+      contentDepth: "explore",
+      observationActivity: null,
+      accessibleNote: null,
     };
   });
 }
@@ -196,11 +324,96 @@ const NARRATIVE_THREADS: Record<
   },
 };
 
-function computeWalkingMinutes(a: MuseumStopData | null, b: MuseumStopData, accessibility: AccessibilityPrefs): number {
-  if (!a) return 4; // From entrance gate to first stop
+const RETURNING_NARRATIVE_THREADS: Record<
+  DnaDimensionKey,
+  { title: string; centralQuestion: string; summary: string }
+> = {
+  engineeringInnovation: {
+    title: "Chapter 2: Hidden Mechanics & Conservation",
+    centralQuestion: "What quiet craft and modern conservation science sustain GEM's treasures beyond the headline monuments?",
+    summary: "An alternative thread uncovering workshop joinery, ancient pigments, and lesser-seen engineering stories.",
+  },
+  mystery: {
+    title: "Chapter 2: Quiet Symbols & Private Rituals",
+    centralQuestion: "How did everyday Egyptians encode protection, play, and eternity into intimate objects?",
+    summary: "Step off the main tourist axis into quieter Beliefs galleries, Senet boards, and personal amulets.",
+  },
+  humanStories: {
+    title: "Chapter 2: Unheard Voices of the Workshops",
+    centralQuestion: "What do limestone doodles, letters, and shaded gardens reveal about life beyond the royal court?",
+    summary: "A returning-visitor path spotlighting artisan ostraca, botanical continuity, and human scale.",
+  },
+  powerRoyalty: {
+    title: "Chapter 2: Diplomacy & Court Craft",
+    centralQuestion: "How did royal diplomacy, trade, and court workshops project Egypt's reach across the Mediterranean?",
+    summary: "Go deeper into ceremonial regalia, translucent alabaster, and fresh architectural angles.",
+  },
+  artisticDetail: {
+    title: "Chapter 2: Unhurried Close-Ups",
+    centralQuestion: "What microscopic details appear only when you return without rushing the main highlights?",
+    summary: "Dedicated to cloisonné inlays, faience luminescence, and draftsman sketches.",
+  },
+  monumentality: {
+    title: "Chapter 2: Sightlines & Quiet Horizons",
+    centralQuestion: "How do GEM's outdoor plazas, gardens, and pavilions reframe the Giza Plateau on a second visit?",
+    summary: "A fresh spatial dialogue between the Hanging Obelisk, Khufu's pavilion, and the Land of Egypt Gardens.",
+  },
+};
+
+export function computeWalkingMinutes(
+  a: MuseumStopData | null,
+  b: MuseumStopData,
+  constraintsOrAccessibility: EffectiveConstraints | AccessibilityPrefs
+): number {
+  const isEffective = "timeBudgetMinutes" in constraintsOrAccessibility;
+  const stepFree = isEffective
+    ? constraintsOrAccessibility.stepFreeRequired
+    : Boolean(
+        constraintsOrAccessibility.wheelchairFriendly ||
+          constraintsOrAccessibility.avoidStairs ||
+          constraintsOrAccessibility.stepFreeRequired
+      );
+  const pace: WalkingPace = isEffective
+    ? constraintsOrAccessibility.walkingPace
+    : constraintsOrAccessibility.walkingPace ?? "moderate";
+  const timeBudget = isEffective ? constraintsOrAccessibility.timeBudgetMinutes : 120;
+
+  if (!a) {
+    // From entrance gate to first stop
+    const gateBase = timeBudget <= 30 ? 2 : 4;
+    const paceAdj = pace === "gentle" ? 1 : pace === "brisk" ? -1 : 0;
+    return Math.max(1, gateBase + paceAdj);
+  }
+
   const dist = Math.hypot(a.mapX - b.mapX, a.mapY - b.mapY);
-  const baseMin = Math.max(2, Math.min(10, Math.round(dist * 0.28)));
-  return accessibility.wheelchairFriendly || accessibility.avoidStairs ? baseMin + 2 : baseMin;
+  let baseMin = Math.max(2, Math.min(10, Math.round(dist * 0.28)));
+  if (pace === "gentle") baseMin += 2;
+  else if (pace === "brisk") baseMin = Math.max(1, baseMin - 1);
+
+  const floorChanged = a.floorId !== b.floorId;
+  if (stepFree && floorChanged) baseMin += 2;
+  else if (stepFree) baseMin += 1;
+
+  return Math.max(1, baseMin);
+}
+
+function computeAdaptedDwellMinutes(
+  stop: MuseumStopData,
+  availableMinutes: number,
+  visitMode: VisitMode,
+  walkingPace: WalkingPace
+): number {
+  if (availableMinutes <= 30) {
+    // Express 15-30 min visit: compact viewing window so hard time budget is strictly honored
+    return Math.max(6, Math.min(stop.estimatedMinutes, Math.round(stop.estimatedMinutes * 0.5)));
+  }
+  if (visitMode === "quick_express" && availableMinutes <= 60) {
+    return Math.max(8, Math.round(stop.estimatedMinutes * 0.65));
+  }
+  if (walkingPace === "gentle" && availableMinutes >= 90 && !stop.restAndFatigue?.isRestStop) {
+    return Math.round(stop.estimatedMinutes * 1.1);
+  }
+  return stop.estimatedMinutes;
 }
 
 /**
@@ -213,15 +426,16 @@ export function buildDirectionsFromPrev(
   entryGate: string,
   accessibility: AccessibilityPrefs
 ): RouteDirectionsData {
-  const stepFree = accessibility.wheelchairFriendly || accessibility.avoidStairs;
+  const stepFree = Boolean(
+    accessibility.wheelchairFriendly || accessibility.avoidStairs || accessibility.stepFreeRequired
+  );
 
   if (!prev) {
-    const gateIntro =
-      entryGate.includes("7")
-        ? `Enter through ${entryGate} on the southern campus side and follow the paved terrace walkway north toward the Entrance Courtyard.`
-        : entryGate.includes("3") || entryGate.includes("4") || entryGate.includes("5") || entryGate.includes("6")
-          ? `Walk west from ${entryGate} (P1 / EGOTH parking) along the shaded pedestrian promenade to the Ticketing Building.`
-          : `From ${entryGate}, walk straight west toward the Ticketing Building and pass through visitor security into the Entrance Courtyard.`;
+    const gateIntro = entryGate.includes("7")
+      ? `Enter through ${entryGate} on the southern campus side and follow the paved terrace walkway north toward the Entrance Courtyard.`
+      : entryGate.includes("3") || entryGate.includes("4") || entryGate.includes("5") || entryGate.includes("6")
+        ? `Walk west from ${entryGate} (P1 / EGOTH parking) along the shaded pedestrian promenade to the Ticketing Building.`
+        : `From ${entryGate}, walk straight west toward the Ticketing Building and pass through visitor security into the Entrance Courtyard.`;
 
     const toFirst =
       next.id === "hanging-obelisk"
@@ -233,22 +447,19 @@ export function buildDirectionsFromPrev(
     return {
       summary: `From ${entryGate} to ${next.name}`,
       steps: [gateIntro, toFirst, `Landmark check: ${next.wayfindingLandmark}.`],
-      floorChange: next.floorLevel.includes("Upper") ? "Ground Level → Upper Gallery Level" : null,
+      floorChange: next.floorId === "L2" ? "Ground Level → Upper Gallery Level" : null,
       accessibleRouteNote: stepFree
-        ? "Step-free paved promenade and wide security lanes from the gate; panoramic elevators sit on both flanks of the Grand Hall."
+        ? "Step-free paved promenade and wide security lanes from the gate; confirm active lift locations with GEM Visitor Services before any floor change."
         : "Wide shaded outdoor walkways lead straight into the climate-controlled Grand Hall.",
       signageCue: `Follow signs: Ticketing → Entrance Courtyard → ${next.zone}`,
     };
   }
 
   const sameZone = prev.zone === next.zone;
-  const goingUp = !prev.floorLevel.includes("Upper") && next.floorLevel.includes("Upper");
-  const goingDown = prev.floorLevel.includes("Upper") && !next.floorLevel.includes("Upper");
-  const floorChange = goingUp
-    ? `${prev.floorLevel} → ${next.floorLevel}`
-    : goingDown
-      ? `${prev.floorLevel} → ${next.floorLevel}`
-      : null;
+  const goingUp = prev.floorId === "L1" && next.floorId === "L2";
+  const goingDown = prev.floorId === "L2" && next.floorId === "L1";
+  const floorChange =
+    goingUp || goingDown ? `${prev.floorLevel} → ${next.floorLevel}` : null;
 
   const steps: string[] = [];
 
@@ -262,14 +473,14 @@ export function buildDirectionsFromPrev(
     steps.push("With Ramses II behind you, face south toward the wide limestone spine rising toward the upper galleries.");
     steps.push(
       stepFree
-        ? "Take the step-free panoramic elevators on either flank of the Grand Staircase to view each chronological landing comfortably."
+        ? "Use step-free lift access paralleling the Grand Staircase (confirm nearest active elevator with GEM staff) to view each landing comfortably."
         : "Ascend via the central travelators or stepped terraces through the 4 royal sculpture sections."
     );
   } else if (next.id === "khufu-boats-museum") {
     if (goingDown) {
       steps.push(
         stepFree
-          ? "Take the Upper Gallery elevators down to the Grand Hall ground level."
+          ? "Take step-free lifts down from the Upper Gallery Level to the Grand Hall ground level."
           : "Descend the north escalators or Grand Staircase travelators back to the Grand Hall."
       );
     }
@@ -277,17 +488,21 @@ export function buildDirectionsFromPrev(
     steps.push("Cross the shaded outdoor Courtyard directly to the dedicated Khufu's Boats Museum pavilion on your west side.");
   } else if (next.id === "fine-dining-terrace") {
     if (goingDown) {
-      steps.push("Take the south-wing elevators down from the Upper Galleries toward the Southern Terrace.");
+      steps.push("Take step-free lifts down from the Upper Galleries toward the Southern Terrace.");
     }
     steps.push("Follow 'Fine Dining / Gate 7' signs along the southern edge of the Museum Building [MU] overlooking the Giza plateau.");
   } else if (next.id === "land-of-egypt-gardens" || next.id === "children-museum") {
     if (goingDown) {
-      steps.push("Descend to Ground Level via the west-wing elevators or escalators.");
+      steps.push(
+        stepFree
+          ? "Descend to Ground Level via step-free lifts (confirm active lift with staff)."
+          : "Descend to Ground Level via the west-wing elevators or escalators."
+      );
     }
     steps.push("Exit the west side of the Museum Building [MU] toward the Children's Park and shaded Land of Egypt Gardens.");
   } else if (next.id === "hololens-immersion" || next.id === "glass-court-bazaar") {
     if (goingDown) {
-      steps.push("Descend to the Grand Hall atrium level via the panoramic elevators or escalators.");
+      steps.push("Descend to the Grand Hall atrium level via lifts or escalators.");
     }
     steps.push("Walk north from the Grand Hall straight into the sunlit Glass Court & Cultural Commercial Building [CCB].");
   } else if (next.id === "conservation-center-overlook") {
@@ -302,11 +517,15 @@ export function buildDirectionsFromPrev(
     if (goingUp) {
       steps.push(
         stepFree
-          ? "Take the Grand Staircase panoramic elevators up to the Upper Gallery Level."
+          ? "Use step-free lifts up to the Upper Gallery Level (confirm active lift location with GEM staff)."
           : "Ascend the Grand Staircase travelators to the Upper Gallery Level."
       );
     } else if (goingDown) {
-      steps.push("Take the elevators or escalators down to Ground Level.");
+      steps.push(
+        stepFree
+          ? "Use step-free lifts down to Ground Level."
+          : "Take the elevators or escalators down to Ground Level."
+      );
     }
     steps.push(`Move from ${prev.zone} following overhead wayfinding signs toward ${next.zone}.`);
     steps.push(`Arrive near: ${next.wayfindingLandmark}.`);
@@ -318,9 +537,9 @@ export function buildDirectionsFromPrev(
     floorChange,
     accessibleRouteNote: stepFree
       ? goingUp || goingDown
-        ? "Step-free panoramic elevators are available at every level change — zero stairs required."
-        : "Fully step-free, wide level corridor with seating benches along the way."
-      : "Direct pedestrian route with escalators, elevators, and shaded rest benches available.",
+        ? "Step-free lift access is prioritized for level changes; exact elevator locations are unverified in this dataset, so confirm with GEM staff on site."
+        : "Step-free level corridor with seating benches along the route."
+      : "Direct pedestrian route with escalators, lifts, and shaded rest benches available.",
     signageCue: `Follow signs: ${next.zone} → ${next.name}`,
   };
 }
@@ -350,19 +569,26 @@ function spatialOrderScore(stop: MuseumStopData): number {
 export function computeGroupFairness(
   stops: JourneyStopData[],
   members: GroupMember[]
-): { fairnessScores: MemberFairnessData[]; fairnessHarmonyIndex: number } {
+): {
+  fairnessScores: MemberFairnessData[];
+  fairnessHarmonyIndex: number;
+  avgMemberSatisfaction: number;
+  minMemberSatisfaction: number;
+} {
   const nonBreakStops = stops.filter((s) => s.status !== "skipped" && s.role !== "break");
+  const evalStops = nonBreakStops.length > 0 ? nonBreakStops : stops.filter((s) => s.status !== "skipped");
+
   const scores: MemberFairnessData[] = members.map((m) => {
-    const affinities = nonBreakStops.map((js) => computeAffinity(m.vector, js.stop.vector));
+    const affinities = evalStops.map((js) => computeAffinity(m.vector, js.stop.vector));
     const avgAff = affinities.length > 0 ? affinities.reduce((a, b) => a + b, 0) / affinities.length : 0.75;
-    const dedicatedMoments = nonBreakStops.filter((js) => js.assignedToMember === m.name).length;
-    const crossroadsMatches = nonBreakStops.filter(
+    const dedicatedMoments = evalStops.filter((js) => js.assignedToMember === m.name).length;
+    const crossroadsMatches = evalStops.filter(
       (js) => js.role === "crossroads" || js.role === "shared_discovery"
     ).length;
 
     const satisfactionScore = Math.min(
       99,
-      Math.round(avgAff * 82 + Math.min(2, dedicatedMoments) * 7 + Math.min(2, crossroadsMatches) * 3)
+      Math.max(45, Math.round(avgAff * 82 + Math.min(2, dedicatedMoments) * 7 + Math.min(2, crossroadsMatches) * 3))
     );
 
     return {
@@ -373,17 +599,81 @@ export function computeGroupFairness(
     };
   });
 
-  if (scores.length <= 1) {
+  if (scores.length === 0) {
     return {
-      fairnessScores: scores,
-      fairnessHarmonyIndex: scores[0]?.satisfactionScore ?? 92,
+      fairnessScores: [],
+      fairnessHarmonyIndex: 90,
+      avgMemberSatisfaction: 90,
+      minMemberSatisfaction: 90,
     };
   }
 
-  const mean = scores.reduce((s, x) => s + x.satisfactionScore, 0) / scores.length;
-  const maxGap = Math.max(...scores.map((x) => x.satisfactionScore)) - Math.min(...scores.map((x) => x.satisfactionScore));
-  const harmony = Math.max(60, Math.min(99, Math.round(mean - maxGap * 0.35)));
-  return { fairnessScores: scores, fairnessHarmonyIndex: harmony };
+  const avgMemberSatisfaction = Number(
+    (scores.reduce((s, x) => s + x.satisfactionScore, 0) / scores.length).toFixed(1)
+  );
+  const minMemberSatisfaction = Math.min(...scores.map((x) => x.satisfactionScore));
+
+  if (scores.length <= 1) {
+    return {
+      fairnessScores: scores,
+      fairnessHarmonyIndex: scores[0].satisfactionScore,
+      avgMemberSatisfaction,
+      minMemberSatisfaction,
+    };
+  }
+
+  const maxGap = Math.max(...scores.map((x) => x.satisfactionScore)) - minMemberSatisfaction;
+  // Blend average + minimum satisfaction with gap penalty
+  const harmony = Math.max(
+    55,
+    Math.min(99, Math.round(0.6 * avgMemberSatisfaction + 0.4 * minMemberSatisfaction - maxGap * 0.15))
+  );
+  return {
+    fairnessScores: scores,
+    fairnessHarmonyIndex: harmony,
+    avgMemberSatisfaction,
+    minMemberSatisfaction,
+  };
+}
+
+function inferDefaultVisitMode(params: {
+  explicit?: VisitMode;
+  mode: "solo" | "group";
+  members: GroupMember[];
+  availableMinutes: number;
+  previousVisits: number;
+  accessibility: AccessibilityPrefs;
+  chapterTwoFromCode?: string | null;
+  visitorContext?: VisitorContext;
+  completedStopIds?: string[];
+}): VisitMode {
+  if (params.explicit) return params.explicit;
+  if (
+    params.previousVisits > 0 ||
+    Boolean(params.chapterTwoFromCode) ||
+    params.visitorContext?.isReturningVisitor ||
+    params.visitorContext?.familiarity === "returning" ||
+    (params.completedStopIds && params.completedStopIds.length > 0)
+  ) {
+    return "returning_visitor";
+  }
+  if (params.availableMinutes <= 45) return "quick_express";
+  if (params.accessibility.sensoryFriendly || params.accessibility.lowStimulation) return "quiet_mindful";
+  if (params.accessibility.childFriendly || params.visitorContext?.withChildren || params.members.some((m) => m.ageGroup === "child")) {
+    return "family_kids";
+  }
+  if (params.visitorContext?.photographyInterest) return "photography_architecture";
+  if (params.visitorContext?.educationFocus) return "academic_study";
+  if (params.mode === "group" && params.members.length > 1) return "social_group_harmony";
+  return "first_time_highlights";
+}
+
+function getActiveHardConstraintLabels(constraints: EffectiveConstraints): string[] {
+  const labels: string[] = [`Time budget <= ${constraints.timeBudgetMinutes} min`];
+  if (constraints.stepFreeRequired) labels.push("Verified step-free access required");
+  if (constraints.essentialRests) labels.push("Essential rest break required");
+  if (constraints.reducedWalking) labels.push("Reduced walking distance prioritized");
+  return labels;
 }
 
 export function generateJourneyPlan(params: {
@@ -396,37 +686,128 @@ export function generateJourneyPlan(params: {
   accessibility: AccessibilityPrefs;
   includeDining: boolean;
   chapterTwoFromCode?: string | null;
+  visitMode?: VisitMode;
+  visitorContext?: VisitorContext;
+  preferredContentDepth?: ContentDepthLevel;
+  completedStopIds?: string[];
 }): JourneyData {
   const {
     id,
     mode,
     members,
-    availableMinutes,
     entryGate,
     previousVisits,
     accessibility,
     includeDining,
     chapterTwoFromCode,
+    visitorContext = {},
+    preferredContentDepth,
+    completedStopIds = [],
   } = params;
+
+  const availableMinutes = Math.max(15, Math.min(480, Math.round(params.availableMinutes)));
+  const visitMode = inferDefaultVisitMode({
+    explicit: params.visitMode,
+    mode,
+    members,
+    availableMinutes,
+    previousVisits,
+    accessibility,
+    chapterTwoFromCode,
+    visitorContext,
+    completedStopIds,
+  });
+
+  const resolvedPreferredDepth: ContentDepthLevel =
+    preferredContentDepth ??
+    (accessibility.audioFirst || accessibility.visualImpairmentSupport
+      ? "accessible_alternative"
+      : visitMode === "quick_express" || availableMinutes <= 30
+        ? "quick_story"
+        : visitMode === "academic_study" || visitMode === "deep_cultural"
+          ? "deep_dive"
+          : visitMode === "family_kids"
+            ? "young_explorer"
+            : "explore");
 
   const isGroup = mode === "group" && members.length > 1;
   const groupAvgVector = averageVectors(members);
-  const topDim = topDimensionOf(groupAvgVector);
+  const rankedDims = rankedDimensionsOf(groupAvgVector);
+  const topDim = rankedDims[0];
+  const secondaryDim = rankedDims[1] ?? topDim;
 
-  // Filter candidate stops by accessibility if needed
-  const candidates = MUSEUM_STOPS.filter((s) => {
-    if (accessibility.wheelchairFriendly && !s.accessibility.wheelchairFriendly) return false;
-    return true;
+  const completedHistorySet = new Set(completedStopIds);
+  const isReturning =
+    previousVisits > 0 ||
+    Boolean(chapterTwoFromCode) ||
+    visitMode === "returning_visitor" ||
+    Boolean(visitorContext.isReturningVisitor) ||
+    visitorContext.familiarity === "returning" ||
+    completedHistorySet.size > 0;
+
+  // 1. Resolve strictest practical constraints across journey & all group members
+  const effectiveConstraints = resolveEffectiveConstraints({
+    accessibility,
+    members,
+    availableMinutes,
+    visitMode,
   });
 
+  // 2. Hard-constraint filtering (verified step-free / accessibility safety)
+  const { eligible: candidates, notices } = filterByHardConstraints(MUSEUM_STOPS, effectiveConstraints);
+  const feasibilityNotices: FeasibilityNotice[] = [...notices];
+
+  if (availableMinutes <= 30) {
+    feasibilityNotices.push({
+      code: "EXPRESS_MODE_APPLIED",
+      severity: "info",
+      message: `Express time budget (${availableMinutes} minutes) active — route is strictly capped to fit within ${availableMinutes} minutes with focused highlights.`,
+      practicalAlternative:
+        "If you gain extra time on site, use Dynamic Replanning ('More Time') to seamlessly add nearby galleries.",
+    });
+  }
+
+  // Score every eligible candidate with the normalized multi-objective utility function
+  const utilityByStopId = new Map<string, UtilityBreakdown>();
+  for (const stop of candidates) {
+    utilityByStopId.set(
+      stop.id,
+      computeStopUtility({
+        stop,
+        members,
+        groupAvgVector,
+        visitMode,
+        visitorContext,
+        isReturning,
+        completedHistoryIds: completedHistorySet,
+        prevStop: null,
+        constraints: effectiveConstraints,
+        accessibility,
+      })
+    );
+  }
+
   const targetStopCount =
-    availableMinutes <= 90 ? 4 : availableMinutes <= 150 ? 6 : availableMinutes <= 240 ? 8 : 10;
+    availableMinutes <= 20
+      ? 1
+      : availableMinutes <= 35
+        ? 2
+        : availableMinutes <= 60
+          ? 3
+          : availableMinutes <= 95
+            ? 4
+            : availableMinutes <= 150
+              ? 6
+              : availableMinutes <= 240
+                ? 8
+                : 10;
 
   const selected: {
     stop: MuseumStopData;
     role: JourneyStopData["role"];
     assignedToMember: string | null;
     whyRecommended: string;
+    isEssentialRest?: boolean;
   }[] = [];
 
   const pickedIds = new Set<string>();
@@ -435,110 +816,132 @@ export function generateJourneyPlan(params: {
     stop: MuseumStopData,
     role: JourneyStopData["role"],
     assignedToMember: string | null,
-    whyRecommended: string
+    whyRecommended: string,
+    isEssentialRest = false
   ) => {
     if (pickedIds.has(stop.id)) return;
     pickedIds.add(stop.id);
-    selected.push({ stop, role, assignedToMember, whyRecommended });
+    selected.push({ stop, role, assignedToMember, whyRecommended, isEssentialRest });
   };
 
-  // 1. Always start with a signature anchor unless returning visitor / Chapter 2
-  const isReturning = previousVisits > 0 || Boolean(chapterTwoFromCode);
+  // 3. Hard-constraint: Essential rest break (or soft frequent/dining rest)
+  const needsRestStop =
+    effectiveConstraints.essentialRests ||
+    effectiveConstraints.restPreference === "frequent" ||
+    accessibility.sensoryFriendly ||
+    includeDining ||
+    availableMinutes >= 150;
 
-  if (!isReturning) {
-    const grandHall = candidates.find((s) => s.id === "grand-hall-ramses");
-    if (grandHall) {
-      pickStop(
-        grandHall,
-        isGroup ? "crossroads" : "signature",
-        null,
-        isGroup
-          ? "Crossroads Welcome: GEM's monumental Grand Hall unites the entire group right after entry."
-          : "GEM Signature Anchor: Every first-time journey begins beneath Ramses II in the sunlit Grand Hall."
-      );
-    }
+  if (effectiveConstraints.essentialRests && availableMinutes < 25) {
+    feasibilityNotices.push({
+      code: "CONFLICTING_CONSTRAINTS",
+      severity: "constraint_conflict",
+      message: `Essential rest breaks conflict with a ${availableMinutes}-minute express time budget (insufficient time for both a dedicated rest stop and a gallery).`,
+      practicalAlternative:
+        "Extend your visit to 35+ minutes for a dedicated garden/café rest stop, or use the verified seating benches directly inside your selected ground-level highlight.",
+    });
+  } else if (needsRestStop && availableMinutes >= 30) {
+    const verifiedRestStops = candidates
+      .filter((s) => s.restAndFatigue?.isRestStop && s.accessibility.seatingAvailable && s.verification?.seatingVerified)
+      .sort((a, b) => {
+        // Prefer calm garden for sensory/quiet/essential rest; dining for includeDining
+        const scoreRest = (s: MuseumStopData) => {
+          let sc = utilityByStopId.get(s.id)?.totalUtility ?? 0.5;
+          if (includeDining && s.category === "dining") sc += 0.3;
+          if ((accessibility.sensoryFriendly || visitMode === "quiet_mindful") && s.id === "land-of-egypt-gardens") sc += 0.35;
+          if (availableMinutes <= 60 && s.estimatedMinutes <= 20) sc += 0.25;
+          return sc;
+        };
+        return scoreRest(b) - scoreRest(a);
+      });
 
-    const tut = candidates.find((s) => s.id === "tutankhamun-galleries");
-    if (tut) {
+    const chosenRest = verifiedRestStops[0];
+    if (chosenRest) {
+      const isHard = effectiveConstraints.essentialRests;
       pickStop(
-        tut,
-        isGroup ? "crossroads" : "signature",
-        null,
-        isGroup
-          ? "Crossroads Signature: The complete Tutankhamun collection speaks to every explorer's lens—gold, mystery, and a young king's story."
-          : "Essential GEM Signature: The world's first complete presentation of Tutankhamun's tomb."
-      );
-    }
-  } else {
-    // Returning visitor / Chapter 2 prioritizes Hidden Gems & deeper stops first
-    const obelisk = candidates.find((s) => s.id === "hanging-obelisk");
-    if (obelisk) {
-      pickStop(
-        obelisk,
-        "match",
-        null,
-        chapterTwoFromCode
-          ? `Chapter 2 Opening (${chapterTwoFromCode}): Starting fresh with architectural perspectives you haven't explored yet.`
-          : "Returning Explorer Opening: Fresh architectural focus in the Entrance Courtyard."
-      );
-    }
-  }
-
-  // 2. Family / Child-friendly anchor if child is present
-  const hasChild = accessibility.childFriendly || members.some((m) => m.ageGroup === "child");
-  if (hasChild) {
-    const kidsStop = candidates.find((s) => s.id === "children-museum");
-    if (kidsStop) {
-      const childMember = members.find((m) => m.ageGroup === "child");
-      pickStop(
-        kidsStop,
-        isGroup ? "your_moment" : "match",
-        childMember ? childMember.name : null,
-        "Family & Young Explorer Highlight: Hands-on ancient puzzles and tactile discovery built for kids and families."
-      );
-    }
-  }
-
-  // 3. Sensory-friendly quiet garden anchor if requested
-  if (accessibility.sensoryFriendly) {
-    const garden = candidates.find((s) => s.id === "land-of-egypt-gardens");
-    if (garden) {
-      pickStop(
-        garden,
+        chosenRest,
         "break",
         null,
-        "Sensory-Friendly Pause: Shaded native flora and quiet open walkways to recharge between galleries."
+        isHard
+          ? "Essential Rest Anchor: Verified seated rest zone included as a hard comfort requirement."
+          : accessibility.sensoryFriendly
+            ? "Sensory-Friendly Pause: Shaded native flora and calm seating to recharge between galleries."
+            : "Scheduled Recharge: Timed break for refreshments and seated recovery.",
+        isHard
       );
+      if (isHard) {
+        feasibilityNotices.push({
+          code: "ESSENTIAL_REST_INSERTED",
+          severity: "info",
+          message: `Included ${chosenRest.name} as a mandatory verified seated rest stop.`,
+          practicalAlternative: "You can tap 'Need a Break' at any point during the visit to insert an additional rest pause.",
+        });
+      }
     }
   }
 
-  // 4. Dining / Break stop if requested or visit >= 150 mins
-  if (includeDining || availableMinutes >= 150) {
-    const diningStop =
-      candidates.find((s) => s.id === (availableMinutes >= 180 ? "fine-dining-terrace" : "glass-court-bazaar")) ??
-      candidates.find((s) => s.category === "dining");
-    if (diningStop) {
-      pickStop(
-        diningStop,
-        "break",
-        null,
-        "Scheduled Recharge: Timed break for refreshments and conversation before the second half of your visit."
-      );
-    }
-  }
-
-  // 5. Core Personalization: Group Fairness-Aware Harmony vs Solo Discovery Balance
+  // 4. Content pool (non-dining, non-garden unless quiet_mindful/hidden_gems specifically wants garden)
   const contentCandidates = candidates.filter(
     (s) => !pickedIds.has(s.id) && s.category !== "dining" && s.category !== "garden"
   );
 
+  // Rank candidates by multi-objective utility
+  const rankedContent = [...contentCandidates].sort((a, b) => {
+    const uA = utilityByStopId.get(a.id)?.totalUtility ?? 0;
+    const uB = utilityByStopId.get(b.id)?.totalUtility ?? 0;
+    return uB - uA;
+  });
+
+  // For first_time_highlights with >= 60 min and not returning, anchor 1 signature highlight
+  // (leaving remaining slots driven by Visual DNA + Visit Mode so different DNA produces distinct journeys!)
+  if (visitMode === "first_time_highlights" && !isReturning && availableMinutes >= 60) {
+    const topSignature = rankedContent.find((s) => s.isSignature && !pickedIds.has(s.id));
+    if (topSignature) {
+      pickStop(
+        topSignature,
+        isGroup ? "crossroads" : "signature",
+        null,
+        isGroup
+          ? `Crossroads Signature: ${topSignature.name} unites the group while matching your highest shared curiosity.`
+          : `GEM Signature Anchor: Top-ranked landmark matching your Visual DNA and first-time highlights goal.`
+      );
+    }
+  }
+
+  // 5. Core Personalization: Universal Group Harmony vs Solo Multi-Objective Selection
   if (isGroup) {
     // Round-robin "Your Moment" stops so EVERY member gets dedicated representation
     for (const member of members) {
-      if (selected.length >= targetStopCount - 1) break;
+      if (selected.length >= targetStopCount) break;
       const memberBest = [...contentCandidates]
         .filter((s) => !pickedIds.has(s.id))
-        .sort((a, b) => computeAffinity(member.vector, b.vector) - computeAffinity(member.vector, a.vector))[0];
+        .sort((a, b) => {
+          const mA = computeStopUtility({
+            stop: a,
+            members: [member],
+            groupAvgVector: member.vector,
+            visitMode: member.preferredVisitMode ?? visitMode,
+            visitorContext: member.visitorContext ?? visitorContext,
+            isReturning,
+            completedHistoryIds: completedHistorySet,
+            prevStop: null,
+            constraints: effectiveConstraints,
+            accessibility: member.accessibility ?? accessibility,
+          }).totalUtility;
+          const mB = computeStopUtility({
+            stop: b,
+            members: [member],
+            groupAvgVector: member.vector,
+            visitMode: member.preferredVisitMode ?? visitMode,
+            visitorContext: member.visitorContext ?? visitorContext,
+            isReturning,
+            completedHistoryIds: completedHistorySet,
+            prevStop: null,
+            constraints: effectiveConstraints,
+            accessibility: member.accessibility ?? accessibility,
+          }).totalUtility;
+          return mB - mA;
+        })[0];
 
       if (memberBest) {
         const mDim = DIMENSION_LABELS[topDimensionOf(member.vector)].en;
@@ -546,84 +949,85 @@ export function generateJourneyPlan(params: {
           memberBest,
           "your_moment",
           member.name,
-          `Your Moment for ${member.name}: Strongest match for ${member.name}'s pull toward ${mDim}, while everyone else gets their own tailored lens here.`
+          `Your Moment for ${member.name}: Strongest match for ${member.name}'s pull toward ${mDim}, while every member gets their own tailored perspective.`
         );
       }
     }
 
-    // Add a "Shared Discovery" (Hidden Gem) for the whole group
-    const hiddenGem = contentCandidates
-      .filter((s) => !pickedIds.has(s.id) && s.isHiddenGem)
-      .sort((a, b) => computeAffinity(groupAvgVector, b.vector) - computeAffinity(groupAvgVector, a.vector))[0];
-    if (hiddenGem && selected.length < targetStopCount) {
-      pickStop(
-        hiddenGem,
-        "shared_discovery",
-        null,
-        "Shared Discovery (Hidden Gem): A quieter surprise chosen to spark a brand-new conversation across the whole group."
-      );
+    // Add a "Shared Discovery" (Hidden Gem) maximizing combined avg + min group utility
+    if (selected.length < targetStopCount) {
+      const hiddenGem = contentCandidates
+        .filter((s) => !pickedIds.has(s.id) && s.isHiddenGem)
+        .sort((a, b) => (utilityByStopId.get(b.id)?.totalUtility ?? 0) - (utilityByStopId.get(a.id)?.totalUtility ?? 0))[0];
+      if (hiddenGem) {
+        pickStop(
+          hiddenGem,
+          "shared_discovery",
+          null,
+          "Shared Discovery (Hidden Gem): A quieter surprise balancing every member's curiosity to spark shared conversation."
+        );
+      }
     }
 
-    // Fill remaining slots with highest minimum-satisfaction Crossroads stops
+    // Fill remaining slots with highest group-fairness Crossroads stops
     while (selected.length < targetStopCount) {
       const nextCrossroads = contentCandidates
         .filter((s) => !pickedIds.has(s.id))
         .sort((a, b) => {
-          const minA = Math.min(...members.map((m) => computeAffinity(m.vector, a.vector)));
-          const minB = Math.min(...members.map((m) => computeAffinity(m.vector, b.vector)));
-          return minB - minA;
+          const uA = utilityByStopId.get(a.id);
+          const uB = utilityByStopId.get(b.id);
+          const scoreA = (uA?.groupFairness ?? 0) * 0.6 + (uA?.totalUtility ?? 0) * 0.4;
+          const scoreB = (uB?.groupFairness ?? 0) * 0.6 + (uB?.totalUtility ?? 0) * 0.4;
+          return scoreB - scoreA;
         })[0];
       if (!nextCrossroads) break;
       pickStop(
         nextCrossroads,
         "crossroads",
         null,
-        "Crossroads Stop: High shared appeal across every member's Visual DNA so nobody compromises."
+        "Crossroads Stop: Balances average and minimum group satisfaction across every member's independent Visual DNA."
       );
     }
   } else {
-    // Solo Mode — Discovery Balance:
-    // Ensure at least 1–2 Hidden Gems bridging current interests to a fresh dimension
-    const hiddenGems = contentCandidates
-      .filter((s) => s.isHiddenGem)
-      .sort((a, b) => computeAffinity(groupAvgVector, b.vector) - computeAffinity(groupAvgVector, a.vector));
+    // Solo Mode — Multi-Objective Selection with Discovery Balance
+    const hiddenTarget =
+      visitMode === "hidden_gems" || isReturning
+        ? Math.min(3, Math.max(1, targetStopCount - 1))
+        : availableMinutes <= 35
+          ? 0
+          : availableMinutes >= 150
+            ? 2
+            : 1;
 
-    const hiddenTarget = availableMinutes >= 150 ? 2 : 1;
-    for (let i = 0; i < Math.min(hiddenTarget, hiddenGems.length); i++) {
+    const rankedHidden = rankedContent.filter((s) => !pickedIds.has(s.id) && s.isHiddenGem);
+    for (let i = 0; i < Math.min(hiddenTarget, rankedHidden.length); i++) {
       if (selected.length >= targetStopCount) break;
-      const hg = hiddenGems[i];
+      const hg = rankedHidden[i];
       const bridgeDim = DIMENSION_LABELS[topDimensionOf(hg.vector)].en;
       pickStop(
         hg,
         "hidden_gem",
         null,
-        `Hidden Gem Discovery: Bridges your current Visual DNA toward ${bridgeDim} so personalization opens new doors instead of a filter bubble.`
+        isReturning
+          ? `Returning Explorer Hidden Gem: Fresh discovery connecting your Visual DNA with ${bridgeDim}.`
+          : `Hidden Gem Discovery: Bridges your Visual DNA toward ${bridgeDim} so personalization opens new doors.`
       );
     }
 
-    // Fill remaining slots with top Visual DNA matches
-    const rankedMatches = contentCandidates
-      .filter((s) => !pickedIds.has(s.id))
-      .sort((a, b) => {
-        const affDiff = computeAffinity(groupAvgVector, b.vector) - computeAffinity(groupAvgVector, a.vector);
-        // Slightly boost signatures for first-time visitors
-        const sigBoost = !isReturning ? (b.isSignature ? 0.08 : 0) - (a.isSignature ? 0.08 : 0) : 0;
-        return affDiff + sigBoost;
-      });
-
-    for (const candidate of rankedMatches) {
+    for (const candidate of rankedContent) {
       if (selected.length >= targetStopCount) break;
+      if (pickedIds.has(candidate.id)) continue;
       const dimLabel = DIMENSION_LABELS[topDim].en;
       pickStop(
         candidate,
         candidate.isSignature && !isReturning ? "signature" : "match",
         null,
-        `Tailored Match: Strongly resonates with your ${dimLabel} curiosity.`
+        `Tailored Match (${visitMode.replace(/_/g, " ")}): High utility for your ${dimLabel} curiosity and visit goal.`
       );
     }
   }
 
-  // 6. Spatially order the selected stops along GEM's layout, placing dining/break near the middle
+  // 6. Spatially order selected stops, placing breaks near the middle
   const nonBreak = selected
     .filter((s) => s.role !== "break")
     .sort((a, b) => spatialOrderScore(a.stop) - spatialOrderScore(b.stop));
@@ -635,19 +1039,61 @@ export function generateJourneyPlan(params: {
     ordered.splice(midIdx, 0, ...breaks);
   }
 
-  // Enforce time budget cleanly
+  // 7. Strictly enforce time budget (hard constraint!) while protecting essential rests
   let totalPlannedMinutes = 0;
   const finalStops: JourneyStopData[] = [];
 
-  for (let i = 0; i < ordered.length; i++) {
-    const item = ordered[i];
-    const prevStop = i > 0 ? ordered[i - 1].stop : null;
-    const walkMin = computeWalkingMinutes(prevStop, item.stop, accessibility);
-    const estMin = item.stop.estimatedMinutes;
+  // If essential rest is required and we have room, reserve its time budget first
+  const essentialBreakItem = ordered.find((o) => o.isEssentialRest);
+  const essentialBreakReserve = essentialBreakItem
+    ? Math.min(essentialBreakItem.stop.estimatedMinutes, Math.max(10, Math.round(availableMinutes * 0.3))) + 3
+    : 0;
 
-    if (finalStops.length >= 3 && totalPlannedMinutes + walkMin + estMin > availableMinutes + 15) {
-      continue;
+  for (const item of ordered) {
+    const prevStop = finalStops.length > 0 ? finalStops[finalStops.length - 1].stop : null;
+    const walkMin = computeWalkingMinutes(prevStop, item.stop, effectiveConstraints);
+    let estMin = computeAdaptedDwellMinutes(
+      item.stop,
+      availableMinutes,
+      visitMode,
+      effectiveConstraints.walkingPace
+    );
+
+    if (item.isEssentialRest && availableMinutes <= 45) {
+      estMin = Math.min(estMin, Math.max(10, Math.round(availableMinutes * 0.3)));
     }
+
+    const remainingNeededForEssential =
+      essentialBreakItem && !item.isEssentialRest && !finalStops.some((f) => f.stopId === essentialBreakItem.stop.id)
+        ? essentialBreakReserve
+        : 0;
+
+    if (finalStops.length === 0) {
+      // Always fit at least 1 stop strictly within availableMinutes
+      if (walkMin + estMin > availableMinutes) {
+        estMin = Math.max(5, availableMinutes - walkMin);
+      }
+    } else if (totalPlannedMinutes + walkMin + estMin + remainingNeededForEssential > availableMinutes) {
+      // If this is an essential rest and we can still fit it in a compact window, compress its dwell slightly
+      if (item.isEssentialRest && totalPlannedMinutes + walkMin + 8 <= availableMinutes) {
+        estMin = Math.max(8, availableMinutes - totalPlannedMinutes - walkMin);
+      } else {
+        continue;
+      }
+    }
+
+    const breakdown = computeStopUtility({
+      stop: item.stop,
+      members,
+      groupAvgVector,
+      visitMode,
+      visitorContext,
+      isReturning,
+      completedHistoryIds: completedHistorySet,
+      prevStop,
+      constraints: effectiveConstraints,
+      accessibility,
+    });
 
     totalPlannedMinutes += walkMin + estMin;
     finalStops.push({
@@ -663,30 +1109,48 @@ export function generateJourneyPlan(params: {
       deepDiveOpened: false,
       lookUpDone: false,
       stop: item.stop,
-      memberPerspectives: buildMemberPerspectives(item.stop, members, accessibility.childFriendly),
-      directionsFromPrev: buildDirectionsFromPrev(
-        finalStops.length > 0 ? finalStops[finalStops.length - 1].stop : null,
+      memberPerspectives: buildMemberPerspectives(
         item.stop,
-        entryGate,
-        accessibility
+        members,
+        accessibility,
+        resolvedPreferredDepth
       ),
+      directionsFromPrev: buildDirectionsFromPrev(prevStop, item.stop, entryGate, accessibility),
+      utilityBreakdown: breakdown,
     });
   }
 
   const discoveryBalance = computeDiscoveryBalance(finalStops);
-  const { fairnessScores, fairnessHarmonyIndex } = computeGroupFairness(finalStops, members);
+  const {
+    fairnessScores,
+    fairnessHarmonyIndex,
+    avgMemberSatisfaction,
+    minMemberSatisfaction,
+  } = computeGroupFairness(finalStops, members);
 
   const narrativeThread = isGroup
     ? {
-        title: `Shared Mosaic: ${members.map((m) => m.name).join(" & ")}`,
+        title: isReturning
+          ? `Chapter 2 Shared Mosaic: ${members.map((m) => m.name).join(" & ")}`
+          : `Shared Mosaic: ${members.map((m) => m.name).join(" & ")}`,
         centralQuestion: `How can ${members.length} different perspectives walk one unforgettable path through GEM together?`,
         summary: `Balances ${discoveryBalance.signatureCount + discoveryBalance.matchCount} shared crossroads and personal spotlights with ${discoveryBalance.hiddenGemCount} group discovery surprise(s).`,
       }
-    : NARRATIVE_THREADS[topDim];
+    : isReturning
+      ? RETURNING_NARRATIVE_THREADS[secondaryDim]
+      : NARRATIVE_THREADS[topDim];
 
   return {
     id,
     mode,
+    visitMode,
+    visitorContext,
+    preferredContentDepth: resolvedPreferredDepth,
+    effectiveConstraints,
+    completedHistoryStopIds: [...completedHistorySet],
+    feasibilityNotices,
+    avgMemberSatisfaction,
+    minMemberSatisfaction,
     entryGate,
     availableMinutes,
     totalPlannedMinutes,
@@ -717,26 +1181,96 @@ export function computeDiscoveryBalance(stops: JourneyStopData[]) {
 }
 
 /**
- * Dynamic Replanning Engine:
- * Preserves completed stops, respects accessibility & group fairness,
- * and adapts remaining stops immediately on one-tap visitor triggers.
+ * Dynamic Replanning Engine (Living Context):
+ * Preserves ALL completed stops verbatim, enforces ALL active hard constraints,
+ * supports all 16 living-context triggers, and provides a preview diff before committing.
  */
-export function applyDynamicReplan(
+export function previewDynamicReplan(
   journey: JourneyData,
-  input: {
-    trigger: "tired" | "hungry" | "less_time" | "more_time" | "surprise_me" | "avoid_crowds" | "swap_stop";
-    newAvailableMinutes?: number | null;
-    swapStopId?: string | null;
-    replacementStopId?: string | null;
-  }
-): JourneyData {
+  input: DynamicReplanInput
+): { proposedJourney: JourneyData; preview: ReplanPreviewSummary } {
   const completed = journey.stops.filter((s) => s.status === "completed");
   const skipped = journey.stops.filter((s) => s.status === "skipped");
   let remaining = journey.stops.filter((s) => s.status === "current" || s.status === "upcoming");
 
-  const usedIds = new Set(journey.stops.map((s) => s.stopId));
+  const prevRemainingIds = new Set(remaining.map((s) => s.stopId));
+  const usedIds = new Set([
+    ...journey.stops.map((s) => s.stopId),
+    ...(journey.completedHistoryStopIds ?? []),
+  ]);
+
   let reason = "";
   let newAvail = journey.availableMinutes;
+  let newVisitMode: VisitMode = journey.visitMode ?? "first_time_highlights";
+  let newPreferredDepth: ContentDepthLevel = journey.preferredContentDepth ?? "explore";
+  let newAccessibility: AccessibilityPrefs = { ...journey.accessibility };
+  const replanNotices: FeasibilityNotice[] = [...(journey.feasibilityNotices ?? [])];
+
+  // Update mutable preferences/constraints from trigger BEFORE filtering pool
+  if (input.trigger === "accessible_route") {
+    newAccessibility = {
+      ...newAccessibility,
+      wheelchairFriendly: true,
+      avoidStairs: true,
+      stepFreeRequired: true,
+      reducedWalking: true,
+    };
+  } else if (input.trigger === "change_walking_pace" && input.newWalkingPace) {
+    newAccessibility = {
+      ...newAccessibility,
+      walkingPace: input.newWalkingPace,
+      reducedWalking: input.newWalkingPace === "gentle" ? true : newAccessibility.reducedWalking,
+    };
+  } else if (input.trigger === "tired" || input.trigger === "getting_tired" || input.trigger === "child_tired") {
+    newAccessibility = {
+      ...newAccessibility,
+      walkingPace: "gentle",
+      reducedWalking: true,
+    };
+  } else if (input.trigger === "change_visit_mode" && input.newVisitMode) {
+    newVisitMode = input.newVisitMode;
+  } else if (input.trigger === "learn_more") {
+    newPreferredDepth = input.newContentDepth ?? "deep_dive";
+  } else if (input.trigger === "less_time") {
+    newAvail = Math.max(15, Math.min(480, input.newAvailableMinutes ?? Math.max(15, journey.availableMinutes - 45)));
+  } else if (input.trigger === "more_time") {
+    newAvail = Math.max(15, Math.min(480, input.newAvailableMinutes ?? Math.min(480, journey.availableMinutes + 45)));
+  }
+
+  const effectiveConstraints = resolveEffectiveConstraints({
+    accessibility: newAccessibility,
+    members: journey.members,
+    availableMinutes: newAvail,
+    visitMode: newVisitMode,
+  });
+
+  const { eligible: eligiblePool, notices: filterNotices } = filterByHardConstraints(
+    MUSEUM_STOPS,
+    effectiveConstraints
+  );
+  const eligibleIdSet = new Set(eligiblePool.map((s) => s.id));
+
+  for (const n of filterNotices) {
+    if (!replanNotices.some((existing) => existing.code === n.code)) {
+      replanNotices.push(n);
+    }
+  }
+
+  const completedHistorySet = new Set(journey.completedHistoryStopIds ?? []);
+
+  const scoreCandidate = (stop: MuseumStopData) =>
+    computeStopUtility({
+      stop,
+      members: journey.members,
+      groupAvgVector: journey.evolvedVector,
+      visitMode: newVisitMode,
+      visitorContext: journey.visitorContext,
+      isReturning: journey.previousVisits > 0 || completedHistorySet.size > 0 || newVisitMode === "returning_visitor",
+      completedHistoryIds: completedHistorySet,
+      prevStop: completed.length > 0 ? completed[completed.length - 1].stop : null,
+      constraints: effectiveConstraints,
+      accessibility: newAccessibility,
+    });
 
   const makeJourneyStop = (
     stop: MuseumStopData,
@@ -750,89 +1284,148 @@ export function applyDynamicReplan(
     assignedToMember,
     whyRecommended: why,
     walkingMinutesFromPrev: 4,
-    estimatedMinutes: stop.estimatedMinutes,
+    estimatedMinutes: computeAdaptedDwellMinutes(stop, newAvail, newVisitMode, effectiveConstraints.walkingPace),
     status: "upcoming",
     fascinated: false,
     deepDiveOpened: false,
     lookUpDone: false,
     stop,
-    memberPerspectives: buildMemberPerspectives(stop, journey.members, journey.accessibility.childFriendly),
-    directionsFromPrev: buildDirectionsFromPrev(null, stop, journey.entryGate, journey.accessibility),
+    memberPerspectives: buildMemberPerspectives(stop, journey.members, newAccessibility, newPreferredDepth),
+    directionsFromPrev: buildDirectionsFromPrev(null, stop, journey.entryGate, newAccessibility),
+    utilityBreakdown: scoreCandidate(stop),
   });
 
-  if (input.trigger === "tired") {
-    // Insert shaded Gardens or Glass Court next and trim the longest walking stops
+  // Always enforce active hard accessibility constraints on remaining stops
+  if (effectiveConstraints.stepFreeRequired) {
+    remaining = remaining.filter((js) => eligibleIdSet.has(js.stopId));
+  }
+
+  if (input.trigger === "tired" || input.trigger === "getting_tired" || input.trigger === "need_break") {
     const restStop =
-      MUSEUM_STOPS.find((s) => s.id === "land-of-egypt-gardens" && !usedIds.has(s.id)) ??
-      MUSEUM_STOPS.find((s) => s.id === "glass-court-bazaar" && !usedIds.has(s.id));
+      eligiblePool.find((s) => s.id === "land-of-egypt-gardens" && !usedIds.has(s.id)) ??
+      eligiblePool.find((s) => s.id === "glass-court-bazaar" && !usedIds.has(s.id)) ??
+      eligiblePool.find((s) => s.restAndFatigue?.isRestStop && s.verification?.seatingVerified);
 
     if (restStop) {
+      remaining = remaining.filter((s) => s.stopId !== restStop.id);
+      const trimmed =
+        input.trigger === "need_break"
+          ? remaining
+          : remaining
+              .filter((s) => s.stop.restAndFatigue?.physicalExertion !== "high" || remaining.length <= 2)
+              .slice(0, Math.max(1, remaining.length - 1));
       remaining = [
-        makeJourneyStop(restStop, "break", "Added via Dynamic Replan (Tired): Shaded seating & gentle pace right next."),
-        ...remaining.slice(0, Math.max(2, remaining.length - 1)),
+        makeJourneyStop(
+          restStop,
+          "break",
+          `Added via Dynamic Replan (${input.trigger.replace(/_/g, " ")}): Verified shaded seating & gentle pace right next.`
+        ),
+        ...trimmed,
       ];
-    } else if (remaining.length > 2) {
+    } else if (remaining.length > 1) {
       remaining = remaining.slice(0, remaining.length - 1);
     }
-    reason = "Inserted a shaded rest stop and lightened walking pace while keeping your top highlights.";
-  } else if (input.trigger === "hungry") {
-    const foodStop =
-      MUSEUM_STOPS.find((s) => s.id === "fine-dining-terrace" && !usedIds.has(s.id)) ??
-      MUSEUM_STOPS.find((s) => s.id === "glass-court-bazaar" && !usedIds.has(s.id)) ??
-      MUSEUM_STOPS.find((s) => s.id === "fine-dining-terrace")!;
+    reason =
+      input.trigger === "need_break"
+        ? "Inserted the nearest verified rest stop right next while preserving your remaining highlights."
+        : "Inserted a shaded rest stop, switched to a gentle walking pace, and lightened remaining exertion.";
+  } else if (input.trigger === "child_tired") {
+    const restStop =
+      eligiblePool.find((s) => s.id === "land-of-egypt-gardens") ??
+      eligiblePool.find((s) => s.id === "glass-court-bazaar");
 
-    remaining = remaining.filter((s) => s.stopId !== foodStop.id);
-    remaining = [
-      makeJourneyStop(foodStop, "break", "Added via Dynamic Replan (Hungry): Dining & refreshments moved right up next."),
-      ...remaining,
-    ];
-    reason = `Moved ${foodStop.name} to your very next stop so you can recharge immediately.`;
+    remaining = remaining.filter(
+      (s) => s.stop.restAndFatigue?.physicalExertion !== "high" && s.stopId !== restStop?.id
+    );
+    if (remaining.length > 2) {
+      remaining = remaining.slice(0, 2);
+    }
+    if (restStop) {
+      remaining = [
+        makeJourneyStop(
+          restStop,
+          "break",
+          "Added via Dynamic Replan (Child Tired): Calm outdoor shade and seating so young explorers can recharge."
+        ),
+        ...remaining,
+      ];
+    }
+    reason = "Inserted a family-friendly rest pause and trimmed longer high-exertion stops to keep energy comfortable.";
+  } else if (input.trigger === "hungry" || input.trigger === "want_to_eat") {
+    const foodStop =
+      eligiblePool.find((s) => s.id === "fine-dining-terrace" && !usedIds.has(s.id)) ??
+      eligiblePool.find((s) => s.id === "glass-court-bazaar" && !usedIds.has(s.id)) ??
+      eligiblePool.find((s) => s.category === "dining")!;
+
+    if (foodStop) {
+      remaining = remaining.filter((s) => s.stopId !== foodStop.id);
+      remaining = [
+        makeJourneyStop(foodStop, "break", "Added via Dynamic Replan (Dining): Refreshments and seating moved right up next."),
+        ...remaining,
+      ];
+      reason = `Moved ${foodStop.name} to your very next stop so you can eat and recharge immediately.`;
+    }
   } else if (input.trigger === "less_time") {
-    newAvail = input.newAvailableMinutes ?? Math.max(45, journey.availableMinutes - 45);
-    // Keep highest priority remaining stops (signatures & dedicated moments first)
-    const keepCount = Math.max(2, remaining.length - 2);
+    const completedMinutes = completed.reduce((sum, s) => sum + s.walkingMinutesFromPrev + s.estimatedMinutes, 0);
+    const remainingBudget = Math.max(15, newAvail - completedMinutes);
+
     const prioritized = [...remaining].sort((a, b) => {
       const score = (s: JourneyStopData) =>
-        (s.stop.isSignature ? 3 : 0) + (s.role === "your_moment" ? 2 : 0) + computeAffinity(journey.evolvedVector, s.stop.vector);
+        (s.role === "break" && effectiveConstraints.essentialRests ? 10 : 0) +
+        (s.stop.isSignature ? 1.5 : 0) +
+        (s.role === "your_moment" ? 1.2 : 0) +
+        scoreCandidate(s.stop).totalUtility;
       return score(b) - score(a);
     });
-    remaining = prioritized
-      .slice(0, keepCount)
-      .sort((a, b) => spatialOrderScore(a.stop) - spatialOrderScore(b.stop));
-    reason = `Compressed remaining stops to fit ${newAvail} minutes while protecting your highest-value highlights.`;
+
+    const kept: JourneyStopData[] = [];
+    let usedRem = 0;
+    for (const item of prioritized) {
+      const dwell = computeAdaptedDwellMinutes(item.stop, remainingBudget, newVisitMode, effectiveConstraints.walkingPace);
+      const walk = computeWalkingMinutes(kept.length > 0 ? kept[kept.length - 1].stop : null, item.stop, effectiveConstraints);
+      if (kept.length === 0 || usedRem + walk + dwell <= remainingBudget) {
+        kept.push({ ...item, estimatedMinutes: Math.min(dwell, Math.max(6, remainingBudget - walk)) });
+        usedRem += walk + dwell;
+      }
+    }
+
+    remaining = kept.sort((a, b) => spatialOrderScore(a.stop) - spatialOrderScore(b.stop));
+    reason = `Compressed remaining stops to fit ${newAvail} minutes total while preserving completed stops and top highlights.`;
   } else if (input.trigger === "more_time") {
-    newAvail = input.newAvailableMinutes ?? Math.min(480, journey.availableMinutes + 45);
-    const extra = MUSEUM_STOPS.filter((s) => !usedIds.has(s.id) && s.category !== "dining").sort(
-      (a, b) => computeAffinity(journey.evolvedVector, b.vector) - computeAffinity(journey.evolvedVector, a.vector)
-    )[0];
+    const extra = eligiblePool
+      .filter((s) => !usedIds.has(s.id) && s.category !== "dining")
+      .sort((a, b) => scoreCandidate(b).totalUtility - scoreCandidate(a).totalUtility)[0];
     if (extra) {
       remaining.push(
         makeJourneyStop(
           extra,
           extra.isHiddenGem ? "hidden_gem" : "match",
-          "Added via Dynamic Replan (More Time): Curated bonus stop matching your evolving Visual DNA."
+          "Added via Dynamic Replan (More Time): High-utility unvisited stop matching your evolving Visual DNA."
         )
       );
       reason = `Added ${extra.name} to make the most of your extra time (${newAvail} min total).`;
     } else {
       reason = "Extended your dwell pace across remaining galleries so you can explore unhurriedly.";
     }
-  } else if (input.trigger === "surprise_me") {
-    const surprise = MUSEUM_STOPS.filter((s) => !usedIds.has(s.id) && s.isHiddenGem)[0] ??
-      MUSEUM_STOPS.filter((s) => !usedIds.has(s.id))[0];
+  } else if (input.trigger === "surprise_me" || input.trigger === "something_different") {
+    const surprise =
+      eligiblePool
+        .filter((s) => !usedIds.has(s.id) && s.isHiddenGem)
+        .sort((a, b) => scoreCandidate(b).totalUtility - scoreCandidate(a).totalUtility)[0] ??
+      eligiblePool.filter((s) => !usedIds.has(s.id) && s.category !== "dining")[0];
     if (surprise && remaining.length > 0) {
       const targetIdx = remaining.length - 1;
       remaining[targetIdx] = makeJourneyStop(
         surprise,
         journey.mode === "group" ? "shared_discovery" : "hidden_gem",
-        "Added via Surprise Me: An unexpected GEM discovery chosen to spark a fresh perspective."
+        "Added via Dynamic Replan (Something Different): Fresh GEM discovery chosen to spark a new perspective."
       );
-      reason = `Swapped in a surprise discovery: ${surprise.name}.`;
+      reason = `Swapped in a fresh discovery: ${surprise.name}.`;
     } else {
-      reason = "Your route already includes our top hidden gems!";
+      reason = "Your route already includes our top available hidden gems!";
     }
   } else if (input.trigger === "avoid_crowds") {
-    const lowCrowdPool = MUSEUM_STOPS.filter((s) => !usedIds.has(s.id) && s.simulatedCrowdLevel === "low");
+    const lowCrowdPool = eligiblePool.filter((s) => !usedIds.has(s.id) && s.simulatedCrowdLevel === "low");
     let replaced = 0;
     remaining = remaining.map((js) => {
       if (js.stop.simulatedCrowdLevel === "busy" && lowCrowdPool.length > 0) {
@@ -841,7 +1434,7 @@ export function applyDynamicReplan(
         return makeJourneyStop(
           alt,
           alt.isHiddenGem ? "hidden_gem" : "match",
-          "Swapped via Avoid Crowds (Simulated Crowd Data): Calmer gallery with strong Visual DNA alignment."
+          "Swapped via Avoid Crowds (Simulated Crowd Data): Calmer gallery honoring all active constraints."
         );
       }
       return js;
@@ -850,28 +1443,112 @@ export function applyDynamicReplan(
       replaced > 0
         ? `Rerouted ${replaced} busier stop(s) to calmer galleries (based on simulated crowd indicators).`
         : "Your remaining stops are already among the calmer zones on the route.";
+  } else if (input.trigger === "learn_more") {
+    remaining = remaining.map((js) => ({
+      ...js,
+      memberPerspectives: buildMemberPerspectives(js.stop, journey.members, newAccessibility, newPreferredDepth),
+    }));
+    const scholarlyExtra = eligiblePool
+      .filter((s) => !usedIds.has(s.id) && (s.thematicTags?.includes("academic") || s.isHiddenGem))
+      .sort((a, b) => scoreCandidate(b).totalUtility - scoreCandidate(a).totalUtility)[0];
+    if (scholarlyExtra && remaining.length < 5) {
+      remaining.push(
+        makeJourneyStop(
+          scholarlyExtra,
+          "hidden_gem",
+          "Added via Learn More: Deeper cultural stop paired with scholarly Deep Dive perspectives."
+        )
+      );
+    }
+    reason = `Upgraded remaining stops to ${newPreferredDepth.replace(/_/g, " ")} depth for richer historical context.`;
+  } else if (input.trigger === "change_walking_pace") {
+    const paceLabel = effectiveConstraints.walkingPace;
+    if (paceLabel === "gentle" && remaining.length > 3) {
+      remaining = remaining.filter((s, idx) => idx < 3 || s.role === "break");
+    }
+    reason = `Adjusted walking pace to ${paceLabel} and recalculated transfer times across remaining stops.`;
+  } else if (input.trigger === "accessible_route") {
+    const droppedCount = journey.stops.filter(
+      (s) => (s.status === "current" || s.status === "upcoming") && !eligibleIdSet.has(s.stopId)
+    ).length;
+    if (remaining.length === 0) {
+      const safeNext = eligiblePool.find((s) => !usedIds.has(s.id) && s.category !== "dining") ?? eligiblePool[0];
+      if (safeNext) {
+        remaining.push(
+          makeJourneyStop(
+            safeNext,
+            "match",
+            "Added via Accessible Route: Verified step-free highlight with level access."
+          )
+        );
+      }
+    }
+    reason =
+      droppedCount > 0
+        ? `Activated verified step-free routing and removed ${droppedCount} unverified remaining stop(s).`
+        : "Activated verified step-free routing and updated all remaining directions for lift-assisted level access.";
+  } else if (input.trigger === "change_visit_mode") {
+    const keepSlots = Math.max(1, remaining.length);
+    const completedIds = new Set(completed.map((c) => c.stopId));
+    const reRanked = eligiblePool
+      .filter((s) => !completedIds.has(s.id) && s.category !== "dining" && s.category !== "garden")
+      .sort((a, b) => scoreCandidate(b).totalUtility - scoreCandidate(a).totalUtility)
+      .slice(0, keepSlots);
+
+    remaining = reRanked
+      .sort((a, b) => spatialOrderScore(a) - spatialOrderScore(b))
+      .map((s) =>
+        makeJourneyStop(
+          s,
+          s.isHiddenGem ? "hidden_gem" : s.isSignature ? "signature" : "match",
+          `Re-selected for ${newVisitMode.replace(/_/g, " ")} visit mode while preserving completed stops.`
+        )
+      );
+    reason = `Switched visit mode to ${newVisitMode.replace(/_/g, " ")} and refreshed remaining stops while preserving completed visits.`;
   } else if (input.trigger === "swap_stop" && input.swapStopId) {
     const idx = remaining.findIndex((s) => s.stopId === input.swapStopId);
     if (idx !== -1) {
-      const replacement =
-        (input.replacementStopId && MUSEUM_STOPS.find((s) => s.id === input.replacementStopId)) ||
-        MUSEUM_STOPS.filter((s) => !usedIds.has(s.id)).sort(
-          (a, b) => computeAffinity(journey.evolvedVector, b.vector) - computeAffinity(journey.evolvedVector, a.vector)
-        )[0];
+      const requested = input.replacementStopId
+        ? MUSEUM_STOPS.find((s) => s.id === input.replacementStopId)
+        : undefined;
 
-      if (replacement) {
-        const oldName = remaining[idx].stop.name;
-        remaining[idx] = makeJourneyStop(
-          replacement,
-          replacement.isHiddenGem ? "hidden_gem" : "match",
-          `Swapped in place of ${oldName} at your request.`
-        );
-        reason = `Replaced ${oldName} with ${replacement.name}.`;
+      if (requested && !eligibleIdSet.has(requested.id)) {
+        replanNotices.push({
+          code: "CONFLICTING_CONSTRAINTS",
+          severity: "constraint_conflict",
+          message: `Cannot swap in ${requested.name} because it does not satisfy active verified step-free constraints.`,
+          practicalAlternative: "Choose a verified step-free stop or confirm on-site access with GEM Visitor Services.",
+        });
+        reason = `Kept current stop because ${requested.name} violates active verified accessibility constraints.`;
+      } else {
+        const replacement =
+          requested ??
+          eligiblePool
+            .filter((s) => !usedIds.has(s.id))
+            .sort((a, b) => scoreCandidate(b).totalUtility - scoreCandidate(a).totalUtility)[0];
+
+        if (replacement) {
+          const oldName = remaining[idx].stop.name;
+          remaining[idx] = makeJourneyStop(
+            replacement,
+            replacement.isHiddenGem ? "hidden_gem" : "match",
+            `Swapped in place of ${oldName} at your request.`
+          );
+          reason = `Replaced ${oldName} with ${replacement.name}.`;
+        }
       }
     }
   } else if (input.trigger === "swap_stop" && !input.swapStopId && input.replacementStopId) {
     const toAdd = MUSEUM_STOPS.find((s) => s.id === input.replacementStopId);
-    if (toAdd && !usedIds.has(toAdd.id)) {
+    if (toAdd && !eligibleIdSet.has(toAdd.id)) {
+      replanNotices.push({
+        code: "CONFLICTING_CONSTRAINTS",
+        severity: "constraint_conflict",
+        message: `Cannot add ${toAdd.name} because it does not meet active verified step-free constraints.`,
+        practicalAlternative: "Select a verified step-free stop from the catalog.",
+      });
+      reason = `Did not add ${toAdd.name} due to active verified step-free constraints.`;
+    } else if (toAdd && !usedIds.has(toAdd.id)) {
       remaining.push(
         makeJourneyStop(
           toAdd,
@@ -885,14 +1562,22 @@ export function applyDynamicReplan(
     }
   }
 
-  // Re-index and recalculate walking times & current stop
+  // Re-index and recalculate walking times & current stop (completed stops stay untouched!)
   const combined = [...completed, ...remaining, ...skipped];
   let totalPlannedMinutes = 0;
   let assignedCurrent = false;
 
   const updatedStops = combined.map((js, i) => {
+    if (js.status === "completed") {
+      totalPlannedMinutes += js.walkingMinutesFromPrev + js.estimatedMinutes;
+      return {
+        ...js,
+        order: i + 1,
+      };
+    }
+
     const prev = i > 0 ? combined[i - 1].stop : null;
-    const walkMin = js.status === "skipped" ? 0 : computeWalkingMinutes(prev, js.stop, journey.accessibility);
+    const walkMin = js.status === "skipped" ? 0 : computeWalkingMinutes(prev, js.stop, effectiveConstraints);
     if (js.status !== "skipped") {
       totalPlannedMinutes += walkMin + js.estimatedMinutes;
     }
@@ -912,15 +1597,46 @@ export function applyDynamicReplan(
       order: i + 1,
       walkingMinutesFromPrev: walkMin,
       status,
-      directionsFromPrev: buildDirectionsFromPrev(prev, js.stop, journey.entryGate, journey.accessibility),
+      memberPerspectives: buildMemberPerspectives(js.stop, journey.members, newAccessibility, newPreferredDepth),
+      directionsFromPrev: buildDirectionsFromPrev(prev, js.stop, journey.entryGate, newAccessibility),
+      utilityBreakdown: scoreCandidate(js.stop),
     };
   });
 
   const discoveryBalance = computeDiscoveryBalance(updatedStops);
-  const { fairnessScores, fairnessHarmonyIndex } = computeGroupFairness(updatedStops, journey.members);
+  const {
+    fairnessScores,
+    fairnessHarmonyIndex,
+    avgMemberSatisfaction,
+    minMemberSatisfaction,
+  } = computeGroupFairness(updatedStops, journey.members);
 
-  return {
+  const newRemainingIds = new Set(
+    updatedStops.filter((s) => s.status === "current" || s.status === "upcoming").map((s) => s.stopId)
+  );
+  const addedStopIds = [...newRemainingIds].filter((id) => !prevRemainingIds.has(id));
+  const removedStopIds = [...prevRemainingIds].filter((id) => !newRemainingIds.has(id));
+  const preservedCompletedStopIds = completed.map((s) => s.stopId);
+
+  const preview: ReplanPreviewSummary = {
+    trigger: input.trigger,
+    summary: reason || "Updated your route.",
+    addedStopIds,
+    removedStopIds,
+    preservedCompletedStopIds,
+    activeHardConstraints: getActiveHardConstraintLabels(effectiveConstraints),
+    feasibilityNotices: replanNotices,
+  };
+
+  const proposedJourney: JourneyData = {
     ...journey,
+    visitMode: newVisitMode,
+    preferredContentDepth: newPreferredDepth,
+    accessibility: newAccessibility,
+    effectiveConstraints,
+    feasibilityNotices: replanNotices,
+    avgMemberSatisfaction,
+    minMemberSatisfaction,
     availableMinutes: newAvail,
     totalPlannedMinutes,
     stops: updatedStops,
@@ -930,6 +1646,12 @@ export function applyDynamicReplan(
     replanCount: journey.replanCount + 1,
     lastReplanReason: reason || "Updated your route.",
   };
+
+  return { proposedJourney, preview };
+}
+
+export function applyDynamicReplan(journey: JourneyData, input: DynamicReplanInput): JourneyData {
+  return previewDynamicReplan(journey, input).proposedJourney;
 }
 
 /**
@@ -972,11 +1694,11 @@ export function applyStopInteraction(
       const dimName = DIMENSION_LABELS[biggestGainDim].en;
       dnaShiftNote = `Your Visual DNA gently evolved toward ${dimName} after exploring ${target.stop.name}.`;
 
-      // Suggest an unvisited stop aligned with this emerging interest — without changing route automatically!
       const usedIds = new Set(journey.stops.map((s) => s.stopId));
-      const candidate = MUSEUM_STOPS.filter((s) => !usedIds.has(s.id) && s.category !== "dining").sort(
-        (a, b) => b.vector[biggestGainDim] - a.vector[biggestGainDim]
-      )[0];
+      const { eligible } = filterByHardConstraints(MUSEUM_STOPS, journey.effectiveConstraints);
+      const candidate = eligible
+        .filter((s) => !usedIds.has(s.id) && s.category !== "dining")
+        .sort((a, b) => b.vector[biggestGainDim] - a.vector[biggestGainDim])[0];
 
       if (candidate && candidate.vector[biggestGainDim] >= 0.72) {
         optionalSuggestion = {
@@ -1000,7 +1722,6 @@ export function applyStopInteraction(
     return js;
   });
 
-  // If the current stop was completed or skipped, promote the next upcoming stop to current
   const finalStops = updatedStops.map((js) => {
     if ((action === "complete" || action === "skip") && !advancedCurrent && js.status === "upcoming") {
       advancedCurrent = true;
