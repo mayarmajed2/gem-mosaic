@@ -327,6 +327,307 @@
     .m-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding-top: 6px; border-top: 1px solid rgba(200, 162, 90, 0.14); margin-top: auto; text-align: center; font-size: 8px; color: var(--sand); }
     .m-nav span.on { color: #121110; background: var(--gold); border-radius: 999px; padding: 2.5px 0; font-weight: 700; }
 
+    /* =====================================================================
+       ONE TICKET. A THOUSAND JOURNEYS. — INTERACTIVE TICKETS & TRANSITIONS
+       ===================================================================== */
+    .phone-stage {
+      pointer-events: auto;
+      width: min(326px, 29vw);
+      max-height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .phone-stage.ticket-wide { width: min(370px, 34vw); }
+
+    /* Physical Printed GEM Ticket (Premium Travertine & Brushed Gold) */
+    .phys-ticket-wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: stageFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes stageFadeUp {
+      from { opacity: 0; transform: translateY(14px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .phys-ticket {
+      position: relative;
+      border-radius: 18px;
+      background: linear-gradient(155deg, #F6EFE2 0%, #EAE0CE 52%, #DFD1BA 100%);
+      color: #1A1714;
+      border: 1.5px solid rgba(200, 162, 90, 0.78);
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+      overflow: hidden;
+      transition: transform 0.35s ease, box-shadow 0.35s ease;
+    }
+    .phys-ticket:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.68), 0 0 28px rgba(200, 162, 90, 0.24);
+    }
+    .phys-ticket-header {
+      background: linear-gradient(135deg, #171411 0%, #26201A 100%);
+      color: #F5EFE6;
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1.5px solid #C8A25A;
+    }
+    .phys-brand { font-family: 'Cinzel', serif; font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; color: #F5EFE6; }
+    .phys-sub { font-family: 'JetBrains Mono', monospace; font-size: 7.5px; letter-spacing: 0.1em; color: #C8A25A; text-transform: uppercase; margin-top: 2px; }
+    .phys-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+    .phys-meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed rgba(26, 23, 20, 0.22); }
+    .phys-meta-lbl { font-family: 'JetBrains Mono', monospace; font-size: 7px; letter-spacing: 0.08em; text-transform: uppercase; color: #6E6254; }
+    .phys-meta-val { font-size: 10.5px; font-weight: 700; color: #1A1714; margin-top: 1px; }
+
+    .phys-codes-row {
+      display: grid;
+      grid-template-columns: 0.85fr 1.15fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .phys-admit-box {
+      border-radius: 10px;
+      background: rgba(26, 23, 20, 0.05);
+      border: 1px solid rgba(26, 23, 20, 0.14);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+    }
+    .phys-admit-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 6.8px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #6B5F52;
+    }
+    .phys-mosaic-box {
+      position: relative;
+      border-radius: 12px;
+      background: linear-gradient(155deg, #171411 0%, #241D15 100%);
+      border: 1.5px solid #C8A25A;
+      padding: 9px;
+      color: #F5EFE6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .phys-mosaic-box:hover {
+      transform: scale(1.015);
+      box-shadow: 0 0 22px rgba(200, 162, 90, 0.35);
+    }
+    .qr-frame {
+      position: relative;
+      width: 66px;
+      height: 66px;
+      padding: 4px;
+      border-radius: 8px;
+      background: #F7F1E5;
+      display: grid;
+      place-items: center;
+    }
+    .qr-reticle {
+      position: absolute;
+      inset: -3px;
+      border: 1.5px solid rgba(200, 162, 90, 0.7);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+    .qr-scan-beam {
+      position: absolute;
+      left: 2px;
+      right: 2px;
+      height: 2.5px;
+      background: linear-gradient(90deg, transparent, #F7D488, #C8A25A, transparent);
+      box-shadow: 0 0 10px #C8A25A, 0 0 18px rgba(200, 162, 90, 0.9);
+      top: 4px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .phys-mosaic-box.scanning .qr-scan-beam {
+      opacity: 1;
+      animation: qrSweep 0.95s ease-in-out infinite;
+    }
+    @keyframes qrSweep {
+      0% { top: 4px; }
+      50% { top: 58px; }
+      100% { top: 4px; }
+    }
+    .phys-cta-btn {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 999px;
+      border: 0;
+      background: linear-gradient(135deg, #D9B468 0%, #B88E40 100%);
+      color: #14110E;
+      font-size: 9.5px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.02em;
+      box-shadow: 0 4px 14px rgba(200, 162, 90, 0.35);
+    }
+    .phys-cta-btn:hover { filter: brightness(1.06); }
+    .phys-note {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7.5px;
+      color: var(--sand);
+      text-align: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 14, 13, 0.74);
+      border: 1px solid rgba(200, 162, 90, 0.24);
+    }
+
+    /* Digital E-Ticket inside iPhone Frame */
+    .e-ticket-card {
+      border-radius: 15px;
+      background: linear-gradient(160deg, #1E1A15 0%, #141210 100%);
+      border: 1.2px solid rgba(200, 162, 90, 0.58);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      animation: stageFadeUp 0.35s ease;
+    }
+    .e-ticket-top {
+      padding: 9px 11px;
+      background: linear-gradient(135deg, rgba(200, 162, 90, 0.22), rgba(200, 162, 90, 0.05));
+      border-bottom: 1px dashed rgba(200, 162, 90, 0.32);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .e-ticket-body { padding: 10px 11px; display: flex; flex-direction: column; gap: 8px; }
+    .e-ticket-admit-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: rgba(245, 239, 230, 0.04);
+      border: 1px solid rgba(245, 239, 230, 0.1);
+    }
+    .e-ticket-mosaic-panel {
+      border-radius: 11px;
+      padding: 9px;
+      background: linear-gradient(145deg, rgba(200, 162, 90, 0.14), rgba(200, 162, 90, 0.04));
+      border: 1px solid rgba(200, 162, 90, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* Interactive DNA Visual Pick Cards inside Phone */
+    .dna-pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .dna-pick-card {
+      border-radius: 11px;
+      padding: 9px 7px;
+      background: rgba(245, 239, 230, 0.04);
+      border: 1px solid rgba(200, 162, 90, 0.26);
+      color: var(--limestone);
+      cursor: pointer;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s ease;
+    }
+    .dna-pick-card:hover { border-color: var(--gold); background: rgba(200, 162, 90, 0.12); transform: translateY(-1px); }
+    .dna-pick-card.picked { border-color: var(--gold); background: rgba(200, 162, 90, 0.22); box-shadow: 0 0 14px rgba(200, 162, 90, 0.25); }
+
+    /* Accessibility Toggles inside Phone */
+    .acc-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6.5px 9px;
+      border-radius: 10px;
+      background: rgba(245, 239, 230, 0.035);
+      border: 1px solid rgba(200, 162, 90, 0.18);
+      cursor: pointer;
+      width: 100%;
+      color: var(--limestone);
+      text-align: start;
+      transition: all 0.18s ease;
+    }
+    .acc-toggle-row.on { border-color: var(--gold); background: rgba(200, 162, 90, 0.14); }
+    .acc-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(245, 239, 230, 0.08);
+      color: var(--sand);
+      flex-shrink: 0;
+    }
+    .acc-toggle-row.on .acc-pill { background: var(--gold); color: #121110; }
+
+    /* Ticket-to-Phone Transition Badge */
+    .flow-breadcrumb {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7.8px;
+      letter-spacing: 0.06em;
+      color: var(--sand);
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(245, 239, 230, 0.04);
+      border: 1px solid rgba(200, 162, 90, 0.16);
+    }
+    .flow-breadcrumb span.on { color: var(--gold); font-weight: 700; }
+
+    /* Ticket Overview Cards (Slide 0) */
+    .ticket-portal-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8.5px 10px;
+      border-radius: 12px;
+      background: rgba(245, 239, 230, 0.04);
+      border: 1px solid rgba(200, 162, 90, 0.24);
+      color: var(--limestone);
+      cursor: pointer;
+      text-align: start;
+      transition: all 0.2s ease;
+    }
+    .ticket-portal-btn:hover { border-color: var(--gold); background: rgba(200, 162, 90, 0.13); transform: translateX(2px); }
+    html[dir="rtl"] .ticket-portal-btn:hover { transform: translateX(-2px); }
+
+    /* Responsive adjustments */
+    @media (max-width: 960px) {
+      .hud-layer { inset: 58px 12px 72px 12px; gap: 10px; }
+      .story-card { width: min(320px, 44vw); padding: 14px; }
+      .phone-stage, .phone-stage.ticket-wide { width: min(290px, 44vw); }
+      .story-beat-bar { display: none; }
+    }
+    @media (max-width: 680px) {
+      .hud-layer { flex-direction: column; justify-content: flex-end; overflow-y: auto; }
+      .story-card { width: 100%; max-height: 46%; }
+      .phone-stage, .phone-stage.ticket-wide { width: 100%; max-height: 52%; }
+      .iphone-frame { height: 340px; }
+    }
+
     /* SLIMMER UNIFIED FLOATING BOTTOM CINEMA DOCK */
     .cinema-dock {
       position: fixed; bottom: 12px; left: 20px; right: 20px; z-index: 30;
@@ -364,7 +665,7 @@
       </svg>
       <div>
         <div class="brand-name">GEM MOSAIC</div>
-        <div id="brand-sub" class="brand-sub">One Morning at the Grand Egyptian Museum</div>
+        <div id="brand-sub" class="brand-sub">One Ticket. A Thousand Journeys.</div>
       </div>
     </div>
 
@@ -419,7 +720,8 @@
       </div>
     </aside>
 
-    <section id="phone-stage" class="phone-stage hidden-panel" aria-label="GEM Mosaic Mobile Preview">
+    <section id="phone-stage" class="phone-stage hidden-panel" aria-label="GEM Mosaic Interactive Ticket and Mobile Preview">
+      <div id="physical-ticket-stage" class="phys-ticket-wrap" style="display:none"></div>
       <div id="iphone-frame" class="iphone-frame">
         <div class="iphone-notch"></div>
         <div class="phone-topbar">
@@ -465,15 +767,17 @@
       //    Choreographs Karim's Family, Solo Maya, & Step-Free Nadia across GEM!
       // =========================================================================
       const CHAPTERS = [
-        { id: 'INTRO', label: 'PROLOGUE', labelAr: 'البداية', slideIdx: 0 },
-        { id: 'PROBLEM', label: 'ACT I · FRICTION', labelAr: '١ · التحدي', slideIdx: 1 },
-        { id: 'CONCEPT', label: 'ACT II · PRISM', labelAr: '٢ · الفكرة', slideIdx: 3 },
-        { id: 'JOURNEY', label: 'ACT III · JOURNEY', labelAr: '٣ · الرحلة', slideIdx: 5 },
-        { id: 'PERSONALIZATION', label: 'ACT IV · ADAPT', labelAr: '٤ · التكيّف', slideIdx: 9 },
-        { id: 'TECH', label: 'BEHIND THE SCENES', labelAr: '٥ · التقنية', slideIdx: 11 },
-        { id: 'SCALE', label: 'EXPANSION', labelAr: '٦ · التوسّع', slideIdx: 12 },
-        { id: 'DEMO', label: 'LIVE STORY', labelAr: '٧ · التجربة', slideIdx: 13 },
-        { id: 'BUSINESS', label: 'LEGACY IMPACT', labelAr: '٨ · الأثر', slideIdx: 14 },
+        { id: 'TICKET', label: 'ONE TICKET', labelAr: 'تذكرة واحدة', slideIdx: 0 },
+        { id: 'COUNTER', label: 'PHYSICAL QR', labelAr: 'تذكرة الشباك', slideIdx: 1 },
+        { id: 'ONLINE', label: 'DIGITAL TICKET', labelAr: 'تذكرة أونلاين', slideIdx: 2 },
+        { id: 'ACCESS', label: 'STEP-FREE', labelAr: 'مسار ميسّر', slideIdx: 3 },
+        { id: 'CONCEPT', label: '3 LIVING RINGS', labelAr: 'حلقات LEGACY', slideIdx: 4 },
+        { id: 'JOURNEY', label: 'THE JOURNEY', labelAr: 'الرحلة', slideIdx: 5 },
+        { id: 'PERSONALIZATION', label: 'LIVE ADAPT', labelAr: 'التكيّف الحي', slideIdx: 9 },
+        { id: 'TECH', label: 'ARCHITECTURE', labelAr: 'التقنية', slideIdx: 11 },
+        { id: 'SCALE', label: 'SCALE', labelAr: 'التوسّع', slideIdx: 12 },
+        { id: 'DEMO', label: 'LIVE APP', labelAr: 'التجربة الحية', slideIdx: 13 },
+        { id: 'BUSINESS', label: 'IMPACT', labelAr: 'الأثر', slideIdx: 14 },
         { id: 'END', label: 'EPILOGUE', labelAr: 'الخاتمة', slideIdx: 15 },
       ];
 
@@ -481,117 +785,115 @@
       // so the 3D characters ACT OUT the exact chapter of the story!
       const SLIDES = [
         {
-          chapter: 'INTRO',
-          chapterLabel: 'PROLOGUE · SATURDAY 10:00 AM', chapterLabelAr: 'البداية · السبت ١٠:٠٠ صباحاً',
+          chapter: 'TICKET',
+          chapterLabel: 'OPENING · ONE TICKET. A THOUSAND JOURNEYS.', chapterLabelAr: 'الافتتاحية · تذكرة واحدة.. وألف رحلة',
           timeEn: '10:00 AM', timeAr: '١٠:٠٠ ص',
-          beatEn: 'Three very different visitors arrive at the Giza Plateau.',
-          beatAr: 'ثلاثة زوار مختلفين تماماً يصلون في نفس اللحظة إلى هضبة الجيزة.',
-          titleEn: 'One Museum. <span class="accent">Three Unforgettable Stories.</span>',
-          titleAr: 'متحف واحد.. <span class="accent">وثلاث قصص لا تُنسى</span>',
-          subEn: 'Meet Karim, Salma & 8-year-old Ali arriving for a family Saturday, Maya on a 2-hour Cairo layover, and Nadia visiting on a calm step-free route.',
-          subAr: 'تعرّف على كريم وسلمى وابنهما علي في رحلة عائلية، مايا في زيارة سريعة لساعتين، ونادية في مسار هادئ وميسّر بدون سلالم.',
+          beatEn: 'No app store. No login. Every GEM ticket opens a living, personalized journey.',
+          beatAr: 'بدون تحميل تطبيق.. بدون تسجيل حساب.. تذكرة المتحف هي بداية رحلتك الحية.',
+          titleEn: 'One Ticket. <span class="accent">A Thousand Journeys.</span>',
+          titleAr: 'تذكرة واحدة.. <span class="accent">وألف رحلة حية</span>',
+          subEn: 'GEM Mosaic is not a separate app visitors have to hunt for. Your admission ticket — printed at the counter or booked online — is the front door.',
+          subAr: 'GEM Mosaic ليس تطبيقاً منفصلاً يبحث عنه الزائر؛ تذكرة الدخول نفسها — مطبوعة أو أونلاين — هي البوابة المباشرة للرحلة.',
           stepsEn: [
-            '<strong>Karim, Salma & Ali (8):</strong> Three different passions — architecture, gold, and hands-on play.',
-            '<strong>Maya (Solo · 2h):</strong> Wants deep wonder before her flight, not a rushed checklist.',
-            '<strong>Nadia (Step-Free):</strong> Needs level corridors, atrium elevators, and shaded pauses.',
+            '<strong>Zero Friction:</strong> No download, no account, instant browser launch from the ticket.',
+            '<strong>Admission QR Stays Separate:</strong> Official gate barcode untouched; dedicated Mosaic QR launches the companion.',
+            '<strong>3 Visitors, 1 Entry Point:</strong> Tap any ticket on the right to step into Karim’s, Maya’s, or Nadia’s journey.',
           ],
           stepsAr: [
-            '<strong>كريم وسلمى وعلي (٨ سنين):</strong> ثلاث اهتمامات مختلفة — العمارة، الكنوز، والورش التفاعلية.',
-            '<strong>مايا (زائرة فردية · ساعتان):</strong> تبحث عن لحظة دهشة حقيقية قبل موعد طائرتها.',
-            '<strong>نادية (مسار ميسّر):</strong> تحتاج ممرات مستوية، مصعد البهو الزجاجي، واستراحات مظللة.',
+            '<strong>صفر عوائق:</strong> بدون تحميل تطبيق أو حساب — يفتح فوراً في المتصفح من التذكرة.',
+            '<strong>كود الدخول منفصل تماماً:</strong> باركود البوابة الرسمي كما هو، وكود GEM Mosaic مستقل لبدء الرحلة.',
+            '<strong>٣ زوار من نفس البوابة:</strong> اضغط على أي تذكرة لتجربة رحلة كريم أو مايا أو نادية.',
           ],
-          cueEn: 'Begin like a film: introduce Karim’s family, Solo Maya, and Step-Free Nadia walking toward the sunlit alabaster gates.',
-          cueAr: 'ابدأ كأنها قصة سينمائية: قدّم عائلة كريم، ومايا، ونادية وهم يقتربون من بوابات المتحف المشمسة.',
-          phone: null, cam: { pos: [34, 24, 52], target: [0, 4, -14] }, crowdPulse: false,
+          cueEn: '30-second thesis: the ticket is no longer just admission — it is the start of a living journey. Tap any ticket card on the right.',
+          cueAr: 'الفكرة في ٣٠ ثانية: التذكرة ليست مجرد دخول للمتحف، بل بداية رحلة مخصصة. اضغط على أي تذكرة.',
+          phone: 'ticket-overview', cam: { pos: [34, 24, 52], target: [0, 4, -14] }, crowdPulse: false,
           anchors: { family: 0.04, solo: 0.06, stepfree: 0.05 },
         },
         {
-          chapter: 'PROBLEM',
-          chapterLabel: 'ACT I · BEFORE GEM MOSAIC', chapterLabelAr: 'الفصل الأول · قبل GEM Mosaic',
-          timeEn: '10:08 AM', timeAr: '١٠:٠٨ ص',
-          beatEn: 'Wrong gate. Tired feet. Eyes glued to a confusing map.',
-          beatAr: 'بوابة خاطئة.. أقدام متعبة.. وعيون مشغولة بخريطة معقدة.',
-          titleEn: 'When Vastness <span class="accent">Turns Into Friction</span>',
-          titleAr: 'حين تتحوّل الضخامة <span class="accent">إلى حيرة وإرهاق</span>',
-          subEn: 'Before GEM Mosaic, Karim’s Uber drops them at the wrong perimeter gate. Ten minutes in, Ali is restless and Tutankhamun’s gallery is already a 28-minute wall of crowds.',
-          subAr: 'بدون دليل ذكي، تنزل العائلة عند البوابة الخطأ، ينشغل كريم بالخريطة، ويصطدمون فوراً بطابور ٢٨ دقيقة أمام توت عنخ آمون.',
+          chapter: 'COUNTER',
+          chapterLabel: 'ENTRY 1 · PHYSICAL COUNTER TICKET', chapterLabelAr: 'المدخل ١ · التذكرة المطبوعة بالشباك',
+          timeEn: '10:04 AM', timeAr: '١٠:٠٤ ص',
+          beatEn: 'Karim, Salma & Ali receive their printed GEM ticket — one scan opens Group Mode.',
+          beatAr: 'يستلم كريم وسلمى وعلي التذكرة المطبوعة — مسحة واحدة تفتح وضع العائلة فوراً.',
+          titleEn: 'At the Counter: <span class="accent">Scan. Walk In. Play.</span>',
+          titleAr: 'عند الشباك: <span class="accent">امسح التذكرة وابدأ</span>',
+          subEn: 'Karim’s family picks up their printed ticket at the GEM counter. Beside the separate gate barcode sits the GEM Mosaic QR — click it to animate the scan into Group Mode.',
+          subAr: 'يستلم كريم تذكرة العائلة من شباك المتحف. بجانب باركود الدخول المنفصل يظهر كود GEM Mosaic — اضغط للمسح والانتقال لوضع العائلة.',
           stepsEn: [
-            '<strong>Perimeter Confusion:</strong> Uber, parking, buses & dining sit on separate gates.',
-            '<strong>Heads Down, Not Up:</strong> Visitors read screens instead of looking at 3,000-year monuments.',
-            '<strong>80%+ App Drop-Off:</strong> Static audio guides lose families within 15 minutes.',
+            '<strong>Separate Gate & Mosaic QRs:</strong> Proposed GEM print layout keeps turnstile admission strictly separate.',
+            '<strong>Instant Browser Launch:</strong> Scanning opens the live web app (<code>/</code>) — zero App Store friction.',
+            '<strong>Group Visual DNA:</strong> Karim, Salma & Ali (8) each tap 1 image in Pass-the-Phone mode for 94% harmony.',
           ],
           stepsAr: [
-            '<strong>ارتباك البوابات:</strong> أوبر والمواقف والأتوبيسات والمطاعم لكل منها بوابة مختلفة.',
-            '<strong>عيون على الشاشة لا على الأثر:</strong> يقضي الزائر وقته يقرأ بدل أن يعيش اللحظة.',
-            '<strong>هجر التطبيقات التقليدية:</strong> أكثر من ٨٠٪ يغلقون الدليل الصوتي بعد ١٥ دقيقة.',
+            '<strong>كودان منفصلان:</strong> تصميم مقترح للتذكرة يُبقي باركود الدخول الرسمي منفصلاً عن كود GEM Mosaic.',
+            '<strong>فتح فوري بالمتصفح:</strong> المسح يفتح التطبيق الحي مباشرة (<code>/</code>) بدون تحميل.',
+            '<strong>البصمة البصرية للعائلة:</strong> يختار كريم وسلمى وعلي صورة واحدة لكل فرد لتحقيق ٩٤٪ توافق.',
           ],
-          cueEn: 'Notice the amber crowding pulse ahead in Tutankhamun while the family hesitates at the entrance plaza.',
-          cueAr: 'لاحظ كيف تشتعل قاعة توت عنخ آمون بالازدحام بينما تتردد العائلة عند ساحة الدخول.',
-          phone: null, cam: { pos: [-26, 17, 46], target: [-4, 3, 18] }, crowdPulse: true,
-          anchors: { family: 0.08, solo: 0.14, stepfree: 0.12 },
+          cueEn: 'Click “Scan to Start Your Personalized Journey” on the printed ticket to watch the QR scan morph into Group Visual DNA.',
+          cueAr: 'اضغط «امسح لبدء رحلتك المخصصة» على التذكرة المطبوعة لمشاهدة المسح والانتقال للبصمة البصرية للعائلة.',
+          phone: 'physical-ticket', cam: { pos: [-18, 12, 46], target: [-5, 3, 21] }, crowdPulse: false,
+          anchors: { family: 0.07, solo: 0.09, stepfree: 0.06 },
         },
         {
-          chapter: 'PROBLEM',
-          chapterLabel: 'ACT I · THE GRAND HALL', chapterLabelAr: 'الفصل الأول · البهو العظيم',
-          timeEn: '10:15 AM', timeAr: '١٠:١٥ ص',
-          beatEn: 'Three hearts standing under Ramses II — one rigid tour fails them all.',
-          beatAr: 'ثلاثة قلوب تقف تحت رمسيس الثاني.. وجولة واحدة جامدة لا تناسب أحداً منهم.',
-          titleEn: 'One Static Tour <span class="accent">Cannot Fit Every Heart</span>',
-          titleAr: 'جولة واحدة جامدة <span class="accent">لا تناسب كل زائر</span>',
-          subEn: 'Inside the sunlit Grand Hall, Ramses II rises 11 meters above all three visitors. Yet Karim, Maya, and Nadia each need a completely different rhythm.',
-          subAr: 'داخل البهو العظيم، يرتفع رمسيس الثاني فوق زوارنا الثلاثة — لكن لكل واحد منهم وقتاً وإيقاعاً وحكاية مختلفة.',
+          chapter: 'ONLINE',
+          chapterLabel: 'ENTRY 2 · ONLINE DIGITAL TICKET', chapterLabelAr: 'المدخل ٢ · التذكرة الرقمية أونلاين',
+          timeEn: '09:15 AM · PRE-ARRIVAL', timeAr: '٩:١٥ ص · قبل الوصول',
+          beatEn: 'Maya books online — one tap inside her e-ticket builds her 2-hour Solo journey before arrival.',
+          beatAr: 'تحجز مايا أونلاين — ضغطة واحدة داخل التذكرة الرقمية تجهّز رحلتها قبل الوصول.',
+          titleEn: 'Booked Online: <span class="accent">Ready Before Arrival</span>',
+          titleAr: 'حجز أونلاين: <span class="accent">رحلتك جاهزة مسبقاً</span>',
+          subEn: 'Before leaving her hotel for a 2-hour Cairo layover, Maya opens her digital GEM ticket. One button inside launches Solo Visual DNA so she walks in with a tailored route.',
+          subAr: 'قبل مغادرة الفندق لزيارة مدتها ساعتان، تفتح مايا تذكرتها الرقمية؛ زر واحد بالداخل يطلق البصمة البصرية الفردية قبل وصولها.',
           stepsEn: [
-            '<strong>Karim’s Family:</strong> Needs shared eyes-up moments that delight both Ali and his parents.',
-            '<strong>Maya (2 Hours):</strong> Wants the fastest route to pure awe without missing hidden details.',
-            '<strong>Nadia (Step-Free):</strong> Needs seamless level routing to the glass atrium lift.',
+            '<strong>Inside the E-Ticket:</strong> Proposed CTA sits below the separate gate admission QR on GEM’s booking screen.',
+            '<strong>Solo Visual DNA (<code>/discover</code>):</strong> 4 rapid visual picks map Maya’s curiosity in under 20 seconds.',
+            '<strong>Time-Boxed 2-Hour Route:</strong> Locks in high-wonder highlights & Gate 2 arrival before she steps out.',
           ],
           stepsAr: [
-            '<strong>عائلة كريم:</strong> تحتاج لحظات مشتركة تُبهر علي ووالديه في نفس الوقت.',
-            '<strong>مايا (ساعتان):</strong> تريد أقصر طريق للدهشة دون تفويت الأسرار المخفية.',
-            '<strong>نادية (مسار ميسّر):</strong> تحتاج طريقاً مستوياً ومباشراً نحو المصعد الزجاجي.',
+            '<strong>داخل التذكرة الرقمية:</strong> زر مقترح أسفل كود الدخول المنفصل في صفحة حجز المتحف.',
+            '<strong>البصمة الفردية (<code>/discover</code>):</strong> ٤ اختيارات بصرية سريعة ترسم شغف مايا في ٢٠ ثانية.',
+            '<strong>مسار ساعتين دقيق:</strong> يضمن لها أروع المحطات والوصول الصحيح قبل أن تتحرك.',
           ],
-          cueEn: 'All three characters pause beneath Ramses II — click any visitor badge to inspect their distinct needs.',
-          cueAr: 'يقف أبطال القصة الثلاثة تحت رمسيس الثاني — يمكنك الضغط على أي منهم لمعرفة قصته.',
-          phone: null, cam: { pos: [20, 12, 12], target: [0, 4.5, -10] }, crowdPulse: false,
-          anchors: { family: 0.28, solo: 0.36, stepfree: 0.34 },
+          cueEn: 'Click “Start Your Personalized Journey” directly inside Maya’s digital ticket on the phone to run Solo Visual DNA.',
+          cueAr: 'اضغط «ابدأ رحلتك المخصصة» داخل تذكرة مايا الرقمية على الهاتف لتجربة البصمة البصرية الفردية.',
+          phone: 'digital-ticket', cam: { pos: [22, 13, 36], target: [0, 4.5, 10] }, crowdPulse: false,
+          anchors: { family: 0.14, solo: 0.24, stepfree: 0.12 },
+        },
+        {
+          chapter: 'ACCESS',
+          chapterLabel: 'ENTRY 3 · ACCESSIBLE TICKET SETUP', chapterLabelAr: 'المدخل ٣ · مسار نادية الميسّر',
+          timeEn: '10:12 AM', timeAr: '١٠:١٢ ص',
+          beatEn: 'Nadia opens GEM Mosaic from her ticket — one tap locks step-free elevators & calm pauses.',
+          beatAr: 'تفتح نادية GEM Mosaic من تذكرتها — نقرة واحدة تفعّل المصاعد المستوية والاستراحات الهادئة.',
+          titleEn: 'Same Ticket. <span class="accent">Zero Barriers.</span>',
+          titleAr: 'نفس التذكرة.. <span class="accent">بلا أي عوائق</span>',
+          subEn: 'Nadia accesses GEM Mosaic straight from her admission ticket and sets her real accessibility preferences — routing her along level promenades and the glass atrium elevator.',
+          subAr: 'تفتح نادية التطبيق من تذكرتها مباشرة وتختار تفضيلات إتاحة الحركة — ليقودها المسار عبر الممرات المستوية والمصعد الزجاجي.',
+          stepsEn: [
+            '<strong>Same Ticket Entry:</strong> No special registration or separate disability app required.',
+            '<strong>Live Comfort Toggles (<code>/plan</code>):</strong> Step-free elevators, avoid stairs, audio-first & sensory-calm — built today.',
+            '<strong>Guaranteed Level Path:</strong> Routes Nadia smoothly to Ramses II, the glass lift, and shaded Giza Terrace.',
+          ],
+          stepsAr: [
+            '<strong>نفس بوابة التذكرة:</strong> لا حاجة لتسجيل خاص أو تطبيق منفصل لإتاحة الحركة.',
+            '<strong>خيارات الراحة الحية (<code>/plan</code>):</strong> مصاعد مستوية، تجنّب السلالم، صوت أولاً، وهدوء حسي — مبنية اليوم.',
+            '<strong>مسار مستوٍ مضمون:</strong> يوجه نادية بسلاسة لرمسيس الثاني والمصعد الزجاجي وشرفة الأهرامات.',
+          ],
+          cueEn: 'Tap Nadia’s ticket CTA on the right, then toggle her real accessibility preferences to see her calm step-free route.',
+          cueAr: 'اضغط زر التذكرة لنادية على اليمين، ثم جرّب تفعيل خيارات المسار الميسّر والمصاعد.',
+          phone: 'accessible-ticket', cam: { pos: [22, 11.5, -14], target: [10, 4.5, -32] }, crowdPulse: false,
+          anchors: { family: 0.26, solo: 0.34, stepfree: 0.48 },
         },
         {
           chapter: 'CONCEPT',
-          chapterLabel: 'ACT II · ENTER THE LIVING PRISM', chapterLabelAr: 'الفصل الثاني · بداية السحر',
-          timeEn: '10:16 AM', timeAr: '١٠:١٦ ص',
-          beatEn: 'One QR scan on the e-ticket. No app store. A golden thread awakens.',
-          beatAr: 'مسحة واحدة على تذكرة الدخول.. بدون تحميل تطبيق.. ليبدأ المسار الذهبي.',
-          titleEn: 'Then Karim Scans <span class="accent">One Ticket QR</span>',
-          titleAr: 'ثم يمسح كريم <span class="accent">كود التذكرة مرة واحدة</span>',
-          subEn: 'No downloads. No passwords. GEM Mosaic opens straight in the browser — turning the entire museum into a calm, living prism tailored to each person.',
-          subAr: 'بدون متجر تطبيقات ولا تسجيل طويل — يفتح GEM Mosaic فوراً ليحول المتحف بأكمله إلى قصة حية مصممة على مقاسهم.',
-          stepsEn: [
-            '<strong>Before Arrival:</strong> Matches your ride to the exact closest GEM gate.',
-            '<strong>During Visit:</strong> Splits each artifact into shared eyes-up clues.',
-            '<strong>Live Adaptation:</strong> Quietly bends your path around crowds before stress hits.',
-            '<strong>After Visit:</strong> Leaves an unfinished 12-facet keepsake calling you back.',
-          ],
-          stepsAr: [
-            '<strong>قبل الوصول:</strong> يربط وسيلة مواصلاتك بأقرب بوابة دخول فوراً.',
-            '<strong>أثناء الزيارة:</strong> يقسّم حكاية كل أثر لألغاز ترفع عينيك للأثر الحقيقي.',
-            '<strong>تكيّف حي:</strong> يحوّل مسارك بهدوء قبل أن تصطدم بالزحام.',
-            '<strong>بعد الزيارة:</strong> يمنحك منشوراً غير مكتمل يدعوك للعودة للفصل الثاني.',
-          ],
-          cueEn: 'One QR scan transforms the whole campus into three personalized golden threads.',
-          cueAr: 'مسحة واحدة على التذكرة تحول المتحف إلى ثلاثة مسارات ذهبية مخصصة.',
-          phone: null, cam: { pos: [24, 14, 34], target: [0, 5, 6] }, crowdPulse: false,
-          anchors: { family: 0.16, solo: 0.20, stepfree: 0.18 },
-        },
-        {
-          chapter: 'CONCEPT',
-          chapterLabel: 'ACT II · THREE LIVING RINGS', chapterLabelAr: 'الفصل الثاني · حلقات الحياة الثلاث',
+          chapterLabel: 'LIVING PRISM · THREE RINGS', chapterLabelAr: 'المنشور الحي · حلقات LEGACY الثلاث',
           timeEn: '10:18 AM', timeAr: '١٠:١٨ ص',
-          beatEn: 'From 4,600-year ancient stone to hands-on workshops & Giza dining.',
-          beatAr: 'جسر حي يربط الآثار الخالدة بالورش التفاعلية والمطاعم المطلة على الأهرامات.',
-          titleEn: 'A Story Spanning <span class="accent">LEGACY’s 3 Rings</span>',
-          titleAr: 'قصة تجمع <span class="accent">حلقات LEGACY الثلاث</span>',
-          subEn: 'GEM Mosaic weaves ancient monuments, children’s workshops, and contemporary Egyptian dining into one seamless narrative — never leaving guests trapped in galleries alone.',
-          subAr: 'يربط المسار بين عظمة الآثار القديمة، ومتعة ورش الأطفال، وجمال الحدائق والمطاعم الفاخرة في حكاية واحدة متصلة.',
+          beatEn: 'Three ticket-born paths weave across Heritage, Workshops & Giza Dining — no rigid tour.',
+          beatAr: 'ثلاث رحلات ولدت من التذكرة تتكامل عبر التراث والورش والمطاعم — وداعاً للجولات الجامدة.',
+          titleEn: 'One Campus. <span class="accent">LEGACY’s 3 Living Rings.</span>',
+          titleAr: 'رحلة واحدة تجمع <span class="accent">حلقات LEGACY الثلاث</span>',
+          subEn: 'Instead of abandoning visitors with a static map and 28-minute surprise queues, each ticket weaves Heritage, Hands-On Workshops, and Giza Dining into one living story.',
+          subAr: 'بدلاً من خريطة جامدة وزحام مفاجئ، تنسج كل تذكرة التراث والورش التفاعلية والمطاعم في حكاية واحدة حية.',
           stepsEn: [
             '<strong>Ring 1 — Heritage:</strong> Ramses II, Khufu’s Solar Boat, Grand Staircase & Tutankhamun.',
             '<strong>Ring 2 — Hands-On Play:</strong> Chariot Workshop & HoloLens right off the main halls.',
@@ -602,8 +904,8 @@
             '<strong>الحلقة ٢ — التعلّم واللعب:</strong> ورشة تركيب العجلة الحربية وتجربة هولولينز.',
             '<strong>الحلقة ٣ — الثقافة الحية:</strong> حدائق أرض مصر، المطاعم الفاخرة، وآرت كايرو.',
           ],
-          cueEn: 'From above the cutaway, see how Heritage, Workshops, and Dining flow into one continuous stage.',
-          cueAr: 'من الأعلى، نرى كيف تتكامل قاعات التراث مع الورش والحدائق في مشهد واحد.',
+          cueEn: 'From above the cutaway, see Karim, Maya, and Nadia already moving along three distinct golden threads from one ticket.',
+          cueAr: 'من الأعلى، نرى كريم ومايا ونادية يتحركون في ثلاثة مسارات ذهبية مختلفة انطلقت جميعها من التذكرة.',
           phone: null, cam: { pos: [0, 32, 16], target: [0, 2, -24] }, crowdPulse: false,
           anchors: { family: 0.34, solo: 0.52, stepfree: 0.50 },
         },
@@ -1291,34 +1593,383 @@
       });
 
       // =========================================================================
-      // 6. SYNCED LUXURY PHONE MOCKUP + LIVE APP MODE
+      // 6. INTERACTIVE TICKETS, SYNCED LUXURY PHONE MOCKUP + LIVE APP MODE
       // =========================================================================
-      let mockState = { gate: 'uber', driverCopied: false, tileUnlocked: false, spotted: false, bridgeAdded: false, detourAccepted: false };
+      let mockState = {
+        gate: 'uber',
+        driverCopied: false,
+        tileUnlocked: false,
+        spotted: false,
+        bridgeAdded: false,
+        detourAccepted: false,
+        // One Ticket interactive state
+        physStage: 'ticket', // 'ticket' | 'scanning' | 'group-dna' | 'group-ready'
+        physMemberIdx: 0,    // 0: Karim, 1: Salma, 2: Ali
+        physPicks: [],
+        digitalStage: 'ticket', // 'ticket' | 'solo-dna' | 'solo-ready'
+        digitalStep: 0,
+        accStage: 'ticket', // 'ticket' | 'prefs' | 'ready'
+        accPrefs: { stepFree: true, avoidStairs: true, audioFirst: false, sensoryCalm: true },
+      };
+
+      const MOSAIC_QR_SVG = `
+        <svg width="56" height="56" viewBox="0 0 29 29" shape-rendering="crispEdges" aria-hidden="true">
+          <rect width="29" height="29" fill="#F7F1E5"/>
+          <path fill="#171411" d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM21 1h7v7h-7zM22 2v5h5V2zM23 3h3v3h-3zM1 21h7v7H1zM2 22v5h5v-5zM3 23h3v3H3z"/>
+          <path fill="#171411" d="M10 2h2v2h-2zM14 2h3v2h-3zM18 3h2v3h-2zM10 6h4v2h-4zM16 6h2v4h-2zM2 10h3v2H2zM7 10h2v4H7zM11 10h3v3h-3zM19 10h4v2h-4zM25 10h3v3h-3zM3 14h3v3H3zM9 15h3v3H9zM14 14h4v2h-4zM20 14h2v4h-2zM24 15h4v2h-4zM10 20h3v2h-3zM15 19h3v3h-3zM21 20h3v2h-3zM25 20h3v3h-3zM11 24h2v4h-2zM15 24h4v3h-4zM21 24h3v4h-3zM26 25h2v3h-2z"/>
+          <polygon points="14.5,11 17.5,16.5 11.5,16.5" fill="#C8A25A"/>
+        </svg>`;
+
+      const ADMIT_BARCODE_SVG = `
+        <svg width="68" height="26" viewBox="0 0 68 26" aria-hidden="true">
+          <rect width="68" height="26" fill="transparent"/>
+          <g fill="#2B2621" opacity="0.82">
+            <rect x="2" y="2" width="2" height="22"/><rect x="6" y="2" width="1" height="22"/>
+            <rect x="9" y="2" width="3" height="22"/><rect x="14" y="2" width="1" height="22"/>
+            <rect x="17" y="2" width="2" height="22"/><rect x="21" y="2" width="1" height="22"/>
+            <rect x="24" y="2" width="3" height="22"/><rect x="29" y="2" width="2" height="22"/>
+            <rect x="33" y="2" width="1" height="22"/><rect x="36" y="2" width="2" height="22"/>
+            <rect x="40" y="2" width="3" height="22"/><rect x="45" y="2" width="1" height="22"/>
+            <rect x="48" y="2" width="2" height="22"/><rect x="52" y="2" width="1" height="22"/>
+            <rect x="55" y="2" width="3" height="22"/><rect x="60" y="2" width="2" height="22"/>
+            <rect x="64" y="2" width="2" height="22"/>
+          </g>
+        </svg>`;
+
+      const MINI_ADMIT_QR_SVG = `
+        <svg width="26" height="26" viewBox="0 0 15 15" shape-rendering="crispEdges" aria-hidden="true">
+          <rect width="15" height="15" rx="2" fill="#EAE2D4"/>
+          <path fill="#3A332C" d="M1 1h4v4H1zM2 2v2h2V2zM10 1h4v4h-4zM11 2v2h2V2zM1 10h4v4H1zM2 11v2h2v-2zM6 2h2v2H6zM6 6h3v3H6zM10 7h3v2h-3zM7 11h2v3H7zM11 11h3v3h-3z"/>
+        </svg>`;
 
       function renderPhoneMockup(kind) {
+        const isAr = lang === 'ar';
+        const stage = document.getElementById('phone-stage');
+        const physStageEl = document.getElementById('physical-ticket-stage');
+        const frameEl = document.getElementById('iphone-frame');
         const el = document.getElementById('phone-screen');
         if (!kind) return;
-        if (kind === 'gate') {
+
+        // Show physical counter ticket outside the phone until scanned!
+        const showPhysicalCard = kind === 'physical-ticket' && (mockState.physStage === 'ticket' || mockState.physStage === 'scanning');
+        stage.classList.toggle('ticket-wide', showPhysicalCard);
+        physStageEl.style.display = showPhysicalCard ? 'flex' : 'none';
+        frameEl.style.display = showPhysicalCard ? 'none' : 'flex';
+
+        if (showPhysicalCard) {
+          const isScanning = mockState.physStage === 'scanning';
+          physStageEl.innerHTML = `
+            <div class="phys-ticket" role="region" aria-label="${isAr ? 'تذكرة الدخول المطبوعة للمتحف المصري الكبير' : 'Printed GEM Admission Ticket'}">
+              <div class="phys-ticket-header">
+                <div>
+                  <div class="phys-brand">${isAr ? 'المتحف المصري الكبير' : 'GRAND EGYPTIAN MUSEUM'}</div>
+                  <div class="phys-sub">${isAr ? 'تذكرة دخول مطبوعة · شباك التذاكر' : 'COUNTER ADMISSION TICKET · GIZA'}</div>
+                </div>
+                <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+                  <polygon points="16,3 29,27 3,27" stroke="#C8A25A" stroke-width="1.6"/>
+                  <polygon points="16,11 23,24 9,24" fill="rgba(200,162,90,0.35)" stroke="#C8A25A" stroke-width="1"/>
+                </svg>
+              </div>
+              <div class="phys-body">
+                <div class="phys-meta-grid">
+                  <div>
+                    <div class="phys-meta-lbl">${isAr ? 'الزوار' : 'VISITORS'}</div>
+                    <div class="phys-meta-val">${isAr ? 'عائلة كريم (٣)' : 'Karim + 2'}</div>
+                  </div>
+                  <div>
+                    <div class="phys-meta-lbl">${isAr ? 'البوابة' : 'ENTRANCE'}</div>
+                    <div class="phys-meta-val">${isAr ? 'بوابة ٢' : 'Gate 2'}</div>
+                  </div>
+                  <div>
+                    <div class="phys-meta-lbl">${isAr ? 'الموعد' : 'ENTRY'}</div>
+                    <div class="phys-meta-val" dir="ltr">10:00 AM</div>
+                  </div>
+                </div>
+                <div class="phys-codes-row">
+                  <div class="phys-admit-box">
+                    <div class="phys-admit-tag">${isAr ? 'دخول البوابة فقط' : 'GATE ADMISSION ONLY'}</div>
+                    ${ADMIT_BARCODE_SVG}
+                    <div class="phys-admit-tag" dir="ltr">GEM-ADM-8841</div>
+                    <div style="font-size:7px;color:#7A6E60;line-height:1.25">${isAr ? 'كود البوابة منفصل' : 'Turnstile barcode unchanged'}</div>
+                  </div>
+                  <div class="phys-mosaic-box ${isScanning ? 'scanning' : ''}" data-mock-action="scan-phys-qr" role="button" tabindex="0">
+                    <div class="m-eyebrow" style="font-size:7.2px">${isAr ? 'كود GEM Mosaic المستقل' : 'SEPARATE GEM MOSAIC QR'}</div>
+                    <div class="qr-frame">
+                      <div class="qr-reticle"></div>
+                      ${MOSAIC_QR_SVG}
+                      <div class="qr-scan-beam"></div>
+                    </div>
+                    <button type="button" class="phys-cta-btn" data-mock-action="scan-phys-qr">
+                      ${isScanning
+                        ? (isAr ? 'جارٍ المسح وفتح المتصفح…' : 'Scanning QR → Opening Browser…')
+                        : (isAr ? 'امسح لبدء رحلتك المخصصة' : 'Scan to Start Your Personalized Journey')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phys-note">
+              ${isAr
+                ? 'تصميم تذكرة مقترح للربط مع GEM · تطبيق الويب يعمل حياً اليوم'
+                : 'Proposed GEM ticket print integration · Web companion live today'}
+            </div>`;
+          return;
+        }
+
+        if (kind === 'ticket-overview') {
+          el.innerHTML = `
+            <div class="m-eyebrow">${isAr ? 'تذكرة واحدة · ٣ مداخل حية' : 'One Ticket · 3 Live Entry Paths'}</div>
+            <div class="m-h">${isAr ? 'بدون تطبيق. بدون حساب.' : 'No App. No Login.'}</div>
+            <div class="m-sub">${isAr ? 'اختر أي تذكرة أدناه لتشاهد كيف تتحوّل إلى رحلة مخصصة:' : 'Tap any visitor’s ticket to experience the live transition:'}</div>
+            <button type="button" class="ticket-portal-btn" data-jump-slide="1">
+              <div>
+                <div style="font-size:10.5px;font-weight:700;color:#F5EFE6">${isAr ? '١. تذكرة الشباك المطبوعة' : '1. Physical Counter Ticket'}</div>
+                <div class="m-sub">${isAr ? 'كريم وسلمى وعلي · مسح QR → وضع العائلة' : 'Karim’s Family · Scan QR → Group Mode'}</div>
+              </div>
+              <span style="color:#C8A25A;font-weight:700">→</span>
+            </button>
+            <button type="button" class="ticket-portal-btn" data-jump-slide="2">
+              <div>
+                <div style="font-size:10.5px;font-weight:700;color:#F5EFE6">${isAr ? '٢. التذكرة الرقمية أونلاين' : '2. Online Digital Ticket'}</div>
+                <div class="m-sub">${isAr ? 'مايا (ساعتان) · زر داخل التذكرة قبل الوصول' : 'Maya (2h) · Pre-Arrival Button → Solo Mode'}</div>
+              </div>
+              <span style="color:#C8A25A;font-weight:700">→</span>
+            </button>
+            <button type="button" class="ticket-portal-btn" data-jump-slide="3">
+              <div>
+                <div style="font-size:10.5px;font-weight:700;color:#F5EFE6">${isAr ? '٣. تذكرة المسار الميسّر' : '3. Accessible Ticket Entry'}</div>
+                <div class="m-sub">${isAr ? 'نادية · المصاعد المستوية والاستراحات' : 'Nadia · Step-Free Elevators & Calm Pauses'}</div>
+              </div>
+              <span style="color:#C8A25A;font-weight:700">→</span>
+            </button>
+            <div class="m-sub" style="text-align:center;font-size:8.5px;opacity:0.8">
+              ${isAr ? 'الربط مع تذاكر GEM مقترح · التطبيق مبني ويعمل اليوم' : 'Proposed GEM ticketing entry · Web app built & live today'}
+            </div>
+            <button type="button" class="m-btn-ghost" data-mock-action="open-live-route" data-route="">${isAr ? 'افتح التطبيق الحي الآن (/) →' : 'Open Live Web App (/) →'}</button>`;
+        } else if (kind === 'physical-ticket') {
+          const members = [
+            {
+              name: isAr ? 'كريم (الأب)' : 'Karim (Dad)',
+              a: isAr ? 'العمارة والهندسة' : 'Ancient Engineering',
+              aSub: isAr ? 'مركب خوفو والبهو' : 'Khufu’s Boat & Scale',
+              b: isAr ? 'الكنوز الملكية' : 'Royal Regalia',
+              bSub: isAr ? 'الذهب والتيجان' : 'Gold & Crowns',
+            },
+            {
+              name: isAr ? 'سلمى (الأم)' : 'Salma (Mom)',
+              a: isAr ? 'الفن والتفاصيل' : 'Royalty & Gold',
+              aSub: isAr ? 'توت عنخ آمون' : 'Tutankhamun Detail',
+              b: isAr ? 'قصص الإنسان' : 'Daily Life Stories',
+              bSub: isAr ? 'رسائل الحرفيين' : 'Artisan Letters',
+            },
+            {
+              name: isAr ? 'علي (٨ سنين)' : 'Ali (Age 8)',
+              a: isAr ? 'ورش ولعب وتحدي' : 'Hands-On & Play',
+              aSub: isAr ? 'ورشة العجلة الحربية' : 'Chariot Workshop',
+              b: isAr ? 'الغموض والألغاز' : 'Ancient Mysteries',
+              bSub: isAr ? 'لعبة السنت' : 'Senet Secrets',
+            },
+          ];
+          if (mockState.physStage === 'group-dna') {
+            const m = members[mockState.physMemberIdx] || members[0];
+            el.innerHTML = `
+              <div class="flow-breadcrumb">
+                <span>${isAr ? 'التذكرة' : 'Ticket QR'}</span> ›
+                <span class="on">${isAr ? 'البصمة البصرية' : 'Group DNA'}</span> ›
+                <span>${isAr ? 'رحلة 3D' : '3D Journey'}</span>
+              </div>
+              <div class="m-eyebrow">${isAr ? `وضع العائلة · فرد ${mockState.physMemberIdx + 1} من ٣` : `Group Mode · Person ${mockState.physMemberIdx + 1} of 3`}</div>
+              <div class="m-h">${isAr ? `مرّر الهاتف لـ ${m.name}` : `Pass to ${m.name}`}</div>
+              <div class="m-sub">${isAr ? 'اختر صورة واحدة تخطف عينك:' : 'Tap one image that sparks curiosity:'}</div>
+              <div class="dna-pair-grid">
+                <button type="button" class="dna-pick-card" data-mock-action="phys-pick" data-pick="a">
+                  <div style="font-size:16px;color:#C8A25A">◆</div>
+                  <div style="font-size:11px;font-weight:700">${m.a}</div>
+                  <div class="m-sub" style="font-size:8.5px">${m.aSub}</div>
+                </button>
+                <button type="button" class="dna-pick-card" data-mock-action="phys-pick" data-pick="b">
+                  <div style="font-size:16px;color:#C8A25A">✦</div>
+                  <div style="font-size:11px;font-weight:700">${m.b}</div>
+                  <div class="m-sub" style="font-size:8.5px">${m.bSub}</div>
+                </button>
+              </div>
+              <button type="button" class="m-btn-ghost" data-mock-action="reset-phys">${isAr ? '← العودة للتذكرة المطبوعة' : '← Back to Physical Ticket'}</button>`;
+          } else {
+            el.innerHTML = `
+              <div class="flow-breadcrumb">
+                <span>${isAr ? 'التذكرة' : 'Ticket QR'}</span> ›
+                <span>${isAr ? 'البصمة' : 'Group DNA'}</span> ›
+                <span class="on">${isAr ? 'رحلة 3D حية' : '3D Journey Live'}</span>
+              </div>
+              <div class="m-eyebrow">${isAr ? 'توافق العائلة ٩٤٪ · المسار جاهز' : '94% Group Harmony · Route Ready'}</div>
+              <div class="m-card" style="border-color:#C8A25A">
+                <div class="m-h">${isAr ? 'عائلة كريم تبدأ الرحلة' : 'Karim’s Family Enters GEM'}</div>
+                <div class="m-sub">${isAr ? 'شاهدهم يتحركون الآن في البهو العظيم نحو رمسيس الثاني ومركب خوفو.' : 'Watch them walk into the 3D Grand Hall toward Ramses II & Khufu’s Boat.'}</div>
+                <div style="display:flex;justify-content:space-between;font-size:9px;margin-top:2px"><span>${isAr ? 'كريم · سلمى · علي' : 'Karim · Salma · Ali'}</span><span style="color:#C8A25A">94%</span></div>
+                <div class="m-bar-track"><div class="m-bar-fill" style="width:94%"></div></div>
+              </div>
+              <button type="button" class="m-btn" data-mock-action="open-live-route" data-route="">${isAr ? 'افتح التطبيق الحي (/) →' : 'Drive Real App Live (/) →'}</button>
+              <button type="button" class="m-btn-ghost" data-mock-action="reset-phys">${isAr ? 'إعادة عرض مسح التذكرة' : 'Replay Physical Ticket Scan'}</button>`;
+          }
+        } else if (kind === 'digital-ticket') {
+          if (mockState.digitalStage === 'ticket') {
+            el.innerHTML = `
+              <div class="e-ticket-card">
+                <div class="e-ticket-top">
+                  <div>
+                    <div class="m-eyebrow" style="font-size:7.5px">${isAr ? 'تذكرة المتحف الرقمية' : 'GEM DIGITAL E-TICKET'}</div>
+                    <div style="font-size:11.5px;font-weight:700;color:#F5EFE6">${isAr ? 'مايا · زيارة فردية (ساعتان)' : 'Maya · Solo · 2h Window'}</div>
+                  </div>
+                  <span class="acc-pill" style="background:rgba(200,162,90,0.22);color:#C8A25A">${isAr ? 'قبل الوصول' : 'PRE-ARRIVAL'}</span>
+                </div>
+                <div class="e-ticket-body">
+                  <div class="e-ticket-admit-strip">
+                    <div>
+                      <div class="m-eyebrow" style="font-size:7px;color:#B8AC99">${isAr ? 'كود الدخول الرسمي (منفصل)' : 'OFFICIAL GATE QR (ADMISSION ONLY)'}</div>
+                      <div style="font-size:9px;color:#F5EFE6" dir="ltr">GEM-WEB-4492 · 10:00 AM</div>
+                    </div>
+                    ${MINI_ADMIT_QR_SVG}
+                  </div>
+                  <div class="e-ticket-mosaic-panel">
+                    <div class="m-eyebrow" style="font-size:7.5px">${isAr ? 'مسارك المخصص · GEM MOSAIC' : 'PERSONALIZE BEFORE ARRIVAL'}</div>
+                    <div class="m-sub" style="color:#F5EFE6">${isAr ? 'جهّز مسار ساعتين يناسب شغفك قبل مغادرة الفندق — بدون تحميل تطبيق.' : 'Build your 2-hour curated route before leaving your hotel — zero app install.'}</div>
+                    <button type="button" class="m-btn" data-mock-action="start-digital">
+                      ${isAr ? 'ابدأ رحلتك المخصصة' : 'Start Your Personalized Journey'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="m-sub" style="text-align:center;font-size:8px">
+                ${isAr ? 'زر مقترح داخل تذكرة GEM أونلاين · يفتح /discover الحي' : 'Proposed GEM e-ticket CTA · Launches live /discover flow'}
+              </div>`;
+          } else if (mockState.digitalStage === 'solo-dna') {
+            const pair = mockState.digitalStep === 0
+              ? {
+                  a: isAr ? 'الغموض والتفاصيل الخفية' : 'Hidden Mysteries',
+                  aSub: isAr ? 'المسلة المعلقة وأسرارها' : 'Hanging Obelisk Secrets',
+                  b: isAr ? 'العظمة المعمارية' : 'Monumental Scale',
+                  bSub: isAr ? 'الدرج العظيم' : 'Grand Staircase',
+                }
+              : {
+                  a: isAr ? 'إطلالة الأهرامات' : 'Giza Panorama',
+                  aSub: isAr ? 'النافذة البانورامية' : 'Horizon Window',
+                  b: isAr ? 'كنوز توت عنخ آمون' : 'Royal Treasures',
+                  bSub: isAr ? 'القناع الذهبي' : 'Golden Mask',
+                };
+            el.innerHTML = `
+              <div class="flow-breadcrumb">
+                <span>${isAr ? 'التذكرة' : 'E-Ticket'}</span> ›
+                <span class="on">${isAr ? 'البصمة الفردية' : 'Solo DNA'}</span> ›
+                <span>${isAr ? 'مسار ساعتين' : '2h Route'}</span>
+              </div>
+              <div class="m-eyebrow">${isAr ? `الوضع الفردي · خطوة ${mockState.digitalStep + 1} من ٢` : `Solo Mode · Visual DNA ${mockState.digitalStep + 1} of 2`}</div>
+              <div class="m-h">${isAr ? 'ما الذي يجذبك أكثر يا مايا؟' : 'Which draws you in, Maya?'}</div>
+              <div class="dna-pair-grid">
+                <button type="button" class="dna-pick-card" data-mock-action="digital-pick">
+                  <div style="font-size:16px;color:#C8A25A">◈</div>
+                  <div style="font-size:11px;font-weight:700">${pair.a}</div>
+                  <div class="m-sub" style="font-size:8.5px">${pair.aSub}</div>
+                </button>
+                <button type="button" class="dna-pick-card" data-mock-action="digital-pick">
+                  <div style="font-size:16px;color:#C8A25A">△</div>
+                  <div style="font-size:11px;font-weight:700">${pair.b}</div>
+                  <div class="m-sub" style="font-size:8.5px">${pair.bSub}</div>
+                </button>
+              </div>
+              <button type="button" class="m-btn-ghost" data-mock-action="reset-digital">${isAr ? '← العودة للتذكرة الرقمية' : '← Back to Digital Ticket'}</button>`;
+          } else {
+            el.innerHTML = `
+              <div class="flow-breadcrumb">
+                <span>${isAr ? 'التذكرة' : 'E-Ticket'}</span> ›
+                <span>${isAr ? 'البصمة' : 'Solo DNA'}</span> ›
+                <span class="on">${isAr ? 'جاهز قبل الوصول' : '2h Route Ready'}</span>
+              </div>
+              <div class="m-eyebrow">${isAr ? 'رحلة مايا الفردية · ١١٢ دقيقة' : 'Maya’s Solo Journey · 112 Min'}</div>
+              <div class="m-card" style="border-color:#C8A25A">
+                <div class="m-h">${isAr ? 'باحثة عن الأسرار الخالدة' : 'Seeker of Hidden Wonder'}</div>
+                <div class="m-sub">${isAr ? '١. المسلة المعلقة ← ٢. رمسيس الثاني ← ٣. الدرج العظيم ← ٤. نافذة الأهرامات.' : '1. Hanging Obelisk → 2. Ramses II → 3. Grand Staircase → 4. Giza Window.'}</div>
+              </div>
+              <button type="button" class="m-btn" data-mock-action="open-live-route" data-route="discover">${isAr ? 'جرّب /discover الحي الآن →' : 'Try Live /discover Flow →'}</button>
+              <button type="button" class="m-btn-ghost" data-mock-action="reset-digital">${isAr ? 'العودة للتذكرة الرقمية' : 'Replay Digital Ticket'}</button>`;
+          }
+        } else if (kind === 'accessible-ticket') {
+          if (mockState.accStage === 'ticket') {
+            el.innerHTML = `
+              <div class="e-ticket-card">
+                <div class="e-ticket-top">
+                  <div>
+                    <div class="m-eyebrow" style="font-size:7.5px">${isAr ? 'تذكرة دخول المتحف' : 'GEM ADMISSION TICKET'}</div>
+                    <div style="font-size:11.5px;font-weight:700;color:#F5EFE6">${isAr ? 'نادية · زيارة هادئة وميسّرة' : 'Nadia · Calm Visit'}</div>
+                  </div>
+                  <span class="acc-pill" style="background:rgba(200,162,90,0.22);color:#C8A25A">${isAr ? 'بوابة ٢' : 'GATE 2'}</span>
+                </div>
+                <div class="e-ticket-body">
+                  <div class="e-ticket-admit-strip">
+                    <div>
+                      <div class="m-eyebrow" style="font-size:7px;color:#B8AC99">${isAr ? 'كود الدخول الرسمي (منفصل)' : 'OFFICIAL GATE QR (ADMISSION ONLY)'}</div>
+                      <div style="font-size:9px;color:#F5EFE6" dir="ltr">GEM-ADM-5104 · 10:00 AM</div>
+                    </div>
+                    ${MINI_ADMIT_QR_SVG}
+                  </div>
+                  <div class="e-ticket-mosaic-panel">
+                    <div class="m-eyebrow" style="font-size:7.5px">${isAr ? 'تخصيص الراحة وإتاحة الحركة' : 'ACCESSIBLE JOURNEY SETUP'}</div>
+                    <div class="m-sub" style="color:#F5EFE6">${isAr ? 'نفس التذكرة تفتح إعدادات المسار بدون سلالم والمصاعد الزجاجية فوراً.' : 'The same ticket opens step-free elevator routing and rest pauses in one tap.'}</div>
+                    <button type="button" class="m-btn" data-mock-action="start-acc">
+                      ${isAr ? 'ابدأ رحلتك المخصصة' : 'Start Your Personalized Journey'}
+                    </button>
+                  </div>
+                </div>
+              </div>`;
+          } else {
+            const p = mockState.accPrefs;
+            const toggles = [
+              { k: 'stepFree', en: 'Step-Free Elevators', ar: 'مصاعد بدون سلالم' },
+              { k: 'avoidStairs', en: 'Avoid Grand Staircase', ar: 'تجنّب السلالم' },
+              { k: 'audioFirst', en: 'Audio-First Narration', ar: 'السرد الصوتي أولاً' },
+              { k: 'sensoryCalm', en: 'Calm & Shaded Pauses', ar: 'استراحات هادئة ومظللة' },
+            ];
+            el.innerHTML = `
+              <div class="flow-breadcrumb">
+                <span>${isAr ? 'التذكرة' : 'Ticket'}</span> ›
+                <span class="on">${isAr ? 'تفضيلات الراحة' : 'Accessibility'}</span> ›
+                <span>${isAr ? 'المصعد الزجاجي' : 'Glass Lift'}</span>
+              </div>
+              <div class="m-eyebrow">${isAr ? 'تفضيلات نادية الحية (/plan)' : 'Nadia’s Real Comfort Toggles (/plan)'}</div>
+              ${toggles.map((t) => `
+                <button type="button" class="acc-toggle-row ${p[t.k] ? 'on' : ''}" data-acc-toggle="${t.k}">
+                  <span style="font-size:10px;font-weight:600">${isAr ? t.ar : t.en}</span>
+                  <span class="acc-pill">${p[t.k] ? (isAr ? 'مفعّل' : 'ON') : (isAr ? 'إيقاف' : 'OFF')}</span>
+                </button>`).join('')}
+              <div class="m-card" style="border-color:#C8A25A;padding:8px">
+                <div class="m-sub" style="color:#F5EFE6">
+                  ${p.stepFree || p.avoidStairs
+                    ? (isAr ? 'المسار: ممر مستوٍ ← المصعد الزجاجي ← شرفة الأهرامات المظللة' : 'Route: Level Promenade → Glass Atrium Lift → Shaded Giza Terrace')
+                    : (isAr ? 'المسار القياسي عبر الدرج العظيم' : 'Standard Grand Staircase route')}
+                </div>
+              </div>
+              <button type="button" class="m-btn" data-mock-action="open-live-route" data-route="plan">${isAr ? 'افتح إعدادات /plan الحية →' : 'Open Live /plan Controls →'}</button>`;
+          }
+        } else if (kind === 'gate') {
           const gm = {
-            uber: { g: 'Gate 2 · Drop-off', n: 'Uber & Visitor Drop-off · saves ~12 min' },
-            car: { g: 'Gates 3–4 · Parking', n: 'EGOTH 1 East Parking (P1)' },
-            bus: { g: 'Zone 10 · Buses', n: 'Tour Bus / The Village Direct' },
-            dining: { g: 'Gate 7 · Dining', n: '2 min to Giza-view Fine Dining' },
+            uber: { g: isAr ? 'بوابة ٢ · أوبر' : 'Gate 2 · Drop-off', n: isAr ? 'توصيل أوبر · يوفّر ١٢ دقيقة' : 'Uber & Visitor Drop-off · saves ~12 min' },
+            car: { g: isAr ? 'بوابات ٣–٤ · المواقف' : 'Gates 3–4 · Parking', n: isAr ? 'موقف السيارات الشرقي P1' : 'EGOTH 1 East Parking (P1)' },
+            bus: { g: isAr ? 'المنطقة ١٠ · الحافلات' : 'Zone 10 · Buses', n: isAr ? 'دخول مباشر للحافلات السياحية' : 'Tour Bus / The Village Direct' },
+            dining: { g: isAr ? 'بوابة ٧ · المطاعم' : 'Gate 7 · Dining', n: isAr ? 'دقيقتان للمطاعم المطلة على الأهرامات' : '2 min to Giza-view Fine Dining' },
           }[mockState.gate];
           el.innerHTML = `
-            <div class="m-eyebrow">Step 1 of 3 · Karim’s Arrival</div>
-            <div class="m-h">How are you getting here?</div>
+            <div class="m-eyebrow">${isAr ? 'خطوة ١ من ٣ · وصول كريم' : 'Step 1 of 3 · Karim’s Arrival'}</div>
+            <div class="m-h">${isAr ? 'كيف تصل إلى المتحف؟' : 'How are you getting here?'}</div>
             <div class="m-chips">
-              ${['uber', 'car', 'bus', 'dining'].map((id) => `<button class="m-chip ${mockState.gate === id ? 'sel' : ''}" data-mock-gate="${id}">${id === 'uber' ? 'Uber' : id === 'car' ? 'My Car' : id === 'bus' ? 'Tour Bus' : 'Dining'}</button>`).join('')}
+              ${['uber', 'car', 'bus', 'dining'].map((id) => `<button class="m-chip ${mockState.gate === id ? 'sel' : ''}" data-mock-gate="${id}">${id === 'uber' ? (isAr ? 'أوبر' : 'Uber') : id === 'car' ? (isAr ? 'سيارتي' : 'My Car') : id === 'bus' ? (isAr ? 'حافلة' : 'Tour Bus') : (isAr ? 'مطاعم' : 'Dining')}</button>`).join('')}
             </div>
             <div class="m-card">
-              <div class="m-eyebrow">Best Entrance</div>
+              <div class="m-eyebrow">${isAr ? 'أقرب بوابة دخول' : 'Best Entrance'}</div>
               <div style="font-family:'Cormorant Garamond',serif;font-size:19px;font-weight:700;color:#C8A25A">${gm.g}</div>
               <div class="m-sub">${gm.n}</div>
-              <button class="m-btn-ghost" data-mock-action="copy-driver">${mockState.driverCopied ? 'Copied for Driver' : 'Copy Note for Driver'}</button>
+              <button class="m-btn-ghost" data-mock-action="copy-driver">${mockState.driverCopied ? (isAr ? 'تم نسخ رسالة السائق' : 'Copied for Driver') : (isAr ? 'نسخ رسالة للسائق' : 'Copy Note for Driver')}</button>
             </div>
-            <button class="m-btn">Next →</button>
-            <div class="m-nav"><span class="on">Plan</span><span>Map</span><span>Prism</span><span>Comfort</span></div>`;
+            <button class="m-btn" data-jump-slide="6">${isAr ? 'التالي ←' : 'Next →'}</button>
+            <div class="m-nav"><span class="on">${isAr ? 'الخطة' : 'Plan'}</span><span>${isAr ? 'الخريطة' : 'Map'}</span><span>${isAr ? 'المنشور' : 'Prism'}</span><span>${isAr ? 'الراحة' : 'Comfort'}</span></div>`;
         } else if (kind === 'harmony') {
           el.innerHTML = `
             <div class="m-eyebrow">94% Group Harmony · Person 3 of 3</div>
@@ -1417,30 +2068,110 @@
         }
       }
 
-      document.getElementById('phone-screen').addEventListener('click', (e) => {
+      let scanTimeout = null;
+      function handleStageInteraction(e) {
+        const jumpBtn = e.target.closest('[data-jump-slide]');
+        if (jumpBtn) {
+          goToSlide(Number(jumpBtn.getAttribute('data-jump-slide')));
+          return;
+        }
+        const accBtn = e.target.closest('[data-acc-toggle]');
+        if (accBtn) {
+          const key = accBtn.getAttribute('data-acc-toggle');
+          mockState.accPrefs[key] = !mockState.accPrefs[key];
+          playChime('step');
+          VISITORS.stepfree.targetProgress = (mockState.accPrefs.stepFree || mockState.accPrefs.avoidStairs) ? 0.56 : 0.42;
+          renderPhoneMockup('accessible-ticket');
+          return;
+        }
         const gBtn = e.target.closest('[data-mock-gate]');
         if (gBtn) { mockState.gate = gBtn.getAttribute('data-mock-gate'); mockState.driverCopied = false; playChime('step'); renderPhoneMockup('gate'); return; }
         const actBtn = e.target.closest('[data-mock-action]');
         if (!actBtn) return;
         const act = actBtn.getAttribute('data-mock-action');
-        if (act === 'copy-driver') { mockState.driverCopied = true; playChime('step'); renderPhoneMockup('gate'); }
-        if (act === 'unlock-tile') { mockState.tileUnlocked = !mockState.tileUnlocked; playChime('snap'); renderPhoneMockup('tile'); }
-        if (act === 'spot-solo') { mockState.spotted = true; playChime('snap'); renderPhoneMockup('solo'); }
-        if (act === 'add-bridge') { mockState.bridgeAdded = true; playChime('snap'); renderPhoneMockup('bridge'); }
-        if (act === 'accept-detour') { mockState.detourAccepted = true; playChime('snap'); renderPhoneMockup('detour'); }
-        if (act === 'open-live') { toggleLiveAppMode(true); }
-      });
+        if (act === 'scan-phys-qr') {
+          if (mockState.physStage === 'scanning') return;
+          mockState.physStage = 'scanning';
+          playChime('chapter');
+          renderPhoneMockup('physical-ticket');
+          clearTimeout(scanTimeout);
+          scanTimeout = setTimeout(() => {
+            mockState.physStage = 'group-dna';
+            mockState.physMemberIdx = 0;
+            playChime('snap');
+            VISITORS.family.targetProgress = 0.16;
+            renderPhoneMockup('physical-ticket');
+          }, 850);
+        } else if (act === 'phys-pick') {
+          playChime('step');
+          if (mockState.physMemberIdx < 2) {
+            mockState.physMemberIdx += 1;
+            renderPhoneMockup('physical-ticket');
+          } else {
+            mockState.physStage = 'group-ready';
+            playChime('snap');
+            VISITORS.family.targetProgress = 0.28;
+            renderPhoneMockup('physical-ticket');
+          }
+        } else if (act === 'reset-phys') {
+          clearTimeout(scanTimeout);
+          mockState.physStage = 'ticket';
+          mockState.physMemberIdx = 0;
+          playChime('step');
+          renderPhoneMockup('physical-ticket');
+        } else if (act === 'start-digital') {
+          mockState.digitalStage = 'solo-dna';
+          mockState.digitalStep = 0;
+          playChime('snap');
+          renderPhoneMockup('digital-ticket');
+        } else if (act === 'digital-pick') {
+          playChime('step');
+          if (mockState.digitalStep < 1) {
+            mockState.digitalStep += 1;
+            renderPhoneMockup('digital-ticket');
+          } else {
+            mockState.digitalStage = 'solo-ready';
+            playChime('snap');
+            VISITORS.solo.targetProgress = 0.36;
+            renderPhoneMockup('digital-ticket');
+          }
+        } else if (act === 'reset-digital') {
+          mockState.digitalStage = 'ticket';
+          mockState.digitalStep = 0;
+          playChime('step');
+          renderPhoneMockup('digital-ticket');
+        } else if (act === 'start-acc') {
+          mockState.accStage = 'prefs';
+          playChime('snap');
+          VISITORS.stepfree.targetProgress = 0.56;
+          renderPhoneMockup('accessible-ticket');
+        } else if (act === 'copy-driver') { mockState.driverCopied = true; playChime('step'); renderPhoneMockup('gate'); }
+        else if (act === 'unlock-tile') { mockState.tileUnlocked = !mockState.tileUnlocked; playChime('snap'); renderPhoneMockup('tile'); }
+        else if (act === 'spot-solo') { mockState.spotted = true; playChime('snap'); renderPhoneMockup('solo'); }
+        else if (act === 'add-bridge') { mockState.bridgeAdded = true; playChime('snap'); renderPhoneMockup('bridge'); }
+        else if (act === 'accept-detour') { mockState.detourAccepted = true; playChime('snap'); renderPhoneMockup('detour'); }
+        else if (act === 'open-live') { toggleLiveAppMode(true, ''); }
+        else if (act === 'open-live-route') { toggleLiveAppMode(true, actBtn.getAttribute('data-route') || ''); }
+      }
+
+      document.getElementById('phone-screen').addEventListener('click', handleStageInteraction);
+      document.getElementById('physical-ticket-stage').addEventListener('click', handleStageInteraction);
 
       let liveModeOn = false;
-      function toggleLiveAppMode(force) {
+      function toggleLiveAppMode(force, routePath) {
         liveModeOn = typeof force === 'boolean' ? force : !liveModeOn;
         const frame = document.getElementById('iphone-frame');
         const btn = document.getElementById('btn-live-app');
         const iframe = document.getElementById('live-iframe');
         frame.classList.toggle('live-mode', liveModeOn);
         btn.classList.toggle('on', liveModeOn);
-        btn.textContent = liveModeOn ? 'Mockup' : 'Live App';
-        if (liveModeOn && iframe.src === 'about:blank') iframe.src = LIVE_APP_URL;
+        btn.textContent = liveModeOn ? (lang === 'ar' ? 'عرض القصة' : 'Story View') : (lang === 'ar' ? 'التطبيق الحي' : 'Live App');
+        if (liveModeOn) {
+          const targetUrl = LIVE_APP_URL.replace(/\/$/, '') + '/' + (routePath || '').replace(/^\//, '');
+          if (iframe.src === 'about:blank' || (typeof routePath === 'string' && iframe.src !== targetUrl)) {
+            iframe.src = targetUrl;
+          }
+        }
       }
       document.getElementById('btn-live-app').addEventListener('click', () => toggleLiveAppMode());
 
@@ -1492,7 +2223,7 @@
         document.getElementById('beat-quote').textContent = isAr ? s.beatAr : s.beatEn;
         document.getElementById('cue-label').textContent = isAr ? 'ملاحظة الراوي' : 'Storyteller Cue';
         document.getElementById('cue-text').textContent = isAr ? s.cueAr : s.cueEn;
-        document.getElementById('brand-sub').textContent = isAr ? 'صباح واحد في المتحف المصري الكبير' : 'One Morning at the Grand Egyptian Museum';
+        document.getElementById('brand-sub').textContent = isAr ? 'تذكرة واحدة.. وألف رحلة حية' : 'One Ticket. A Thousand Journeys.';
 
         const stepList = document.getElementById('step-list');
         stepList.innerHTML = '';
@@ -1538,6 +2269,16 @@
         renderCurrentSlideText();
 
         const phoneStage = document.getElementById('phone-stage');
+        if (s.phone === 'physical-ticket') {
+          clearTimeout(scanTimeout);
+          mockState.physStage = 'ticket';
+          mockState.physMemberIdx = 0;
+        } else if (s.phone === 'digital-ticket') {
+          mockState.digitalStage = 'ticket';
+          mockState.digitalStep = 0;
+        } else if (s.phone === 'accessible-ticket') {
+          mockState.accStage = 'ticket';
+        }
         if (s.phone) {
           phoneStage.classList.remove('hidden-panel');
           if (liveModeOn && s.phone !== 'demo') toggleLiveAppMode(false);
@@ -1581,6 +2322,10 @@
         document.getElementById('lbl-lang').textContent = lang === 'ar' ? 'English' : 'العربية';
         buildChapterRail();
         renderCurrentSlideText();
+        const curPhone = SLIDES[currentSlide].phone;
+        if (curPhone) renderPhoneMockup(curPhone);
+        const liveBtn = document.getElementById('btn-live-app');
+        if (liveBtn) liveBtn.textContent = liveModeOn ? (lang === 'ar' ? 'عرض القصة' : 'Story View') : (lang === 'ar' ? 'التطبيق الحي' : 'Live App');
       });
       document.getElementById('btn-fullscreen').addEventListener('click', () => {
         if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
