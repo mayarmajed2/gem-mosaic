@@ -312,11 +312,40 @@ export function ContextualJourneyStage({
                   {isAr ? 'تم تحديث مسارك بهدوء' : 'Your route has evolved'}
                 </h2>
                 <p className="text-sm text-[#D9CFC0] leading-relaxed">{replanNotice}</p>
-                <p className="text-xs text-[#B8AC99]">
-                  {isAr
-                    ? `جميع محطاتك المكتملة (${doneCount}) محفوظة في تذكارك.`
-                    : `All ${doneCount} completed discoveries remain safely preserved.`}
-                </p>
+
+                {/* Compact Before → After Visual Summary */}
+                <div className="grid sm:grid-cols-2 gap-2.5 pt-1" data-testid="replan-before-after">
+                  <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/25 p-3 space-y-1">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-300">
+                      {isAr ? 'محفوظ في رحلتك' : 'Safely Preserved'}
+                    </div>
+                    <div className="text-xs text-[#F6F1E7]">
+                      {isAr
+                        ? `${doneCount} محطات مكتملة`
+                        : `${doneCount} completed stop${doneCount === 1 ? '' : 's'}`}
+                      {persistedScheduledEvents.length > 0 && (
+                        <span className="text-[#E7D4B0]">
+                          {isAr
+                            ? ` · ${persistedScheduledEvents.length} فعالية مجدولة`
+                            : ` · ${persistedScheduledEvents.length} scheduled event${persistedScheduledEvents.length === 1 ? '' : 's'}`}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-[#C8A25A]/10 border border-[#C8A25A]/30 p-3 space-y-1">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-[#C8A25A]">
+                      {isAr ? 'مسارك المحدّث القادم' : 'Updated Next Stops'}
+                    </div>
+                    <div className="text-xs text-[#F6F1E7] truncate">
+                      {journey.stops
+                        .filter((s) => s.status === 'current' || s.status === 'upcoming')
+                        .slice(0, 3)
+                        .map((s) => (isAr ? s.stop.arabicName || s.stop.name : s.stop.name))
+                        .join(' → ')}
+                    </div>
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   onClick={onDismissReplan}
@@ -850,6 +879,19 @@ export function ContextualJourneyStage({
                       );
                     })}
                   </div>
+                  {currentStop.memberPerspectives && currentStop.memberPerspectives.length > 1 && (
+                    <div
+                      className="w-full grid sm:grid-cols-2 gap-2 rounded-2xl bg-white/[0.03] border border-[#C8A25A]/22 p-3 mt-1"
+                      data-testid="group-harmony-lenses"
+                    >
+                      {currentStop.memberPerspectives.slice(0, 4).map((mp) => (
+                        <div key={mp.memberName} className="text-xs leading-snug">
+                          <span className="font-semibold text-[#E7D4B0]">{mp.memberName}: </span>
+                          <span className="text-[#B8AC99]">{mp.hook}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
