@@ -613,6 +613,18 @@ const EN_DICT: Dict = {
   'lm.wanderedHereHint': 'Pick the gallery you walked into and we will re-anchor your next Mosaic step immediately.',
   'lm.adultElasticPill': 'Adult Group · Open Elastic Time & Split Controls',
   'lm.visitedBefore': 'Visited before? Unlock Hidden Cut',
+  'lm.juryShowcasePill': '60s Jury Showcase',
+  'lm.openMuseumDoors': 'Enter Your GEM',
+  'lm.replayGate': 'Replay Gate',
+  'lm.customizeTrip': 'Customize Your Trip',
+  'lm.startLivingMosaic': 'Start My Living Mosaic',
+  'lm.dockMosaic': 'Mosaic',
+  'lm.dockDna': 'DNA',
+  'lm.dockDetour': 'Detour',
+  'lm.dockMap': 'Blueprint',
+  'lm.dockComfort': 'Comfort',
+  'lm.unfinishedTile': 'Chapter 2 Awaits',
+  'lm.unfinishedTileSub': 'Locked until your next visit',
 };
 
 const AR_DICT: Dict = {
@@ -1188,6 +1200,18 @@ const AR_DICT: Dict = {
   'lm.wanderedHereHint': 'اختر القاعة التي دخلتها الآن وسنعيد توجيه خطوتك القادمة فوراً.',
   'lm.adultElasticPill': 'مجموعة بالغين · فتح أدوات الوقت والانفصال المرن',
   'lm.visitedBefore': 'زرت المتحف من قبل؟ افتح المسار الخفي',
+  'lm.juryShowcasePill': 'عرض ٦٠ ثانية للتحكيم',
+  'lm.openMuseumDoors': 'افتح بوابة المتحف',
+  'lm.replayGate': 'إعادة فتح البوابة',
+  'lm.customizeTrip': 'خصّص رحلتك الآن',
+  'lm.startLivingMosaic': 'ابدأ الموزاييك الحي',
+  'lm.dockMosaic': 'الموزاييك',
+  'lm.dockDna': 'البصمة',
+  'lm.dockDetour': 'بديل الزحام',
+  'lm.dockMap': 'المخطط',
+  'lm.dockComfort': 'الراحة',
+  'lm.unfinishedTile': 'الفصل الثاني ينتظرك',
+  'lm.unfinishedTileSub': 'مقفولة لزيارتك القادمة',
 };
 
 export const DICT: Record<LangCode, Dict> = {

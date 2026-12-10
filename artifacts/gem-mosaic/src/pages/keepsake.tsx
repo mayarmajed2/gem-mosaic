@@ -111,12 +111,19 @@ export default function Keepsake() {
               {tiles.map((tl, i) => {
                 const isIlluminated = Boolean(livingMeta?.lockedTileStopIds.includes(tl.stopId));
                 return (
-                <motion.div key={tl.stopId} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.06 }}
+                <motion.div
+                  key={tl.stopId}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  whileHover={{ scale: 1.03, y: -3 }}
+                  transition={{ delay: i * 0.06, type: 'spring', stiffness: 240, damping: 20 }}
                   className={cn(
-                    'relative rounded-xl overflow-hidden',
+                    'relative rounded-xl overflow-hidden cursor-pointer',
                     (i % 5 === 0) && 'col-span-2 row-span-2',
-                    isIlluminated && 'ring-2 ring-[hsl(39_85%_60%)] shadow-[0_0_24px_hsl(39_85%_60%/0.35)]'
-                  )} data-testid={`tile-stop-${tl.stopId}`}>
+                    isIlluminated && 'shimmer-sweep ring-2 ring-[hsl(39_85%_60%)] shadow-[0_0_24px_hsl(39_85%_60%/0.4)]'
+                  )}
+                  data-testid={`tile-stop-${tl.stopId}`}
+                >
                   <StopImage src={tl.imageUrl} alt={tl.name} className="absolute inset-0" />
                   <div className="absolute inset-0 bg-gradient-to-t from-[hsl(226_60%_10%/0.8)] to-transparent" />
                   <div className="absolute bottom-0 p-2.5 text-[hsl(42_60%_96%)]">
@@ -132,6 +139,15 @@ export default function Keepsake() {
                 </motion.div>
                 );
               })}
+              {/* Atmospheric Unfinished Tile Teaser for Next Visit */}
+              <div
+                data-testid="tile-unfinished-teaser"
+                className="relative rounded-xl border border-dashed border-[#D4AF37]/45 bg-[#101624]/80 p-3 flex flex-col items-center justify-center text-center gap-1"
+              >
+                <span className="text-lg">🔒</span>
+                <div className="font-display text-xs text-[#F2D06B]">{t('lm.unfinishedTile')}</div>
+                <div className="text-[10px] text-muted-foreground">{t('lm.unfinishedTileSub')}</div>
+              </div>
             </div>
           )}
         </section>

@@ -110,7 +110,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <a href="#main-content" className="skip-to-content">
         {t('a11y.skipToMain')}
       </a>
-      <header className="sticky top-0 z-40 no-print border-b border-border/60 bg-background/85 backdrop-blur-md">
+      <header className="sticky top-0 z-40 no-print border-b border-amber-200/15 bg-[#090B10]/82 backdrop-blur-xl">
         <div className="mx-auto max-w-6xl px-4 md:px-5 h-16 flex items-center justify-between gap-2.5">
           <Logo />
           <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
@@ -123,8 +123,10 @@ export function Shell({ children }: { children: ReactNode }) {
                   data-testid={`link-nav-${n.id}`}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'px-4 py-2 rounded-full text-sm transition-colors',
-                    active ? 'bg-primary text-primary-foreground font-medium' : 'hover:bg-secondary',
+                    'px-4 py-2 rounded-full text-sm transition-all',
+                    active
+                      ? 'bg-[#D4AF37] text-[#090B10] font-semibold shadow-[0_0_16px_rgba(212,175,55,0.35)]'
+                      : 'text-[#F7F3EA]/80 hover:text-[#F7F3EA] hover:bg-white/5',
                   )}
                 >
                   {t(n.key)}
@@ -133,12 +135,20 @@ export function Shell({ children }: { children: ReactNode }) {
             })}
           </nav>
           <div className="flex items-center gap-2">
+            <Link
+              href="/jury"
+              data-testid="link-header-jury-showcase"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/12 hover:bg-[#D4AF37]/22 px-3 py-1.5 text-xs font-semibold text-[#F2D06B] transition-all shadow-[0_0_14px_rgba(212,175,55,0.18)]"
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              <span>{t('lm.juryShowcasePill')}</span>
+            </Link>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={t('comfort.buttonAria')}
               data-testid="button-open-comfort-drawer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3 py-1.5 text-xs font-medium hover:bg-secondary transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F7F3EA] hover:bg-white/[0.09] transition-colors"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
               <span className="hidden sm:inline">{t('comfort.button')}</span>

@@ -124,6 +124,8 @@ export function LivingMosaicCard({
   const echoBundle = livingData?.echoesByStop?.[stop.stopId] ?? null;
   const isLocked = Boolean(livingData?.lockedTileStopIds?.includes(stop.stopId) || stop.lookUpDone);
   const alreadyPassedEcho = livingData?.passedEchoes?.find((e) => e.stopId === stop.stopId) ?? null;
+  const lockedCount = livingData?.lockedTileStopIds?.length ?? journey.stops.filter((s) => s.lookUpDone).length;
+  const totalCount = journey.stops.length;
 
   const [activeTileIdx, setActiveTileIdx] = useState(0);
   const [revealedTileIdx, setRevealedTileIdx] = useState<number | null>(0);
@@ -184,14 +186,19 @@ export function LivingMosaicCard({
               <Sparkles className="h-3.5 w-3.5" />
               {t('lm.yourMissingTile')}
             </div>
-            {isLocked && (
-              <span
-                data-testid="badge-tile-locked"
-                className="inline-flex items-center gap-1 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_55%_12%)] px-2.5 py-0.5 text-[10px] font-mono font-bold"
-              >
-                <Check className="h-3 w-3" /> {isAr ? tileSet.combinedReveal.tileBadgeAr : tileSet.combinedReveal.tileBadgeEn}
+            <div className="flex items-center gap-1.5">
+              <span className="rounded-full bg-white/10 border border-[#D4AF37]/35 px-2.5 py-0.5 text-[10px] font-mono text-[#F2D06B]">
+                ✨ {lockedCount}/{totalCount}
               </span>
-            )}
+              {isLocked && (
+                <span
+                  data-testid="badge-tile-locked"
+                  className="inline-flex items-center gap-1 rounded-full bg-[hsl(39_80%_60%)] text-[hsl(226_55%_12%)] px-2.5 py-0.5 text-[10px] font-mono font-bold"
+                >
+                  <Check className="h-3 w-3" /> {isAr ? tileSet.combinedReveal.tileBadgeAr : tileSet.combinedReveal.tileBadgeEn}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Role / Member Switcher on Shared Phone (Pass-and-Play Privacy Shield) */}
@@ -228,58 +235,63 @@ export function LivingMosaicCard({
             })}
           </div>
 
-          {/* Active Partial Clue OR Pass-and-Play Privacy Cover (Prevents Spoilers!) */}
-          {tileSet.tiles[activeTileIdx] && (
-            revealedTileIdx === activeTileIdx || isLocked ? (
-              <motion.div
-                key={`${stop.stopId}-${activeTileIdx}-open`}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="rounded-xl bg-white/10 border border-white/15 p-3 space-y-2"
-              >
-                <p className="font-display text-base md:text-lg leading-snug text-white">
-                  {isAr ? tileSet.tiles[activeTileIdx].clueTextAr : tileSet.tiles[activeTileIdx].clueTextEn}
-                </p>
-                <div className="text-xs text-[hsl(39_85%_78%)] flex items-start gap-1.5">
-                  <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                  <span>{isAr ? tileSet.tiles[activeTileIdx].lookUpTargetAr : tileSet.tiles[activeTileIdx].lookUpTargetEn}</span>
-                </div>
-                <div className="text-xs text-white/85 flex items-start gap-1.5 pt-1 border-t border-white/10">
-                  <Users className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[hsl(39_85%_72%)]" />
-                  <span>{isAr ? tileSet.tiles[activeTileIdx].askPartnerPromptAr : tileSet.tiles[activeTileIdx].askPartnerPromptEn}</span>
-                </div>
-              </motion.div>
-            ) : (
-              <motion.button
-                key={`${stop.stopId}-${activeTileIdx}-shield`}
-                type="button"
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                onClick={() => setRevealedTileIdx(activeTileIdx)}
-                data-testid="button-reveal-privacy-tile"
-                className="w-full rounded-xl bg-white/10 hover:bg-white/15 border border-dashed border-[hsl(39_80%_60%/0.6)] p-5 text-center space-y-1.5 transition-colors"
-              >
-                <Eye className="h-5 w-5 text-[hsl(39_85%_72%)] mx-auto" />
-                <div className="font-display text-base text-white">
-                  {t('lm.tapRevealTile', {
-                    name:
-                      journey.members[activeTileIdx % journey.members.length]?.name ||
-                      (isAr ? tileSet.tiles[activeTileIdx].roleLabelAr : tileSet.tiles[activeTileIdx].roleLabelEn),
-                  })}
-                </div>
-                <div className="text-[11px] text-white/75">{t('lm.privacyShieldHint')}</div>
-              </motion.button>
-            )
-          )}
+          {/* Active Partial Clue OR Pass-and-Play 3D Flip Privacy Cover (Prevents Spoilers!) */}
+          <div style={{ perspective: 1000 }}>
+            {tileSet.tiles[activeTileIdx] && (
+              revealedTileIdx === activeTileIdx || isLocked ? (
+                <motion.div
+                  key={`${stop.stopId}-${activeTileIdx}-open`}
+                  initial={{ opacity: 0, rotateY: -75, scale: 0.96 }}
+                  animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 220, damping: 22 }}
+                  className="rounded-xl bg-white/10 border border-white/15 p-3 space-y-2"
+                >
+                  <p className="font-display text-base md:text-lg leading-snug text-white">
+                    {isAr ? tileSet.tiles[activeTileIdx].clueTextAr : tileSet.tiles[activeTileIdx].clueTextEn}
+                  </p>
+                  <div className="text-xs text-[hsl(39_85%_78%)] flex items-start gap-1.5">
+                    <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    <span>{isAr ? tileSet.tiles[activeTileIdx].lookUpTargetAr : tileSet.tiles[activeTileIdx].lookUpTargetEn}</span>
+                  </div>
+                  <div className="text-xs text-white/85 flex items-start gap-1.5 pt-1 border-t border-white/10">
+                    <Users className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[hsl(39_85%_72%)]" />
+                    <span>{isAr ? tileSet.tiles[activeTileIdx].askPartnerPromptAr : tileSet.tiles[activeTileIdx].askPartnerPromptEn}</span>
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.button
+                  key={`${stop.stopId}-${activeTileIdx}-shield`}
+                  type="button"
+                  initial={{ opacity: 0, rotateY: 60 }}
+                  animate={{ opacity: 1, rotateY: 0 }}
+                  transition={{ type: 'spring', stiffness: 220, damping: 24 }}
+                  onClick={() => setRevealedTileIdx(activeTileIdx)}
+                  data-testid="button-reveal-privacy-tile"
+                  className="w-full rounded-xl bg-white/10 hover:bg-white/15 border border-dashed border-[hsl(39_80%_60%/0.6)] p-5 text-center space-y-1.5 transition-colors"
+                >
+                  <Eye className="h-5 w-5 text-[hsl(39_85%_72%)] mx-auto" />
+                  <div className="font-display text-base text-white">
+                    {t('lm.tapRevealTile', {
+                      name:
+                        journey.members[activeTileIdx % journey.members.length]?.name ||
+                        (isAr ? tileSet.tiles[activeTileIdx].roleLabelAr : tileSet.tiles[activeTileIdx].roleLabelEn),
+                    })}
+                  </div>
+                  <div className="text-[11px] text-white/75">{t('lm.privacyShieldHint')}</div>
+                </motion.button>
+              )
+            )}
+          </div>
 
-          {/* Snap-Together Combined Reveal */}
+          {/* Snap-Together Combined Reveal with Spring + Golden Shimmer Wave */}
           <AnimatePresence>
             {isLocked && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.96 }}
+                initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 20 }}
                 data-testid="card-combined-tile-reveal"
-                className="rounded-xl bg-[hsl(39_80%_60%/0.18)] border border-[hsl(39_80%_60%/0.55)] p-3 space-y-1"
+                className="relative overflow-hidden shimmer-sweep rounded-xl bg-[hsl(39_80%_60%/0.18)] border border-[hsl(39_80%_60%/0.55)] p-3 space-y-1"
               >
                 <div className="text-xs font-semibold text-[hsl(39_85%_76%)]">
                   ✨ {isAr ? tileSet.combinedReveal.titleAr : tileSet.combinedReveal.titleEn}

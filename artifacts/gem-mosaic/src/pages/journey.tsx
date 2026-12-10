@@ -15,6 +15,7 @@ import { cacheJourney, cachedJourney, MEMBER_COLORS, ROLE_META, topDim, nearbyGe
 import { syncJourneyToOfflineCache, warmJourneyOfflineCache } from '@/lib/offline-sw';
 import { getActiveJuryScenario, recordJourneyPreferences } from '@/lib/returning-visitor';
 import { useI18n } from '@/lib/i18n';
+import { useComfort } from '@/lib/comfort';
 import { DnaRadar, StopImage, ErrorPanel, Pill } from '@/components/gem-ui';
 import { IndoorMap } from '@/components/indoor-map';
 import { ContentDepthViewer } from '@/components/content-depth-viewer';
@@ -65,6 +66,7 @@ interface SmartDetourDealData {
 export default function JourneyPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { t, lang } = useI18n();
+  const { setDrawerOpen: setComfortOpen } = useComfort();
   const qc = useQueryClient();
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const q = useGetJourney(id, {
@@ -848,6 +850,84 @@ export default function JourneyPage() {
         onClose={() => setJuryModalOpen(false)}
         activeScenarioId={activeJuryMeta?.scenarioId ?? null}
       />
+
+      {/* FLOATING INTERACTIVE "LIVING DOCK" — Always-Visible 1-Tap Feature Discovery */}
+      <nav
+        aria-label="Living Mosaic Quick Dock"
+        data-testid="floating-living-dock"
+        className="no-print fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[96vw] rounded-full bg-[#0D111C]/92 backdrop-blur-xl border border-[#D4AF37]/40 shadow-[0_12px_40px_rgba(0,0,0,0.65)] px-2 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar"
+      >
+        <button
+          type="button"
+          onClick={() => setView('now')}
+          data-testid="dock-mosaic"
+          className={cn(
+            'shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all',
+            view === 'now'
+              ? 'bg-[#D4AF37] text-[#090B10]'
+              : 'text-[#F7F3EA]/80 hover:bg-white/10'
+          )}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{t('lm.dockMosaic')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('route')}
+          data-testid="dock-dna"
+          className={cn(
+            'relative shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all',
+            view === 'route'
+              ? 'bg-[#D4AF37] text-[#090B10]'
+              : 'text-[#F7F3EA]/80 hover:bg-white/10'
+          )}
+        >
+          <Activity className={cn('h-3.5 w-3.5', dnaShift && 'text-[#F2D06B] animate-pulse')} />
+          <span>{t('lm.dockDna')}</span>
+          {dnaShift && <span className="h-1.5 w-1.5 rounded-full bg-[#F2D06B] animate-ping" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => void handlePreviewDetour()}
+          data-testid="dock-detour"
+          className="relative shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/15 transition-all"
+        >
+          <Shuffle className="h-3.5 w-3.5" />
+          <span>{t('lm.dockDetour')}</span>
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('map')}
+          data-testid="dock-map"
+          className={cn(
+            'shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all',
+            view === 'map'
+              ? 'bg-[#D4AF37] text-[#090B10]'
+              : 'text-[#F7F3EA]/80 hover:bg-white/10'
+          )}
+        >
+          <MapIcon className="h-3.5 w-3.5" />
+          <span>{t('lm.dockMap')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setComfortOpen(true)}
+          data-testid="dock-comfort"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-[#F7F3EA]/80 hover:bg-white/10 transition-all"
+        >
+          <Accessibility className="h-3.5 w-3.5 text-[#F2D06B]" />
+          <span className="hidden sm:inline">{t('lm.dockComfort')}</span>
+        </button>
+        <Link
+          href={`/keepsake/${journey.id}`}
+          data-testid="dock-keepsake"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#D4AF37]/18 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/45 px-3 py-1.5 text-[11px] font-semibold text-[#F2D06B] transition-all"
+        >
+          <Flag className="h-3.5 w-3.5" />
+          <span className="font-mono">{livingData?.lockedTileStopIds.length ?? stampedCount}/{stops.length}</span>
+        </Link>
+      </nav>
     </div>
   );
 }

@@ -66,65 +66,66 @@
 }
 
 :root {
-  --button-outline: rgba(40, 30, 10, 0.1);
-  --badge-outline: rgba(40, 30, 10, 0.06);
-  --opaque-button-border-intensity: -8;
-  --elevate-1: rgba(60, 40, 10, 0.04);
-  --elevate-2: rgba(60, 40, 10, 0.09);
+  --button-outline: rgba(212, 175, 55, 0.22);
+  --badge-outline: rgba(212, 175, 55, 0.16);
+  --opaque-button-border-intensity: 10;
+  --elevate-1: rgba(242, 208, 107, 0.05);
+  --elevate-2: rgba(242, 208, 107, 0.12);
 
-  --lapis: 224 64% 27%;
-  --gold: 39 74% 47%;
-  --terracotta: 14 60% 47%;
-  --nile: 178 38% 32%;
-  --sand: 36 48% 84%;
+  /* Neo-Pharaonic Luxury Palette: Deep Obsidian, Warm Basalt, Antique Gold, Limestone Ivory */
+  --lapis: 224 46% 18%;
+  --gold: 43 66% 52%;
+  --terracotta: 14 70% 56%;
+  --nile: 160 84% 39%;
+  --sand: 224 24% 15%;
 
-  --background: 40 48% 94%;
-  --foreground: 225 38% 14%;
-  --border: 36 30% 80%;
-  --card: 42 60% 97%;
-  --card-foreground: 225 38% 14%;
-  --card-border: 36 32% 82%;
-  --sidebar: 40 44% 92%;
-  --sidebar-foreground: 225 38% 14%;
-  --sidebar-border: 36 30% 80%;
-  --sidebar-primary: 224 64% 27%;
-  --sidebar-primary-foreground: 42 60% 96%;
-  --sidebar-accent: 39 60% 86%;
-  --sidebar-accent-foreground: 225 38% 14%;
-  --sidebar-ring: 39 74% 47%;
-  --popover: 42 60% 97%;
-  --popover-foreground: 225 38% 14%;
-  --popover-border: 36 32% 82%;
-  --primary: 224 64% 27%;
-  --primary-foreground: 42 60% 96%;
-  --secondary: 38 52% 87%;
-  --secondary-foreground: 225 38% 18%;
-  --muted: 38 36% 89%;
-  --muted-foreground: 28 14% 38%;
-  --accent: 39 74% 47%;
-  --accent-foreground: 225 45% 12%;
-  --destructive: 8 64% 44%;
-  --destructive-foreground: 42 60% 96%;
-  --input: 36 30% 76%;
-  --ring: 39 74% 47%;
-  --chart-1: 224 64% 32%;
-  --chart-2: 39 74% 47%;
-  --chart-3: 14 60% 50%;
-  --chart-4: 178 38% 36%;
-  --chart-5: 280 22% 42%;
+  --background: 223 28% 5%;
+  --foreground: 42 45% 94%;
+  --border: 42 35% 24%;
+  --card: 223 27% 10%;
+  --card-foreground: 42 45% 94%;
+  --card-border: 42 38% 22%;
+  --sidebar: 223 28% 7%;
+  --sidebar-foreground: 42 45% 94%;
+  --sidebar-border: 42 32% 20%;
+  --sidebar-primary: 43 66% 52%;
+  --sidebar-primary-foreground: 223 30% 6%;
+  --sidebar-accent: 223 24% 15%;
+  --sidebar-accent-foreground: 42 45% 94%;
+  --sidebar-ring: 43 72% 58%;
+  --popover: 223 28% 9%;
+  --popover-foreground: 42 45% 94%;
+  --popover-border: 42 36% 24%;
+  --primary: 43 66% 52%;
+  --primary-foreground: 223 32% 7%;
+  --secondary: 223 24% 14%;
+  --secondary-foreground: 42 38% 90%;
+  --muted: 223 22% 16%;
+  --muted-foreground: 38 18% 66%;
+  --accent: 43 76% 62%;
+  --accent-foreground: 223 32% 7%;
+  --destructive: 4 72% 54%;
+  --destructive-foreground: 42 45% 96%;
+  --input: 223 22% 22%;
+  --ring: 43 66% 52%;
+  --chart-1: 43 66% 52%;
+  --chart-2: 160 84% 39%;
+  --chart-3: 14 70% 56%;
+  --chart-4: 215 70% 58%;
+  --chart-5: 280 42% 62%;
 
   --app-font-sans: 'Outfit', sans-serif;
   --app-font-serif: 'Fraunces', Georgia, serif;
   --app-font-mono: 'JetBrains Mono', monospace;
-  --radius: 0.85rem;
-  --shadow-2xs: 0 1px 2px hsl(30 40% 30% / 0.05);
-  --shadow-xs: 0 1px 3px hsl(30 40% 30% / 0.06);
-  --shadow-sm: 0 2px 6px hsl(30 40% 30% / 0.07);
-  --shadow: 0 4px 14px hsl(30 40% 30% / 0.08);
-  --shadow-md: 0 8px 24px hsl(30 40% 30% / 0.1);
-  --shadow-lg: 0 14px 40px hsl(30 40% 25% / 0.12);
-  --shadow-xl: 0 24px 60px hsl(30 40% 25% / 0.15);
-  --shadow-2xl: 0 30px 80px hsl(30 40% 25% / 0.18);
+  --radius: 0.95rem;
+  --shadow-2xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-xs: 0 2px 6px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.6);
+  --shadow-xl: 0 24px 64px rgba(0, 0, 0, 0.68);
+  --shadow-2xl: 0 32px 84px rgba(0, 0, 0, 0.78);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
 
@@ -135,6 +136,43 @@
   --muted-border: hsl(var(--muted));
   --accent-border: hsl(var(--accent));
   --destructive-border: hsl(var(--destructive));
+}
+
+/* Neo-Pharaonic Luxury Surface Utilities & Ambient Shimmer */
+.luxury-glass {
+  background: rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(242, 208, 107, 0.16);
+}
+
+.luxury-glass:hover {
+  border-color: rgba(242, 208, 107, 0.36);
+}
+
+.gold-spotlight {
+  background: radial-gradient(60% 50% at 50% 0%, rgba(212, 175, 55, 0.18) 0%, rgba(9, 11, 16, 0) 75%);
+}
+
+@keyframes goldShimmerWave {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+.shimmer-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(242, 208, 107, 0.28), transparent);
+  animation: goldShimmerWave 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-sweep::after {
+    animation: none;
+    display: none;
+  }
 }
 
 .dark {
